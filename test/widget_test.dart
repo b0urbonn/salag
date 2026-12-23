@@ -220,14 +220,18 @@ void main() {
     await _settleFrames(tester);
     expect(find.text('COMMON PH SCAMS'), findsOneWidget);
 
-    // Tab 3: Dedicated Settings tab (Themes + English/Taglish live switch)
+    // Tab 3: Dedicated Settings tab (SMS Auto-Guard + Themes + English/Taglish live switch)
     await tester.tap(_navTab('Settings'));
     await _settleFrames(tester);
-    expect(find.text('APPEARANCE'), findsOneWidget);
-    expect(find.text('LANGUAGE'), findsOneWidget);
+    expect(find.text('SMS AUTO-GUARD'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Warm'));
+    await _settleFrames(tester, ms: 200);
     await tester.tap(find.text('Warm'));
     await _settleFrames(tester, ms: 300);
+
+    await tester.ensureVisible(find.text('Taglish'));
+    await _settleFrames(tester, ms: 200);
     await tester.tap(find.text('Taglish'));
     await _settleFrames(tester, ms: 300);
 
