@@ -14,6 +14,19 @@ mkdir -p "$GRADLE_USER_HOME"
 cmd="${1:-run}"
 
 case "$cmd" in
+  emu)
+    AVD="${AVD_NAME:-HintoMuna_Phone}"
+    if ! adb devices | grep -q "emulator-"; then
+      echo "Booting virtual Android phone ($AVD)..."
+      nohup "$ANDROID_HOME/emulator/emulator" -avd "$AVD" -no-snapshot-load -gpu auto >/tmp/hinto_muna_emu.log 2>&1 &
+      adb wait-for-device
+      until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
+        sleep 1
+      done
+    fi
+    echo "Virtual Android phone ready. Starting live Flutter Hot Reload..."
+    exec flutter run -d emulator-5554
+    ;;
   run)
     echo "Checking connected Android devices..."
     adb devices -l
@@ -50,7 +63,8 @@ case "$cmd" in
     fi
     ;;
   *)
-    echo "Usage: ./scripts/dev.sh [run|mirror|test|apk]"
+    echo "Usage: ./scripts/dev.sh [emu|run|mirror|test|apk]"
+    echo "  emu    - Boot virtual Android phone (HintoMuna_Phone) + live Flutter Hot Reload"
     echo "  run    - Live Flutter Hot Reload on connected phone"
     echo "  mirror - Open scrcpy phone mirror + live Flutter Hot Reload"
     echo "  test   - Run flutter analyze + flutter test"
