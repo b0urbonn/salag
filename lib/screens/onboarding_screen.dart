@@ -14,7 +14,7 @@ import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
 
 /// 3-step airy onboarding flow introducing Bantay, live personalization
-/// (theme, language, large text), and a 1-tap offline scam scan demo.
+/// (theme, language, large text), and a 1-tap live scam scan demo.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
@@ -347,7 +347,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         onTap: _handleGreetTap,
                         semanticLabel: strings.isTaglish
                             ? 'Si Bantay. Pindutin para kumaway.'
-                            : 'Bantay offline guardian mascot. Tap to wave.',
+                            : 'Bantay guardian mascot. Tap to wave.',
                       ),
                     ),
                     const SizedBox(height: 28),
@@ -377,34 +377,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 height: 1.5,
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 36),
-                    StaggeredBlurReveal(
-                      index: 2,
-                      child: Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 20,
-                        runSpacing: 12,
-                        children: [
-                          _InlineFeatureItem(
-                            iconName: 'wifi-off',
-                            label: '100% Offline',
-                            palette: palette,
-                          ),
-                          _InlineFeatureItem(
-                            iconName: 'shield-check',
-                            label: strings.isTaglish ? 'Walang Ads' : 'No Ads',
-                            palette: palette,
-                          ),
-                          _InlineFeatureItem(
-                            iconName: 'lock',
-                            label: strings.isTaglish
-                                ? 'Walang Data Sent'
-                                : 'Zero Data Sent',
-                            palette: palette,
                           ),
                         ],
                       ),
@@ -1051,40 +1023,6 @@ class _StepProgressDots extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-class _InlineFeatureItem extends StatelessWidget {
-  const _InlineFeatureItem({
-    required this.iconName,
-    required this.label,
-    required this.palette,
-  });
-
-  final String iconName;
-  final String label;
-  final AppPalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        PixelIcon(iconName, size: 15, color: palette.brand),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            label,
-            style: AppTypography.meta.copyWith(
-              color: palette.inkSoft,
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-              height: 1.25,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

@@ -117,7 +117,7 @@ class _ResultScreenState extends State<ResultScreen> {
       }
 
       final caption =
-          '${payload.headline} — ${payload.primaryWarning} (Checked offline via Hinto Muna)';
+          '${payload.headline} — ${payload.primaryWarning} (Checked with Hinto Muna)';
       final shared = await widget.androidBridge.shareWarningCardPng(
         pngBytes: bytes,
         captionText: caption,
@@ -600,7 +600,7 @@ class _ResultScreenState extends State<ResultScreen> {
                           ),
                         ),
 
-                        // 2b. Visual Offline Link X-Ray Card
+                        // 2b. Link X-Ray Card
                         if (_result.detectedUrls.isNotEmpty) ...[
                           const SizedBox(height: 14),
                           StaggeredBlurReveal(
@@ -1080,8 +1080,8 @@ class _InlinePanicRescueBanner extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       isTaglish
-                          ? 'May hakbang-hakbang na emergency checklist at hotline report kit kahit offline.'
-                          : 'Follow a calm step-by-step emergency checklist and hotline kit offline.',
+                          ? 'May hakbang-hakbang na emergency checklist at hotline report kit.'
+                          : 'Follow a step-by-step emergency checklist and hotline report kit.',
                       style: AppTypography.meta.copyWith(
                         fontSize: 12.5,
                         color: palette.inkSoft,
@@ -1167,8 +1167,8 @@ class _QuickRepliesCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             isTaglish
-                ? '1-tap kopya na ligtas i-paste sa Messenger o Viber (walang personal data).'
-                : '1-tap zero-PII messages ready to paste in Messenger or Viber.',
+                ? 'Isang tap para kopyahin at i-paste sa Messenger o Viber.'
+                : 'Copy a ready-to-paste warning for Messenger or Viber.',
             style: AppTypography.meta.copyWith(
               fontSize: 12.5,
               color: palette.muted,

@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_MMS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Optional offline runtime permission strictly for local contact names & autocomplete -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 
     <uses-feature
         android:name="android.hardware.telephony"
@@ -42,10 +44,11 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
 
-            <!-- Required by Android ROLE_SMS (Default SMS App) -->
+            <!-- Required by Android ROLE_SMS (Default SMS App) & sms:/smsto: deep links -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SENDTO" />
+                <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="sms" />

@@ -6,12 +6,31 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 @immutable
+class SmsContact {
+  const SmsContact({
+    required this.name,
+    required this.phoneNumber,
+  });
+
+  final String name;
+  final String phoneNumber;
+
+  factory SmsContact.fromMap(Map<Object?, Object?> map) {
+    return SmsContact(
+      name: (map['name'] as String? ?? '').trim(),
+      phoneNumber: (map['phoneNumber'] as String? ?? '').trim(),
+    );
+  }
+}
+
+@immutable
 class SmsGuardStatus {
   const SmsGuardStatus({
     this.isDefaultSms = false,
     this.hasSmsPermissions = false,
     this.canSendSms = false,
     this.hasNotificationPermission = false,
+    this.hasContactsPermission = false,
     this.autoAlertEnabled = true,
   });
 
@@ -19,6 +38,7 @@ class SmsGuardStatus {
   final bool hasSmsPermissions;
   final bool canSendSms;
   final bool hasNotificationPermission;
+  final bool hasContactsPermission;
   final bool autoAlertEnabled;
 
   factory SmsGuardStatus.fromMap(Map<Object?, Object?>? map) {
@@ -28,6 +48,7 @@ class SmsGuardStatus {
       hasSmsPermissions: map['hasSmsPermissions'] == true,
       canSendSms: map['canSendSms'] == true,
       hasNotificationPermission: map['hasNotificationPermission'] == true,
+      hasContactsPermission: map['hasContactsPermission'] == true,
       autoAlertEnabled: map['autoAlertEnabled'] != false,
     );
   }
@@ -43,27 +64,42 @@ class SmsThreadSummary {
     required this.isIncoming,
     required this.isRead,
     required this.messageCount,
+    this.unreadCount = 0,
+    this.contactName,
   });
 
   final int threadId;
   final String address;
+  final String? contactName;
   final String body;
   final DateTime timestamp;
   final bool isIncoming;
   final bool isRead;
   final int messageCount;
+  final int unreadCount;
+
+  String get displayName =>
+      (contactName != null && contactName!.trim().isNotEmpty)
+          ? contactName!.trim()
+          : address;
 
   factory SmsThreadSummary.fromMap(Map<Object?, Object?> map) {
     final ts = (map['timestamp'] as num?)?.toInt() ?? 0;
     final type = (map['type'] as num?)?.toInt() ?? 1;
+    final isRead = map['isRead'] != false;
+    final unread = (map['unreadCount'] as num?)?.toInt() ??
+        (!isRead && type == 1 ? 1 : 0);
+    final rawName = (map['contactName'] as String?)?.trim();
     return SmsThreadSummary(
       threadId: (map['threadId'] as num?)?.toInt() ?? 0,
       address: (map['address'] as String? ?? 'Unknown').trim(),
+      contactName: (rawName == null || rawName.isEmpty) ? null : rawName,
       body: (map['body'] as String? ?? '').trim(),
       timestamp: DateTime.fromMillisecondsSinceEpoch(ts),
       isIncoming: type == 1,
-      isRead: map['isRead'] != false,
+      isRead: isRead,
       messageCount: (map['messageCount'] as num?)?.toInt() ?? 1,
+      unreadCount: unread,
     );
   }
 }
@@ -332,6 +368,83 @@ class AndroidBridge {
       return const [];
     } on PlatformException {
       return const [];
+    }
+  }
+
+  Future<bool> markThreadRead(String address) async {
+    if (_disposed || address.trim().isEmpty) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>(
+        'markThreadRead',
+        <String, Object?>{'address': address.trim()},
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> deleteSmsThread(String address) async {
+    if (_disposed || address.trim().isEmpty) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>(
+        'deleteSmsThread',
+        <String, Object?>{'address': address.trim()},
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> deleteSmsMessage(String messageId) async {
+    if (_disposed || messageId.trim().isEmpty) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>(
+        'deleteSmsMessage',
+        <String, Object?>{'messageId': messageId.trim()},
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<List<SmsContact>> loadContacts() async {
+    if (_disposed) return const [];
+    try {
+      final raw =
+          await _methodChannel.invokeMethod<List<Object?>>('loadContacts');
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(SmsContact.fromMap)
+          .where((c) => c.phoneNumber.isNotEmpty)
+          .toList();
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  Future<String?> consumeInitialSmsTarget() async {
+    if (_disposed) return null;
+    try {
+      final raw = await _methodChannel
+          .invokeMethod<String>('consumeInitialSmsTarget');
+      final trimmed = raw?.trim();
+      return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
     }
   }
 

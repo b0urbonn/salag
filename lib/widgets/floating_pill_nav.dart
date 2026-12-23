@@ -7,14 +7,15 @@ import '../core/models/scam_models.dart';
 import '../theme/app_tokens.dart';
 import 'pixel_icon.dart';
 
-/// Sleek, native-feeling 4-tab bottom navigation bar (`Check`, `History`,
-/// `Learn`, `Settings`) modeled after modern consumer apps (Wise, Cash App,
-/// Apple Health, Material 3) with smooth active indicator pills and haptics.
+/// Sleek 5-tab native bottom navigation bar (`Check`, `Messages`, `History`,
+/// `Learn`, `Settings`) with active indicator pill, scam/unread indicator dot,
+/// and tactile haptics.
 class FloatingPillNav extends StatelessWidget {
   const FloatingPillNav({
     super.key,
     required this.currentIndex,
     required this.onSelected,
+    this.messagesBadgeCount = 0,
     this.historyCount = 0,
     this.hapticsEnabled = true,
     this.language = AppLanguage.english,
@@ -22,6 +23,7 @@ class FloatingPillNav extends StatelessWidget {
 
   final int currentIndex;
   final ValueChanged<int> onSelected;
+  final int messagesBadgeCount;
   final int historyCount;
   final bool hapticsEnabled;
   final AppLanguage language;
@@ -50,9 +52,9 @@ class FloatingPillNav extends StatelessWidget {
         child: Center(
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
+            constraints: const BoxConstraints(maxWidth: 620),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
               child: Row(
                 children: [
                   Expanded(
@@ -66,30 +68,41 @@ class FloatingPillNav extends StatelessWidget {
                   ),
                   Expanded(
                     child: _NavTab(
-                      label: strings.tabHistory,
-                      iconName: 'clock',
+                      label: strings.tabMessages,
+                      iconName: 'message-square',
                       selected: currentIndex == 1,
-                      badgeCount: historyCount,
+                      badgeCount: messagesBadgeCount,
+                      alertBadge: true,
                       hapticsEnabled: hapticsEnabled,
                       onTap: () => onSelected(1),
                     ),
                   ),
                   Expanded(
                     child: _NavTab(
-                      label: strings.tabLearn,
-                      iconName: 'book-open',
+                      label: strings.tabHistory,
+                      iconName: 'clock',
                       selected: currentIndex == 2,
+                      badgeCount: historyCount,
                       hapticsEnabled: hapticsEnabled,
                       onTap: () => onSelected(2),
                     ),
                   ),
                   Expanded(
                     child: _NavTab(
-                      label: strings.tabSettings,
-                      iconName: 'settings',
+                      label: strings.tabLearn,
+                      iconName: 'book-open',
                       selected: currentIndex == 3,
                       hapticsEnabled: hapticsEnabled,
                       onTap: () => onSelected(3),
+                    ),
+                  ),
+                  Expanded(
+                    child: _NavTab(
+                      label: strings.tabSettings,
+                      iconName: 'settings',
+                      selected: currentIndex == 4,
+                      hapticsEnabled: hapticsEnabled,
+                      onTap: () => onSelected(4),
                     ),
                   ),
                 ],
@@ -110,6 +123,7 @@ class _NavTab extends StatelessWidget {
     required this.onTap,
     required this.hapticsEnabled,
     this.badgeCount = 0,
+    this.alertBadge = false,
   });
 
   final String label;
@@ -118,6 +132,7 @@ class _NavTab extends StatelessWidget {
   final VoidCallback onTap;
   final bool hapticsEnabled;
   final int badgeCount;
+  final bool alertBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -144,7 +159,7 @@ class _NavTab extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 52),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -158,7 +173,7 @@ class _NavTab extends StatelessWidget {
                             : const Duration(milliseconds: 200),
                         curve: Curves.easeOutCubic,
                         padding: EdgeInsets.symmetric(
-                          horizontal: selected ? 16 : 10,
+                          horizontal: selected ? 13 : 8,
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
@@ -173,20 +188,22 @@ class _NavTab extends StatelessWidget {
                           curve: Curves.easeOutBack,
                           child: PixelIcon(
                             iconName,
-                            size: 21,
+                            size: 20,
                             color: iconColor,
                           ),
                         ),
                       ),
                       if (badgeCount > 0 && !selected)
                         Positioned(
-                          right: 2,
+                          right: 0,
                           top: -2,
                           child: Container(
-                            width: 8,
-                            height: 8,
+                            width: 9,
+                            height: 9,
                             decoration: BoxDecoration(
-                              color: palette.brand,
+                              color: alertBadge
+                                  ? palette.riskHigh
+                                  : palette.brand,
                               shape: BoxShape.circle,
                               border: Border.all(
                                 color: palette.surface,
@@ -203,7 +220,7 @@ class _NavTab extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.label.copyWith(
-                      fontSize: 11.5,
+                      fontSize: 11,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                       color: labelColor,
                     ),

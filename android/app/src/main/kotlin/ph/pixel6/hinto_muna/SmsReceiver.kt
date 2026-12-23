@@ -1,14 +1,18 @@
 package ph.pixel6.hinto_muna
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.ContactsContract
 import android.provider.Telephony
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -56,6 +60,48 @@ class SmsReceiver : BroadcastReceiver() {
 
             manager.createNotificationChannel(alertChannel)
             manager.createNotificationChannel(messageChannel)
+        }
+
+        /**
+         * Resolves a local contact display name strictly offline via Android's
+         * ContactsContract PhoneLookup when READ_CONTACTS is granted.
+         */
+        fun resolveContactName(context: Context, rawAddress: String): String? {
+            val trimmed = rawAddress.trim()
+            if (trimmed.isEmpty() || !trimmed.any { it.isDigit() }) return null
+            if (ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.READ_CONTACTS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return null
+            }
+            return try {
+                val uri = Uri.withAppendedPath(
+                    ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                    Uri.encode(trimmed)
+                )
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(ContactsContract.PhoneLookup.DISPLAY_NAME)
+                        if (idx >= 0) {
+                            cursor.getString(idx)?.trim()?.ifEmpty { null }
+                        } else {
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                }
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 
@@ -151,9 +197,19 @@ class SmsReceiver : BroadcastReceiver() {
 
     private fun isDefaultSmsApp(context: Context): Boolean {
         return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val roleManager = context.getSystemService(RoleManager::class.java)
+                if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_SMS)) {
+                    return roleManager.isRoleHeld(RoleManager.ROLE_SMS)
+                }
+            }
             Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
         } catch (_: Exception) {
-            false
+            try {
+                Telephony.Sms.getDefaultSmsPackage(context) == context.packageName
+            } catch (_: Exception) {
+                false
+            }
         }
     }
 
@@ -161,7 +217,7 @@ class SmsReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             return ContextCompat.checkSelfPermission(
                 context,
-                android.Manifest.permission.POST_NOTIFICATIONS
+                Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
         }
         return true
@@ -175,6 +231,8 @@ class SmsReceiver : BroadcastReceiver() {
     ) {
         if (!canPostNotifications(context)) return
         ensureNotificationChannels(context)
+
+        val displaySender = resolveContactName(context, sender) ?: sender
 
         val tapIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -190,9 +248,9 @@ class SmsReceiver : BroadcastReceiver() {
         )
 
         val title = if (result.level == "high") {
-            "High scam risk (${result.score}/100) from $sender"
+            "High scam risk (${result.score}/100) from $displaySender"
         } else {
-            "Suspicious text (${result.score}/100) from $sender"
+            "Suspicious text (${result.score}/100) from $displaySender"
         }
         val summary = if (result.topReasons.isNotEmpty()) {
             "${result.topReasons.joinToString(" · ")} — Tap to inspect offline."
@@ -226,8 +284,10 @@ class SmsReceiver : BroadcastReceiver() {
         if (!canPostNotifications(context)) return
         ensureNotificationChannels(context)
 
+        val displaySender = resolveContactName(context, sender) ?: sender
+
         val tapIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_ALERT_SMS_SENDER, sender)
         }
         val reqCode = sender.hashCode() and 0x7FFFFFFF
@@ -240,7 +300,7 @@ class SmsReceiver : BroadcastReceiver() {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_splash_mark)
-            .setContentTitle(sender)
+            .setContentTitle(displaySender)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

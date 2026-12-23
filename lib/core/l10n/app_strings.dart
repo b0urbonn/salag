@@ -12,17 +12,17 @@ class AppStrings {
 
   // Navigation tabs (always crisp & short)
   String get tabCheck => 'Check';
+  String get tabMessages => isTaglish ? 'SMS' : 'Messages';
   String get tabHistory => 'History';
   String get tabLearn => isTaglish ? 'Matuto' : 'Learn';
   String get tabSettings => 'Settings';
 
   // Check Screen
-  String get offlineBadge => 'Offline';
   String get checkHeroTitle =>
       isTaglish ? 'Hinto muna.' : 'Pause before you click.';
   String get checkHeroSubtitle => isTaglish
-      ? 'Bago mag-click, bago magbayad. 100% offline.'
-      : 'Check suspicious SMS or chats offline in seconds.';
+      ? 'I-paste o i-share ang kahina-hinalang text para makita ang red flags.'
+      : 'Paste or share a suspicious text to inspect red flags.';
   String get pasteHint => isTaglish
       ? 'I-paste dito ang kahina-hinalang text o chat...'
       : 'Paste a suspicious text or chat message...';
@@ -43,28 +43,28 @@ class AppStrings {
       isTaglish ? 'Mga huling na-check' : 'Recent checks';
   String get viewAll => isTaglish ? 'Tingnan lahat' : 'See all';
   String get scanningLabel =>
-      isTaglish ? 'Sinusuri nang offline...' : 'Scanning offline...';
+      isTaglish ? 'Sinusuri ang mensahe...' : 'Scanning message...';
 
   List<String> get mascotTips => isTaglish
       ? const [
-          '100% offline — walang text na umaalis sa phone mo.',
-          'Hindi kailanman humihingi ng OTP ang GCash o bangko.',
-          'Huwag i-click ang link — buksan mismo ang official app.',
+          'Hindi kailanman humihingi ng OTP o MPIN ang GCash o bangko.',
+          'Huwag i-click ang link sa SMS — buksan mismo ang official app.',
           'Tawagan muna sa lumang number ang "bagong number" na kamag-anak.',
+          'Mag-ingat sa pekeng bayad sa parcel o pananakot na masu-suspend ang account.',
         ]
       : const [
-          '100% offline — nothing you paste ever leaves your phone.',
           'Banks and GCash will never ask for your 6-digit OTP or MPIN.',
           'Never tap SMS links — open the official app directly instead.',
           'Verify "new number" family money requests by calling their old number.',
+          'Watch out for fake parcel fees or urgent account-suspension threats.',
         ];
 
   // Result Screen
   String get resultTitle => isTaglish ? 'Resulta' : 'Scan Result';
   String get back => isTaglish ? 'Bumalik' : 'Back';
   String get secondOpinionNotice => isTaglish
-      ? 'Second opinion lang ito, hindi 100% garantiya.'
-      : 'Offline second opinion only — not a 100% guarantee.';
+      ? 'Second opinion lang ito — i-verify pa rin sa official app.'
+      : 'Second opinion only — verify in the official app.';
   String get checkedTextLabel =>
       isTaglish ? 'Sinuring mensahe' : 'Checked message';
   String get fromShareChip => isTaglish ? 'Galing sa Share' : 'Shared';
@@ -83,8 +83,8 @@ class AppStrings {
   String get shareCardHeading =>
       isTaglish ? 'I-share sa Family GC' : 'Warn your Family GC';
   String get shareCardSub => isTaglish
-      ? 'Malinis na warning card — walang personal data o orihinal na text.'
-      : 'Generates a clean warning image with zero personal data.';
+      ? 'Malinis na warning image na walang personal na detalye o orihinal na text.'
+      : 'Creates a warning image without your personal details.';
   String get shareCardButton =>
       isTaglish ? 'I-share ang Warning Card' : 'Share Warning Card';
   String get sharingCardButton =>
@@ -124,7 +124,7 @@ class AppStrings {
       RiskLevel.medium =>
           'Contains patterns often seen in PH text scams. Verify directly in the official app first.',
       RiskLevel.low =>
-          'Nothing obvious matched our offline rules, but always treat this as a second opinion.',
+          'Nothing obvious matched our rules, but always treat this as a second opinion.',
     };
   }
 
@@ -150,7 +150,7 @@ class AppStrings {
   String get learnTitle => isTaglish ? 'Matuto' : 'Learn';
   String get learnSubtitle => isTaglish
       ? 'Karaniwang modus sa Pilipinas at mga opisyal na hotline.'
-      : 'Common PH scam playbooks and verified offline hotlines.';
+      : 'Common PH scam playbooks and verified official hotlines.';
   String get commonScamsHeading =>
       isTaglish ? 'Karaniwang Scam sa Pilipinas' : 'Common PH Scams';
   String get tryInChecker =>
@@ -184,12 +184,13 @@ class AppStrings {
   String get mascotTitle => 'Bantay Mascot';
   String get mascotSubtitle => isTaglish
       ? 'Ipakita si Bantay sa home at resulta'
-      : 'Show interactive guardian mascot on screens';
-  String get offlineGuaranteeTitle => '100% Offline · 0 Permissions';
-  String get offlineGuaranteeSubtitle => isTaglish
-      ? 'Walang internet permission, walang server, walang ads.'
-      : 'No internet permission, no accounts, no ads, no tracking.';
-  String get rulesDbTitle => 'Offline Rules Engine';
+      : 'Show Bantay on home and scan results';
+  String get onDeviceProcessingTitle =>
+      isTaglish ? 'Lokal sa Device' : 'On-Device Processing';
+  String get onDeviceProcessingSubtitle => isTaglish
+      ? 'Walang internet permission · nananatili sa phone ang mensahe'
+      : 'No internet permission · messages stay on your phone';
+  String get rulesEngineTitle => 'Rules Engine';
   String get clearHistoryRow =>
       isTaglish ? 'Burahin ang History' : 'Clear Scan History';
   String get replayOnboardingRow =>
@@ -202,8 +203,8 @@ class AppStrings {
   String get onboard1Title =>
       isTaglish ? 'Hinto muna.\nBago mag-click.' : 'Pause before\nyou click.';
   String get onboard1Sub => isTaglish
-      ? 'I-paste o i-share ang kahina-hinalang text. Malalaman mo agad kung may red flags — offline, libre, walang ads.'
-      : 'Paste or share any suspicious text to spot scam red flags in seconds — completely offline and private.';
+      ? 'Suriin ang kahina-hinalang text at bantayan ang SMS inbox direkta sa phone mo.'
+      : 'Check suspicious texts and guard your SMS inbox directly on your device.';
   String get onboard2Title =>
       isTaglish ? 'Ayusin ayon sa gusto mo' : 'Make it comfortable';
   String get onboard2Sub => isTaglish
@@ -212,8 +213,8 @@ class AppStrings {
   String get onboard3Title =>
       isTaglish ? 'Subukan sa 1 tap' : 'Try a live scan';
   String get onboard3Sub => isTaglish
-      ? 'Ganito kabilis nahuhuli ng Hinto Muna ang pekeng GCash text — kahit naka-Airplane Mode.'
-      : 'See how Hinto Muna flags a fake GCash text in under a second — even in Airplane Mode.';
+      ? 'Ganito nahuhuli ng Hinto Muna ang pekeng GCash text sa isang tap.'
+      : 'See how Hinto Muna flags a fake GCash text in a single tap.';
   String get onboardCatchCta =>
       isTaglish ? 'Suriin ang Sample' : 'Scan Sample Text';
   String get onboardFinishCta =>

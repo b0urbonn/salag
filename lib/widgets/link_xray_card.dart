@@ -10,9 +10,9 @@ import 'pixel_icon.dart';
 import 'spring_button.dart';
 import 'surface_card.dart';
 
-/// Visual offline domain dissection card that reveals who actually owns each
-/// link in a checked message vs. the official PH brand, with 1-tap safe
-/// defanged copying and zero-permission VirusTotal browser handoff.
+/// Domain dissection card that reveals who actually owns each link in a
+/// checked message vs. the official PH brand, with 1-tap safe defanged copying
+/// and external VirusTotal browser lookup.
 class LinkXrayCard extends StatefulWidget {
   const LinkXrayCard({
     super.key,
@@ -147,32 +147,16 @@ class _LinkXrayCardState extends State<LinkXrayCard> {
               ),
             ),
           ],
-          const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: PixelIcon(
-                  'wifi-off',
-                  size: 13,
-                  color: palette.muted,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  isTaglish
-                      ? 'Bubuksan ang VirusTotal sa browser mo (kailangan ng internet). Nananatiling 100% offline at 0 permissions ang Hinto Muna.'
-                      : 'VirusTotal opens in your browser (needs internet). Hinto Muna stays 100% offline with 0 permissions.',
-                  style: AppTypography.meta.copyWith(
-                    fontSize: 12,
-                    height: 1.4,
-                    color: palette.muted,
-                  ),
-                ),
-              ),
-            ],
+          const SizedBox(height: 12),
+          Text(
+            isTaglish
+                ? 'Bubuksan ang VirusTotal sa browser mo.'
+                : 'VirusTotal opens in your browser.',
+            style: AppTypography.meta.copyWith(
+              fontSize: 12,
+              height: 1.4,
+              color: palette.muted,
+            ),
           ),
         ],
       ),

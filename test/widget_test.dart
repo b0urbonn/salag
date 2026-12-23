@@ -13,18 +13,40 @@ import 'package:hinto_muna/core/models/scam_models.dart';
 import 'package:hinto_muna/core/platform/android_bridge.dart';
 import 'package:hinto_muna/core/rules/scam_analyzer.dart';
 import 'package:hinto_muna/core/storage/local_store.dart';
+import 'package:hinto_muna/screens/sms_thread_screen.dart';
 import 'package:hinto_muna/widgets/bantay_mascot.dart';
 import 'package:hinto_muna/widgets/floating_pill_nav.dart';
 
 class _FakeAndroidBridge extends AndroidBridge {
-  _FakeAndroidBridge({this.initialSharedText});
+  _FakeAndroidBridge({
+    this.initialSharedText,
+    this.initialSmsTarget,
+    this.smsStatus = const SmsGuardStatus(),
+    List<SmsThreadSummary>? threads,
+    Map<String, List<SmsChatMessage>>? threadMessages,
+  })  : _threads = List<SmsThreadSummary>.from(threads ?? const []),
+        _threadMessages = {
+          for (final entry in (threadMessages ?? const {}).entries)
+            entry.key: List<SmsChatMessage>.from(entry.value),
+        };
 
   String? initialSharedText;
+  String? initialSmsTarget;
+  SmsGuardStatus smsStatus;
+  final List<SmsThreadSummary> _threads;
+  final Map<String, List<SmsChatMessage>> _threadMessages;
+
   final StreamController<String> _shareController =
       StreamController<String>.broadcast();
+  final StreamController<LiveSmsAlert> _smsController =
+      StreamController<LiveSmsAlert>.broadcast();
 
   Uint8List? lastSharedPngBytes;
   String? lastSharedCaption;
+  final List<({String address, String body})> sentMessages = [];
+  final List<String> deletedMessageIds = [];
+  final List<String> deletedThreads = [];
+  final List<String> markedReadThreads = [];
 
   void emitWarmShare(String text) {
     _shareController.add(text);
@@ -34,10 +56,82 @@ class _FakeAndroidBridge extends AndroidBridge {
   Stream<String> get incomingSharedTextStream => _shareController.stream;
 
   @override
+  Stream<LiveSmsAlert> get liveSmsEventStream => _smsController.stream;
+
+  @override
   Future<String?> consumeInitialSharedText() async {
     final value = initialSharedText;
     initialSharedText = null;
     return value;
+  }
+
+  @override
+  Future<String?> consumeInitialSmsTarget() async {
+    final value = initialSmsTarget;
+    initialSmsTarget = null;
+    return value;
+  }
+
+  @override
+  Future<SmsGuardStatus> getSmsStatus() async => smsStatus;
+
+  @override
+  Future<SmsGuardStatus> requestSmsPermissions() async => smsStatus;
+
+  @override
+  Future<SmsGuardStatus> requestDefaultSmsRole() async => smsStatus;
+
+  @override
+  Future<List<SmsThreadSummary>> loadSmsThreads() async {
+    return List<SmsThreadSummary>.from(_threads);
+  }
+
+  @override
+  Future<List<SmsChatMessage>> loadSmsThreadMessages(String address) async {
+    return List<SmsChatMessage>.from(_threadMessages[address.trim()] ?? const []);
+  }
+
+  @override
+  Future<List<SmsContact>> loadContacts() async => const [];
+
+  @override
+  Future<bool> markThreadRead(String address) async {
+    markedReadThreads.add(address.trim());
+    return true;
+  }
+
+  @override
+  Future<bool> deleteSmsMessage(String messageId) async {
+    deletedMessageIds.add(messageId);
+    for (final list in _threadMessages.values) {
+      list.removeWhere((m) => m.id == messageId);
+    }
+    return true;
+  }
+
+  @override
+  Future<bool> deleteSmsThread(String address) async {
+    final key = address.trim();
+    deletedThreads.add(key);
+    _threads.removeWhere((t) => t.address.trim() == key);
+    _threadMessages.remove(key);
+    return true;
+  }
+
+  @override
+  Future<bool> sendSms({required String address, required String body}) async {
+    final key = address.trim();
+    final trimmedBody = body.trim();
+    sentMessages.add((address: key, body: trimmedBody));
+    final sentMsg = SmsChatMessage(
+      id: 'sent_${sentMessages.length}',
+      address: key,
+      body: trimmedBody,
+      timestamp: DateTime.now(),
+      isIncoming: false,
+    );
+    _threadMessages.putIfAbsent(key, () => []).add(sentMsg);
+    return true;
   }
 
   @override
@@ -60,6 +154,7 @@ class _FakeAndroidBridge extends AndroidBridge {
   @override
   void dispose() {
     _shareController.close();
+    _smsController.close();
   }
 }
 
@@ -96,7 +191,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('3-step English onboarding switches theme, scans sample, and enters main shell',
+  testWidgets(
+      '3-step English onboarding switches theme, scans sample, and enters main shell',
       (tester) async {
     final analyzer = await _loadRealAnalyzer();
     final store = LocalStore();
@@ -142,7 +238,8 @@ void main() {
     expect(saved.themeId, AppThemeId.gabi);
   });
 
-  testWidgets('4-tab flow: Check -> Fake GCash Result -> Share Card -> History -> Learn -> Settings',
+  testWidgets(
+      '5-tab flow: Check -> Fake GCash Result -> Share Card -> History -> Learn -> Settings',
       (tester) async {
     final analyzer = await _loadRealAnalyzer();
     final store = LocalStore();
@@ -163,11 +260,11 @@ void main() {
     );
     await _settleFrames(tester);
 
-    // Check screen in clean English default
+    // Check screen + full 5-tab bar
     expect(find.text('Hinto Muna'), findsOneWidget);
-    expect(find.text('Offline'), findsOneWidget);
     expect(find.text('Fake GCash'), findsOneWidget);
     expect(_navTab('Check'), findsOneWidget);
+    expect(_navTab('Messages'), findsOneWidget);
     expect(_navTab('History'), findsOneWidget);
     expect(_navTab('Learn'), findsOneWidget);
     expect(_navTab('Settings'), findsOneWidget);
@@ -184,7 +281,7 @@ void main() {
     expect(find.text('Scan Result'), findsOneWidget);
     expect(find.text('High scam risk'), findsAtLeastNWidgets(1));
     expect(
-      find.text('Offline second opinion only — not a 100% guarantee.'),
+      find.text('Second opinion only — verify in the official app.'),
       findsOneWidget,
     );
 
@@ -205,7 +302,7 @@ void main() {
     await tester.tap(find.text('Back'));
     await _settleFrames(tester);
 
-    // Tab 1: Dedicated History tab with filter & confirm clear
+    // Tab 2: Dedicated History tab with filter & confirm clear
     await tester.tap(_navTab('History'));
     await _settleFrames(tester);
     expect(find.text('Clear all'), findsOneWidget);
@@ -215,12 +312,12 @@ void main() {
     await _settleFrames(tester, ms: 350);
     expect(find.text('No checks yet'), findsOneWidget);
 
-    // Tab 2: Dedicated Learn tab (PH Scams + Official Hotlines)
+    // Tab 3: Dedicated Learn tab (PH Scams + Official Hotlines)
     await tester.tap(_navTab('Learn'));
     await _settleFrames(tester);
     expect(find.text('COMMON PH SCAMS'), findsOneWidget);
 
-    // Tab 3: Dedicated Settings tab (SMS Auto-Guard + Themes + English/Taglish live switch)
+    // Tab 4: Dedicated Settings tab (SMS Auto-Guard + Themes + English/Taglish live switch)
     await tester.tap(_navTab('Settings'));
     await _settleFrames(tester);
     expect(find.text('SMS AUTO-GUARD'), findsOneWidget);
@@ -239,9 +336,181 @@ void main() {
     expect(updated.themeId, AppThemeId.manila);
     expect(updated.language, AppLanguage.taglish);
     expect(_navTab('Matuto'), findsOneWidget);
+    expect(_navTab('SMS'), findsOneWidget);
   });
 
-  testWidgets('Cold-start and warm-start Android Share intake opens ResultScreen directly',
+  testWidgets(
+      'Standalone Messages tab shows scam badge & clean BDO row, stays separate from History, opens SmsThreadScreen, and sends real reply',
+      (tester) async {
+    final analyzer = await _loadRealAnalyzer();
+    final store = LocalStore();
+    await store.saveSettings(
+      const AppSettings(onboardingCompleted: true, scanAnimationEnabled: false),
+    );
+
+    final now = DateTime.now();
+    final yesterday = now.subtract(const Duration(days: 1));
+    const fakeGcashAddr = '+639171112222';
+    const fakeGcashBody =
+        'GCash Alert: Your account will be suspended today. Verify at gcash-verify.xyz and send your 6-digit OTP.';
+    const legitBdoBody =
+        'Your BDO Online OTP is 482910. Never share your OTP with anyone.';
+
+    final bridge = _FakeAndroidBridge(
+      smsStatus: const SmsGuardStatus(
+        isDefaultSms: true,
+        hasSmsPermissions: true,
+        canSendSms: true,
+        hasNotificationPermission: true,
+        hasContactsPermission: true,
+      ),
+      threads: [
+        SmsThreadSummary(
+          threadId: 101,
+          address: fakeGcashAddr,
+          contactName: 'GCash Promo',
+          body: fakeGcashBody,
+          timestamp: now,
+          isIncoming: true,
+          isRead: false,
+          messageCount: 2,
+          unreadCount: 1,
+        ),
+        SmsThreadSummary(
+          threadId: 102,
+          address: 'BDO',
+          contactName: 'BDO Unibank',
+          body: legitBdoBody,
+          timestamp: now.subtract(const Duration(hours: 2)),
+          isIncoming: true,
+          isRead: true,
+          messageCount: 1,
+          unreadCount: 0,
+        ),
+      ],
+      threadMessages: {
+        fakeGcashAddr: [
+          SmsChatMessage(
+            id: 'msg_old_clean',
+            address: fakeGcashAddr,
+            body: 'Hello po, kamusta kayo?',
+            timestamp: yesterday,
+            isIncoming: true,
+          ),
+          SmsChatMessage(
+            id: 'msg_scam_today',
+            address: fakeGcashAddr,
+            body: fakeGcashBody,
+            timestamp: now,
+            isIncoming: true,
+          ),
+        ],
+        'BDO': [
+          SmsChatMessage(
+            id: 'msg_bdo_otp',
+            address: 'BDO',
+            body: legitBdoBody,
+            timestamp: now.subtract(const Duration(hours: 2)),
+            isIncoming: true,
+          ),
+        ],
+      },
+    );
+    addTearDown(bridge.dispose);
+
+    await tester.pumpWidget(
+      HintoMunaApp(
+        analyzer: analyzer,
+        store: store,
+        androidBridge: bridge,
+        warningCardRenderer: const _FastCardRenderer(),
+        skipOnboarding: true,
+      ),
+    );
+    await _settleFrames(tester);
+
+    // 1. Open standalone Messages tab
+    await tester.tap(_navTab('Messages'));
+    await _settleFrames(tester);
+
+    expect(find.text('GCash Promo'), findsOneWidget);
+    expect(find.text('SCAM'), findsOneWidget);
+    expect(find.text('BDO Unibank'), findsOneWidget);
+
+    // 2. Verify History tab is 100% separate (ZERO SMS messages in History)
+    await tester.tap(_navTab('History'));
+    await _settleFrames(tester);
+    expect(find.text('No checks yet'), findsOneWidget);
+    expect(find.text('GCash Promo'), findsNothing);
+    expect(find.text('BDO Unibank'), findsNothing);
+
+    // 3. Return to Messages and open SmsThreadScreen for Fake GCash thread
+    await tester.tap(_navTab('Messages'));
+    await _settleFrames(tester);
+    await tester.tap(find.text('GCash Promo'));
+    await _settleFrames(tester);
+
+    expect(find.byType(SmsThreadScreen), findsOneWidget);
+    expect(find.text('GCash Promo'), findsOneWidget);
+    expect(find.text(fakeGcashAddr), findsOneWidget);
+    expect(find.text('Yesterday'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.textContaining('HIGH SCAM RISK'), findsOneWidget);
+    expect(find.text('Inspect Red Flags & Link X-Ray →'), findsOneWidget);
+    expect(bridge.markedReadThreads, contains(fakeGcashAddr));
+
+    // Clean incoming bubble has ZERO noisy footer bar
+    expect(find.text('View scan details'), findsNothing);
+
+    // 4. Tap 1-tap Inspect Red Flags & Link X-Ray -> opens ResultScreen
+    await tester.tap(find.text('Inspect Red Flags & Link X-Ray →'));
+    await _settleFrames(tester);
+    expect(find.text('Scan Result'), findsOneWidget);
+    expect(find.text('LINK X-RAY'), findsOneWidget);
+
+    await tester.tap(find.text('Back'));
+    await _settleFrames(tester);
+    expect(find.byType(SmsThreadScreen), findsOneWidget);
+
+    // 5. Verify automatic SMS character counter chip (> 120 chars & multi-SMS)
+    final composer = find.byType(TextField);
+    await tester.enterText(composer, 'A' * 145);
+    await tester.pump();
+    expect(find.text('145/160 · 1 SMS'), findsOneWidget);
+
+    await tester.enterText(composer, 'A' * 205);
+    await tester.pump();
+    expect(find.text('205 · 2 SMS'), findsOneWidget);
+
+    // 6. Send a real SMS reply via AndroidBridge.sendSms
+    await tester.enterText(composer, 'Stop texting this scam.');
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Send SMS'));
+    await _settleFrames(tester, ms: 650);
+
+    expect(bridge.sentMessages.length, 1);
+    expect(bridge.sentMessages.first.address, fakeGcashAddr);
+    expect(bridge.sentMessages.first.body, 'Stop texting this scam.');
+    expect(find.text('Stop texting this scam.'), findsOneWidget);
+    expect(find.textContaining('· SMS'), findsOneWidget);
+
+    // 7. Long-press clean bubble -> action sheet -> Delete message
+    await tester.ensureVisible(find.text('Hello po, kamusta kayo?'));
+    await _settleFrames(tester, ms: 200);
+    await tester.longPress(find.text('Hello po, kamusta kayo?'));
+    await _settleFrames(tester, ms: 350);
+    expect(find.text('Copy text'), findsOneWidget);
+    expect(find.text('Scan with Hinto Muna'), findsOneWidget);
+    expect(find.text('Delete message'), findsOneWidget);
+
+    await tester.tap(find.text('Delete message'));
+    await _settleFrames(tester, ms: 350);
+    expect(bridge.deletedMessageIds, contains('msg_old_clean'));
+    expect(find.text('Hello po, kamusta kayo?'), findsNothing);
+  });
+
+  testWidgets(
+      'Cold-start and warm-start Android Share intake opens ResultScreen directly',
       (tester) async {
     final analyzer = await _loadRealAnalyzer();
     final store = LocalStore();
@@ -271,7 +540,72 @@ void main() {
     expect(find.text('No obvious red flags'), findsAtLeastNWidgets(1));
   });
 
-  testWidgets('200% OS font scaling + Big-Text mode renders without overflow across all 4 tabs',
+  testWidgets(
+      'Cold-start sms: deep link switches to Messages tab and opens SmsThreadScreen directly',
+      (tester) async {
+    final analyzer = await _loadRealAnalyzer();
+    final store = LocalStore();
+    final now = DateTime.now();
+    const targetAddr = '+639179998888';
+
+    final bridge = _FakeAndroidBridge(
+      initialSmsTarget: targetAddr,
+      smsStatus: const SmsGuardStatus(
+        isDefaultSms: true,
+        hasSmsPermissions: true,
+        canSendSms: true,
+        hasContactsPermission: true,
+      ),
+      threads: [
+        SmsThreadSummary(
+          threadId: 201,
+          address: targetAddr,
+          contactName: 'Nanay Josie',
+          body: 'Nak, nasa bahay na ba kayo?',
+          timestamp: now,
+          isIncoming: true,
+          isRead: true,
+          messageCount: 1,
+        ),
+      ],
+      threadMessages: {
+        targetAddr: [
+          SmsChatMessage(
+            id: 'msg_nanay_1',
+            address: targetAddr,
+            body: 'Nak, nasa bahay na ba kayo?',
+            timestamp: now,
+            isIncoming: true,
+          ),
+        ],
+      },
+    );
+    addTearDown(bridge.dispose);
+
+    await tester.pumpWidget(
+      HintoMunaApp(
+        analyzer: analyzer,
+        store: store,
+        androidBridge: bridge,
+        warningCardRenderer: const _FastCardRenderer(),
+      ),
+    );
+    await _settleFrames(tester);
+
+    expect(find.byType(SmsThreadScreen), findsOneWidget);
+    expect(find.text('Nanay Josie'), findsOneWidget);
+    expect(find.text(targetAddr), findsOneWidget);
+    expect(find.text('Nak, nasa bahay na ba kayo?'), findsOneWidget);
+
+    // Popping back reveals Messages tab (Tab 1)
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await _settleFrames(tester);
+    expect(find.byType(SmsThreadScreen), findsNothing);
+    expect(find.text('Messages'), findsAtLeastNWidgets(1));
+  });
+
+  testWidgets(
+      '200% OS font scaling + Big-Text mode renders without overflow across all 5 tabs and SmsThreadScreen',
       (tester) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1.0;
@@ -289,7 +623,47 @@ void main() {
         scanAnimationEnabled: false,
       ),
     );
-    final bridge = _FakeAndroidBridge();
+
+    final now = DateTime.now();
+    const scamAddr = '+639171112222';
+    final bridge = _FakeAndroidBridge(
+      smsStatus: const SmsGuardStatus(
+        isDefaultSms: true,
+        hasSmsPermissions: true,
+        canSendSms: true,
+      ),
+      threads: [
+        SmsThreadSummary(
+          threadId: 301,
+          address: scamAddr,
+          contactName: 'GCash Promo',
+          body: 'GCash Alert: verify at gcash-verify.xyz and send OTP now!',
+          timestamp: now,
+          isIncoming: true,
+          isRead: false,
+          messageCount: 1,
+          unreadCount: 1,
+        ),
+      ],
+      threadMessages: {
+        scamAddr: [
+          SmsChatMessage(
+            id: 'msg_scale_1',
+            address: scamAddr,
+            body: 'GCash Alert: verify at gcash-verify.xyz and send OTP now!',
+            timestamp: now,
+            isIncoming: true,
+          ),
+          SmsChatMessage(
+            id: 'msg_scale_2',
+            address: scamAddr,
+            body: 'Not clicking that link.',
+            timestamp: now,
+            isIncoming: false,
+          ),
+        ],
+      },
+    );
     addTearDown(bridge.dispose);
 
     await tester.pumpWidget(
@@ -311,10 +685,23 @@ void main() {
     await _settleFrames(tester, ms: 300);
     expect(tester.takeException(), isNull);
 
-    for (final tab in ['History', 'Learn', 'Settings', 'Check']) {
+    for (final tab in ['Messages', 'History', 'Learn', 'Settings', 'Check']) {
       await tester.tap(_navTab(tab));
       await _settleFrames(tester, ms: 250);
-      expect(tester.takeException(), isNull, reason: 'Overflow on tab $tab');
+      final err = tester.takeException();
+      expect(
+        err,
+        isNull,
+        reason: 'Overflow on tab $tab: ${err is FlutterError ? err.toStringDeep() : err}',
+      );
     }
+
+    // Also open SmsThreadScreen under 200% scaling
+    await tester.tap(_navTab('Messages'));
+    await _settleFrames(tester, ms: 250);
+    await tester.tap(find.text('GCash Promo'));
+    await _settleFrames(tester, ms: 300);
+    expect(find.byType(SmsThreadScreen), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'Overflow on SmsThreadScreen');
   });
 }

@@ -118,7 +118,6 @@ class _CheckScreenState extends State<CheckScreen> {
                   children: [
                     // 1. Minimal, airy top bar
                     _CheckTopBar(
-                      offlineLabel: strings.offlineBadge,
                       bigTextMode: widget.settings.bigTextMode,
                       onToggleBigText: widget.onToggleBigText,
                     ),
@@ -494,118 +493,47 @@ class _CheckScreenState extends State<CheckScreen> {
 
 class _CheckTopBar extends StatelessWidget {
   const _CheckTopBar({
-    required this.offlineLabel,
     required this.bigTextMode,
     required this.onToggleBigText,
   });
 
-  final String offlineLabel;
   final bool bigTextMode;
   final VoidCallback onToggleBigText;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
 
-    final brand = Row(
-      mainAxisSize: MainAxisSize.min,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        const HintoLogo(size: 24),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            'Hinto Muna',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTypography.title.copyWith(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: palette.ink,
-            ),
-          ),
-        ),
-      ],
-    );
-
-    final offlinePill = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: palette.brandTint,
-        borderRadius: AppRadius.borderPill,
-        border: palette.showDefaultCardBorder
-            ? Border.all(
-                color: palette.brandBorder,
-                width: palette.cardBorderWidth,
-              )
-            : null,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(
-              color: palette.brand,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              offlineLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.label.copyWith(
-                fontSize: 12,
-                color: palette.brandDark,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    final bigTextToggle = BigTextTogglePill(
-      enabled: bigTextMode,
-      onPressed: onToggleBigText,
-    );
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (textScale >= 1.45 || constraints.maxWidth < 310) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+        Expanded(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    brand,
-                    offlinePill,
-                  ],
+              const HintoLogo(size: 24),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'Hinto Muna',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.title.copyWith(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: palette.ink,
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              bigTextToggle,
             ],
-          );
-        }
-
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(child: brand),
-            const SizedBox(width: 8),
-            offlinePill,
-            const SizedBox(width: 8),
-            bigTextToggle,
-          ],
-        );
-      },
+          ),
+        ),
+        const SizedBox(width: 8),
+        BigTextTogglePill(
+          enabled: bigTextMode,
+          onPressed: onToggleBigText,
+        ),
+      ],
     );
   }
 }

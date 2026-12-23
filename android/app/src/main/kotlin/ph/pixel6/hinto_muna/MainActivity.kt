@@ -1,7 +1,6 @@
 package ph.pixel6.hinto_muna
 
 import android.Manifest
-import android.app.Activity
 import android.app.role.RoleManager
 import android.content.ClipData
 import android.content.ContentValues
@@ -13,8 +12,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.ContactsContract
 import android.provider.Telephony
 import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -24,6 +25,7 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.Locale
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -45,6 +47,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private var initialSharedText: String? = null
+    private var initialSmsTarget: String? = null
     private var sharedTextEventSink: EventChannel.EventSink? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingRoleResult: MethodChannel.Result? = null
@@ -72,6 +75,11 @@ class MainActivity : FlutterActivity() {
                         initialSharedText = null
                         result.success(text)
                     }
+                    "consumeInitialSmsTarget" -> {
+                        val target = initialSmsTarget
+                        initialSmsTarget = null
+                        result.success(target)
+                    }
                     "shareWarningCardPng" -> handleShareWarningCardPng(call, result)
                     "openDialer" -> handleOpenDialer(call, result)
                     "openExternalUrl" -> handleOpenExternalUrl(call, result)
@@ -90,6 +98,19 @@ class MainActivity : FlutterActivity() {
                     "loadSmsThreadMessages" -> {
                         val address = call.argument<String>("address") ?: ""
                         result.success(loadSmsThreadMessages(address))
+                    }
+                    "loadContacts" -> result.success(loadContacts())
+                    "markThreadRead" -> {
+                        val address = call.argument<String>("address") ?: ""
+                        result.success(markThreadRead(address))
+                    }
+                    "deleteSmsThread" -> {
+                        val address = call.argument<String>("address") ?: ""
+                        result.success(deleteSmsThread(address))
+                    }
+                    "deleteSmsMessage" -> {
+                        val messageId = call.argument<String>("messageId") ?: ""
+                        result.success(deleteSmsMessage(messageId))
                     }
                     "sendSms" -> handleSendSms(call, result)
                     else -> result.notImplemented()
@@ -127,15 +148,58 @@ class MainActivity : FlutterActivity() {
         val alertBody = intent.getStringExtra(SmsReceiver.EXTRA_ALERT_SMS_BODY)?.trim()
         if (!alertBody.isNullOrEmpty()) {
             intent.removeExtra(SmsReceiver.EXTRA_ALERT_SMS_BODY)
+            intent.removeExtra(SmsReceiver.EXTRA_ALERT_SMS_SENDER)
             deliverIncomingText(alertBody, isColdStart)
             return
         }
 
-        // 2. Standard Android Share-Sheet intake (`ACTION_SEND` text/plain)
+        // 2. Tap on regular SMS notification (sender without scam alert body) -> open thread
+        val alertSender = intent.getStringExtra(SmsReceiver.EXTRA_ALERT_SMS_SENDER)?.trim()
+        if (!alertSender.isNullOrEmpty()) {
+            intent.removeExtra(SmsReceiver.EXTRA_ALERT_SMS_SENDER)
+            initialSmsTarget = alertSender
+            return
+        }
+
+        // 3. sms:/smsto:/mms:/mmsto: deep links (ACTION_SENDTO / ACTION_VIEW / ACTION_SEND)
+        val smsTarget = extractSmsTarget(intent)
+        if (!smsTarget.isNullOrEmpty()) {
+            initialSmsTarget = smsTarget
+            return
+        }
+
+        // 4. Standard Android Share-Sheet intake (`ACTION_SEND` text/plain)
         if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val text = extractSharedText(intent) ?: return
             deliverIncomingText(text, isColdStart)
         }
+    }
+
+    private fun extractSmsTarget(intent: Intent): String? {
+        val action = intent.action ?: return null
+        if (action != Intent.ACTION_SENDTO &&
+            action != Intent.ACTION_VIEW &&
+            action != Intent.ACTION_SEND
+        ) {
+            return null
+        }
+        val uri = intent.data ?: return null
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
+        if (scheme != "sms" && scheme != "smsto" && scheme != "mms" && scheme != "mmsto") {
+            return null
+        }
+        val rawPart = uri.schemeSpecificPart.orEmpty()
+            .substringBefore('?')
+            .trimStart('/')
+            .substringBefore(';')
+            .substringBefore(',')
+            .trim()
+        val decoded = try {
+            Uri.decode(rawPart).trim()
+        } catch (_: Exception) {
+            rawPart
+        }
+        return decoded.ifEmpty { null }
     }
 
     private fun deliverIncomingText(text: String, isColdStart: Boolean) {
@@ -157,15 +221,30 @@ class MainActivity : FlutterActivity() {
         return "$subject\n$body"
     }
 
-    private fun buildSmsStatusMap(): Map<String, Any> {
-        val isDefault = try {
+    private fun isDefaultSmsApp(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val roleManager = getSystemService(RoleManager::class.java)
+                if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_SMS)) {
+                    return roleManager.isRoleHeld(RoleManager.ROLE_SMS)
+                }
+            }
             Telephony.Sms.getDefaultSmsPackage(this) == packageName
         } catch (_: Exception) {
-            false
+            try {
+                Telephony.Sms.getDefaultSmsPackage(this) == packageName
+            } catch (_: Exception) {
+                false
+            }
         }
+    }
+
+    private fun buildSmsStatusMap(): Map<String, Any> {
+        val isDefault = isDefaultSmsApp()
         val hasRead = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
         val hasReceive = ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
         val hasSend = ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+        val hasContacts = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
         val hasNotif = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         } else {
@@ -179,6 +258,7 @@ class MainActivity : FlutterActivity() {
             "hasSmsPermissions" to (hasRead && hasReceive),
             "canSendSms" to hasSend,
             "hasNotificationPermission" to hasNotif,
+            "hasContactsPermission" to hasContacts,
             "autoAlertEnabled" to autoAlert
         )
     }
@@ -187,7 +267,8 @@ class MainActivity : FlutterActivity() {
         val perms = mutableListOf(
             Manifest.permission.READ_SMS,
             Manifest.permission.RECEIVE_SMS,
-            Manifest.permission.SEND_SMS
+            Manifest.permission.SEND_SMS,
+            Manifest.permission.READ_CONTACTS
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms.add(Manifest.permission.POST_NOTIFICATIONS)
@@ -254,11 +335,16 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun loadSmsThreads(): List<Map<String, Any>> {
+    private fun loadSmsThreads(): List<Map<String, Any?>> {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
             return emptyList()
         }
-        val threads = linkedMapOf<String, MutableMap<String, Any>>()
+        val canReadContacts = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+        val contactCache = hashMapOf<String, String>()
+        val threads = linkedMapOf<String, MutableMap<String, Any?>>()
         val projection = arrayOf(
             Telephony.Sms._ID,
             Telephony.Sms.THREAD_ID,
@@ -282,29 +368,55 @@ class MainActivity : FlutterActivity() {
                 val idxDate = cursor.getColumnIndex(Telephony.Sms.DATE)
                 val idxType = cursor.getColumnIndex(Telephony.Sms.TYPE)
                 val idxRead = cursor.getColumnIndex(Telephony.Sms.READ)
+                if (idxAddr < 0 || idxBody < 0 || idxDate < 0 || idxType < 0 || idxRead < 0) {
+                    return emptyList()
+                }
 
-                while (cursor.moveToNext() && threads.size < 60) {
+                var rowsScanned = 0
+                while (cursor.moveToNext() && rowsScanned < 2000) {
+                    rowsScanned++
                     val address = cursor.getString(idxAddr)?.trim().orEmpty()
                     if (address.isEmpty()) continue
+                    val existing = threads[address]
+                    if (existing == null && threads.size >= 60) continue
+
                     val body = cursor.getString(idxBody)?.trim().orEmpty()
                     val date = cursor.getLong(idxDate)
                     val type = cursor.getInt(idxType)
                     val read = cursor.getInt(idxRead) == 1
+                    val isUnreadIncoming = !read && type == Telephony.Sms.MESSAGE_TYPE_INBOX
                     val threadId = if (idxThread >= 0) cursor.getLong(idxThread) else address.hashCode().toLong()
 
-                    val existing = threads[address]
                     if (existing == null) {
+                        val contactName: String? = if (canReadContacts) {
+                            val cached = contactCache[address]
+                            if (cached != null) {
+                                cached.ifEmpty { null }
+                            } else {
+                                val resolved = SmsReceiver.resolveContactName(this, address).orEmpty()
+                                contactCache[address] = resolved
+                                resolved.ifEmpty { null }
+                            }
+                        } else {
+                            null
+                        }
                         threads[address] = mutableMapOf(
                             "threadId" to threadId,
                             "address" to address,
+                            "contactName" to contactName,
                             "body" to body,
                             "timestamp" to date,
                             "type" to type,
-                            "isRead" to read,
+                            "isRead" to !isUnreadIncoming,
+                            "unreadCount" to if (isUnreadIncoming) 1 else 0,
                             "messageCount" to 1
                         )
                     } else {
                         existing["messageCount"] = (existing["messageCount"] as Int) + 1
+                        if (isUnreadIncoming) {
+                            existing["unreadCount"] = (existing["unreadCount"] as Int) + 1
+                            existing["isRead"] = false
+                        }
                     }
                 }
             }
@@ -312,6 +424,76 @@ class MainActivity : FlutterActivity() {
             return emptyList()
         }
         return threads.values.toList()
+    }
+
+    private fun loadContacts(): List<Map<String, String>> {
+        if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.READ_CONTACTS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return emptyList()
+        }
+        val contacts = mutableListOf<Map<String, String>>()
+        val seenKeys = hashSetOf<String>()
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER,
+            ContactsContract.CommonDataKinds.Phone.NORMALIZED_NUMBER
+        )
+        try {
+            contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                "${ContactsContract.CommonDataKinds.Phone.NUMBER} IS NOT NULL",
+                null,
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} COLLATE NOCASE ASC"
+            )?.use { cursor ->
+                val idxName = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val idxNumber = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val idxNormalized = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NORMALIZED_NUMBER)
+                if (idxNumber < 0) return emptyList()
+
+                while (cursor.moveToNext() && contacts.size < 250) {
+                    val phoneNumber = cursor.getString(idxNumber)?.trim().orEmpty()
+                    if (phoneNumber.isEmpty()) continue
+                    val displayName = if (idxName >= 0) {
+                        cursor.getString(idxName)?.trim().orEmpty()
+                    } else {
+                        ""
+                    }
+                    val normalized = if (idxNormalized >= 0) {
+                        cursor.getString(idxNormalized)?.trim().orEmpty()
+                    } else {
+                        ""
+                    }
+                    val resolvedName = displayName.ifEmpty { phoneNumber }
+                    val phoneKey = normalizePhoneKey(normalized.ifEmpty { phoneNumber })
+                    val dedupeKey = "${resolvedName.lowercase(Locale.ROOT)}|$phoneKey"
+                    if (!seenKeys.add(dedupeKey)) continue
+
+                    contacts.add(
+                        mapOf(
+                            "name" to resolvedName,
+                            "phoneNumber" to phoneNumber
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        return contacts
+    }
+
+    private fun normalizePhoneKey(raw: String): String {
+        val cleaned = raw.filter { it.isDigit() || it == '+' }
+        return when {
+            cleaned.startsWith("+63") && cleaned.length == 13 -> cleaned
+            cleaned.startsWith("63") && cleaned.length == 12 -> "+$cleaned"
+            cleaned.startsWith("09") && cleaned.length == 11 -> "+63${cleaned.substring(1)}"
+            else -> cleaned.ifEmpty { raw.trim() }
+        }
     }
 
     private fun loadSmsThreadMessages(address: String): List<Map<String, Any>> {
@@ -340,6 +522,9 @@ class MainActivity : FlutterActivity() {
                 val idxBody = cursor.getColumnIndex(Telephony.Sms.BODY)
                 val idxDate = cursor.getColumnIndex(Telephony.Sms.DATE)
                 val idxType = cursor.getColumnIndex(Telephony.Sms.TYPE)
+                if (idxId < 0 || idxBody < 0 || idxDate < 0 || idxType < 0) {
+                    return emptyList()
+                }
 
                 while (cursor.moveToNext()) {
                     list.add(
@@ -359,6 +544,78 @@ class MainActivity : FlutterActivity() {
         return list.takeLast(150)
     }
 
+    private fun markThreadRead(address: String): Boolean {
+        if (address.isBlank()) return false
+        return try {
+            val values = ContentValues().apply {
+                put(Telephony.Sms.READ, 1)
+                put(Telephony.Sms.SEEN, 1)
+            }
+            contentResolver.update(
+                Telephony.Sms.Inbox.CONTENT_URI,
+                values,
+                "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.READ} = 0",
+                arrayOf(address)
+            )
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun deleteSmsThread(address: String): Boolean {
+        if (address.isBlank()) return false
+        return try {
+            val deleted = contentResolver.delete(
+                Telephony.Sms.CONTENT_URI,
+                "${Telephony.Sms.ADDRESS} = ?",
+                arrayOf(address)
+            )
+            deleted > 0
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun deleteSmsMessage(messageId: String): Boolean {
+        val id = messageId.trim()
+        if (id.isEmpty() || id.toLongOrNull() == null) return false
+        return try {
+            val deleted = contentResolver.delete(
+                Telephony.Sms.CONTENT_URI,
+                "${Telephony.Sms._ID} = ?",
+                arrayOf(id)
+            )
+            deleted > 0
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun resolveSmsManager(): SmsManager? {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val base = getSystemService(SmsManager::class.java)
+                val defaultSubId = SubscriptionManager.getDefaultSmsSubscriptionId()
+                if (base != null && defaultSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                    base.createForSubscriptionId(defaultSubId)
+                } else {
+                    base
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                SmsManager.getDefault()
+            }
+        } catch (_: Exception) {
+            try {
+                @Suppress("DEPRECATION")
+                SmsManager.getDefault()
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
     private fun handleSendSms(call: MethodCall, result: MethodChannel.Result) {
         val address = call.argument<String>("address")?.trim().orEmpty()
         val body = call.argument<String>("body")?.trim().orEmpty()
@@ -371,7 +628,7 @@ class MainActivity : FlutterActivity() {
             return
         }
         try {
-            val smsManager = getSystemService(SmsManager::class.java)
+            val smsManager = resolveSmsManager()
             if (smsManager == null) {
                 result.success(false)
                 return
@@ -384,18 +641,14 @@ class MainActivity : FlutterActivity() {
             }
 
             // If we are Default SMS App, persist outgoing SMS into Telephony Sent provider
-            val isDefault = try {
-                Telephony.Sms.getDefaultSmsPackage(this) == packageName
-            } catch (_: Exception) {
-                false
-            }
-            if (isDefault) {
+            if (isDefaultSmsApp()) {
                 try {
                     val values = ContentValues().apply {
                         put(Telephony.Sms.ADDRESS, address)
                         put(Telephony.Sms.BODY, body)
                         put(Telephony.Sms.DATE, System.currentTimeMillis())
                         put(Telephony.Sms.READ, 1)
+                        put(Telephony.Sms.SEEN, 1)
                         put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT)
                     }
                     contentResolver.insert(Telephony.Sms.Sent.CONTENT_URI, values)

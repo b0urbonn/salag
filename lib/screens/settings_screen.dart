@@ -6,7 +6,6 @@ import '../core/l10n/app_strings.dart';
 import '../core/models/scam_models.dart';
 import '../core/platform/android_bridge.dart';
 import '../theme/app_tokens.dart';
-import '../widgets/bantay_mascot.dart';
 import '../widgets/confirm_modal.dart';
 import '../widgets/pixel_icon.dart';
 import '../widgets/staggered_blur_reveal.dart';
@@ -38,55 +37,9 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  static const String _appVersion = 'v1.4.0';
+  static const String _appVersion = 'v1.5.0';
   static const String _rulesVersion = 'v1.0.0';
 
-  static const List<_MoodPreviewSpec> _moodSpecs = [
-    _MoodPreviewSpec(
-      mood: BantayMood.idle,
-      labelEn: 'Ready',
-      labelTl: 'Handa',
-      captionEn: 'Quietly watching for red flags offline.',
-      captionTl: 'Handang magbantay nang 100% offline.',
-    ),
-    _MoodPreviewSpec(
-      mood: BantayMood.scanning,
-      labelEn: 'Scanning',
-      labelTl: 'Sinusuri',
-      captionEn: 'Inspecting links, urgency, and OTP traps.',
-      captionTl: 'Tinitingnan ang links, urgency, at OTP traps.',
-    ),
-    _MoodPreviewSpec(
-      mood: BantayMood.caution,
-      labelEn: 'Caution',
-      labelTl: 'Mag-ingat',
-      captionEn: 'Looks fishy — verify in the official app.',
-      captionTl: 'May kahina-hinala — i-verify muna sa app.',
-    ),
-    _MoodPreviewSpec(
-      mood: BantayMood.danger,
-      labelEn: 'High Risk',
-      labelTl: 'Bawal Click',
-      captionEn: 'Stop! Do not tap links or share OTPs.',
-      captionTl: 'Hinto muna! Huwag mag-click o mag-OTP.',
-    ),
-    _MoodPreviewSpec(
-      mood: BantayMood.calm,
-      labelEn: 'Calm',
-      labelTl: 'Ayos',
-      captionEn: 'No obvious flags, still double-check.',
-      captionTl: 'Walang obvious na flag — mag-ingat pa rin.',
-    ),
-    _MoodPreviewSpec(
-      mood: BantayMood.celebrate,
-      labelEn: 'Protected',
-      labelTl: 'Huli Ka',
-      captionEn: 'Scam dodged! Warn the Family GC.',
-      captionTl: 'Naka-iwas sa scam! I-share sa Family GC.',
-    ),
-  ];
-
-  int _moodIndex = 0;
   SmsGuardStatus _smsStatus = const SmsGuardStatus();
 
   @override
@@ -167,13 +120,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     widget.onUpdateSettings(widget.settings.copyWith(showMascot: next));
   }
 
-  void _cycleMood() {
-    _hapticLight();
-    setState(() {
-      _moodIndex = (_moodIndex + 1) % _moodSpecs.length;
-    });
-  }
-
   Future<void> _confirmClearHistory(AppStrings strings) async {
     if (widget.history.isEmpty) return;
     _hapticLight();
@@ -248,29 +194,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 1. Clean Large Title Header + Offline Status Pill
+                // 1. Clean Large Title Header
                 StaggeredBlurReveal(
                   index: 0,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 12,
-                      runSpacing: 8,
-                      children: [
-                        Text(
-                          strings.settingsTitle,
-                          style: AppTypography.h1.copyWith(color: palette.ink),
-                        ),
-                        const _OfflineStatusPill(),
-                      ],
+                    child: Text(
+                      strings.settingsTitle,
+                      style: AppTypography.h1.copyWith(color: palette.ink),
                     ),
                   ),
                 ),
                 const SizedBox(height: 22),
 
-                // 1b. SMS AUTO-GUARD (Offline Incoming SMS Listener & Default SMS Role)
+                // 1b. SMS AUTO-GUARD (On-Device Incoming SMS Listener & Default SMS Role)
                 StaggeredBlurReveal(
                   index: 1,
                   child: Column(
@@ -330,11 +267,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       : 'Live SMS Listener',
                                   subtitle: _smsStatus.hasSmsPermissions
                                       ? (strings.isTaglish
-                                          ? 'Naka-on — awtomatikong sumusuri offline'
-                                          : 'Active — scanning incoming texts offline')
+                                          ? 'Naka-on — awtomatikong sumusuri sa device'
+                                          : 'Active — scanning incoming texts on device')
                                       : (strings.isTaglish
                                           ? 'Payagan para awtomatikong mabantayan ang texts'
-                                          : 'Grant SMS access for instant offline alerts'),
+                                          : 'Grant SMS access for instant scam alerts'),
                                   trailing: Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 10,
@@ -484,14 +421,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   value: widget.settings.showMascot,
                                   onChanged: _toggleMascot,
                                 ),
-                                _AnimatedMascotPreviewStrip(
-                                  visible: widget.settings.showMascot,
-                                  spec: _moodSpecs[_moodIndex],
-                                  index: _moodIndex,
-                                  total: _moodSpecs.length,
-                                  isTaglish: strings.isTaglish,
-                                  onTap: _cycleMood,
-                                ),
                               ],
                             ),
                           ),
@@ -519,20 +448,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 _SettingsActionRow(
-                                  iconName: 'wifi-off',
-                                  iconColor: palette.riskLow,
-                                  iconBgColor: palette.riskLowTint,
-                                  title: strings.offlineGuaranteeTitle,
-                                  subtitle: strings.offlineGuaranteeSubtitle,
-                                  trailing: const _VerifiedPill(),
-                                  stackTrailingOnLargeText: true,
+                                  iconName: 'lock',
+                                  iconColor: palette.brand,
+                                  iconBgColor: palette.brandTint,
+                                  title: strings.onDeviceProcessingTitle,
+                                  subtitle: strings.onDeviceProcessingSubtitle,
                                 ),
                                 const _InsetDivider(),
                                 _SettingsActionRow(
                                   iconName: 'shield-check',
                                   iconColor: palette.brand,
                                   iconBgColor: palette.brandTint,
-                                  title: strings.rulesDbTitle,
+                                  title: strings.rulesEngineTitle,
                                   trailing: Text(
                                     _rulesVersion,
                                     style: AppTypography.mono.copyWith(
@@ -629,6 +556,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                                 const _InsetDivider(),
                                 _SettingsActionRow(
+                                  iconName: 'link',
+                                  iconColor: palette.inkSoft,
+                                  iconBgColor: palette.tint,
+                                  title: strings.isTaglish
+                                      ? 'Open Source sa GitHub'
+                                      : 'Open Source on GitHub',
+                                  subtitle:
+                                      'github.com/b0urbonn/hinto-muna · MIT License',
+                                  trailing: PixelIcon(
+                                    'external-link',
+                                    size: 15,
+                                    color: palette.muted,
+                                  ),
+                                  onTap: () => _openExternalLink(
+                                    'https://github.com/b0urbonn/hinto-muna',
+                                    fallbackCopyText:
+                                        'https://github.com/b0urbonn/hinto-muna',
+                                    fallbackToast: strings.isTaglish
+                                        ? 'Nakopya ang link: github.com/b0urbonn/hinto-muna'
+                                        : 'Copied link: github.com/b0urbonn/hinto-muna',
+                                  ),
+                                ),
+                                const _InsetDivider(),
+                                _SettingsActionRow(
                                   iconName: 'globe',
                                   iconColor: palette.inkSoft,
                                   iconBgColor: palette.tint,
@@ -671,27 +622,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     fallbackToast: strings.isTaglish
                                         ? 'Nakopya ang email: infotech.dale03@gmail.com'
                                         : 'Copied email: infotech.dale03@gmail.com',
-                                  ),
-                                ),
-                                const _InsetDivider(),
-                                _SettingsActionRow(
-                                  iconName: 'link',
-                                  iconColor: palette.inkSoft,
-                                  iconBgColor: palette.tint,
-                                  title: 'Facebook',
-                                  subtitle: 'fb.com/deyllee',
-                                  trailing: PixelIcon(
-                                    'external-link',
-                                    size: 15,
-                                    color: palette.muted,
-                                  ),
-                                  onTap: () => _openExternalLink(
-                                    'https://www.facebook.com/deyllee',
-                                    fallbackCopyText:
-                                        'https://www.facebook.com/deyllee',
-                                    fallbackToast: strings.isTaglish
-                                        ? 'Nakopya ang link: fb.com/deyllee'
-                                        : 'Copied link: fb.com/deyllee',
                                   ),
                                 ),
                               ],
@@ -739,86 +669,6 @@ class _InsetDivider extends StatelessWidget {
       thickness: 1,
       indent: 56,
       color: context.palette.line,
-    );
-  }
-}
-
-class _OfflineStatusPill extends StatelessWidget {
-  const _OfflineStatusPill();
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: palette.riskLowTint,
-        borderRadius: AppRadius.borderPill,
-        border: Border.all(
-          color: palette.riskLowBorder,
-          width: 1,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(
-              color: palette.riskLow,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              '0 Permissions · Offline',
-              style: AppTypography.label.copyWith(
-                fontSize: 12,
-                color: palette.brandDark,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VerifiedPill extends StatelessWidget {
-  const _VerifiedPill();
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: palette.riskLowTint,
-        borderRadius: AppRadius.borderPill,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: palette.riskLow,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            'Verified',
-            style: AppTypography.label.copyWith(
-              fontSize: 12,
-              color: palette.riskLow,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -1441,189 +1291,6 @@ class _SettingsActionRow extends StatelessWidget {
         onTap: onTap,
         child: rowContent,
       ),
-    );
-  }
-}
-
-@immutable
-class _MoodPreviewSpec {
-  const _MoodPreviewSpec({
-    required this.mood,
-    required this.labelEn,
-    required this.labelTl,
-    required this.captionEn,
-    required this.captionTl,
-  });
-
-  final BantayMood mood;
-  final String labelEn;
-  final String labelTl;
-  final String captionEn;
-  final String captionTl;
-}
-
-class _AnimatedMascotPreviewStrip extends StatelessWidget {
-  const _AnimatedMascotPreviewStrip({
-    required this.visible,
-    required this.spec,
-    required this.index,
-    required this.total,
-    required this.isTaglish,
-    required this.onTap,
-  });
-
-  final bool visible;
-  final _MoodPreviewSpec spec;
-  final int index;
-  final int total;
-  final bool isTaglish;
-  final VoidCallback onTap;
-
-  Color _accentFor(BantayMood mood, AppPalette palette) {
-    return switch (mood) {
-      BantayMood.danger => palette.riskHigh,
-      BantayMood.caution => palette.riskMedium,
-      BantayMood.idle ||
-      BantayMood.listening ||
-      BantayMood.scanning ||
-      BantayMood.calm ||
-      BantayMood.celebrate =>
-        palette.brand,
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final accent = _accentFor(spec.mood, palette);
-    final moodLabel = isTaglish ? spec.labelTl : spec.labelEn;
-    final moodCaption = isTaglish ? spec.captionTl : spec.captionEn;
-    final tapHint = isTaglish ? 'Pindutin' : 'Tap';
-
-    final Widget content = visible
-        ? Padding(
-            padding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
-            child: Semantics(
-              button: true,
-              label: isTaglish
-                  ? 'Preview ni Bantay: $moodLabel. Pindutin para magpalit ng ekspresyon.'
-                  : 'Bantay preview: $moodLabel. Tap to cycle expressions.',
-              child: Material(
-                color: palette.canvas,
-                borderRadius: AppRadius.borderSm,
-                child: InkWell(
-                  borderRadius: AppRadius.borderSm,
-                  onTap: onTap,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: AppRadius.borderSm,
-                      border: Border.all(
-                        color: palette.line,
-                        width: palette.cardBorderWidth,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        BantayMascot(
-                          mood: spec.mood,
-                          size: 46,
-                          interactive: false,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Wrap(
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 6,
-                                runSpacing: 2,
-                                children: [
-                                  Container(
-                                    width: 7,
-                                    height: 7,
-                                    decoration: BoxDecoration(
-                                      color: accent,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  Text(
-                                    moodLabel,
-                                    style: AppTypography.label.copyWith(
-                                      fontSize: 13.5,
-                                      color: palette.ink,
-                                    ),
-                                  ),
-                                  Text(
-                                    '· ${index + 1}/$total',
-                                    style: AppTypography.monoSmall.copyWith(
-                                      color: palette.muted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                moodCaption,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTypography.meta.copyWith(
-                                  fontSize: 12.5,
-                                  color: palette.muted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (textScale < 1.5) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: palette.surface,
-                              borderRadius: AppRadius.borderPill,
-                              border: Border.all(
-                                color: palette.line,
-                                width: 1,
-                              ),
-                            ),
-                            child: Text(
-                              tapHint,
-                              style: AppTypography.label.copyWith(
-                                fontSize: 11.5,
-                                color: palette.inkSoft,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          )
-        : const SizedBox.shrink();
-
-    if (disableAnimations) {
-      return content;
-    }
-
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: content,
     );
   }
 }

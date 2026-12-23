@@ -13,19 +13,21 @@ import 'screens/check_screen.dart';
 import 'screens/emergency_rescue_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/learn_history_screen.dart';
+import 'screens/messages_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/result_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/sms_thread_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
 import 'widgets/floating_pill_nav.dart';
 import 'widgets/pixel_icon.dart';
 import 'widgets/scan_radar_overlay.dart';
 
-/// Root Hinto Muna application with 4-tab native navigation (`Check`, `History`,
-/// `Learn`, `Settings`), live 4-theme engine, English/Taglish live switching,
-/// offline persistence, Big-Text scaling, Bantay radar pulse, and Android
-/// share-sheet intake routing.
+/// Root Hinto Muna application with 5-tab native navigation (`Check`,
+/// `Messages`, `History`, `Learn`, `Settings`), live 4-theme engine,
+/// English/Taglish live switching, offline persistence, Big-Text scaling,
+/// Bantay radar pulse, Android share-sheet intake, and `sms:` deep-link routing.
 class HintoMunaApp extends StatefulWidget {
   const HintoMunaApp({
     super.key,
@@ -46,7 +48,8 @@ class HintoMunaApp extends StatefulWidget {
   State<HintoMunaApp> createState() => _HintoMunaAppState();
 }
 
-class _HintoMunaAppState extends State<HintoMunaApp> {
+class _HintoMunaAppState extends State<HintoMunaApp>
+    with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final TextEditingController _checkController = TextEditingController();
 
@@ -61,6 +64,7 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
   StreamSubscription<LiveSmsAlert>? _liveSmsSubscription;
 
   int _tabIndex = 0;
+  int _messagesBadgeCount = 0;
   bool _senderImpersonationConfirmed = false;
   bool _settingsLoaded = false;
   bool _showOnboarding = false;
@@ -73,6 +77,7 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _store = widget.store ?? LocalStore();
     _ownsBridge = widget.androidBridge == null;
     _bridge = widget.androidBridge ?? AndroidBridge();
@@ -108,6 +113,19 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
     );
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_checkPendingSmsTarget());
+    }
+  }
+
+  Future<void> _checkPendingSmsTarget() async {
+    final target = await _bridge.consumeInitialSmsTarget();
+    if (!mounted || target == null || target.trim().isEmpty) return;
+    await _openSmsThreadFromDeepLink(target);
+  }
+
   Future<void> _initialize() async {
     _analyzerFuture = _loadAnalyzer();
 
@@ -116,6 +134,7 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
       _store.loadHistory(),
       _store.loadSettings(),
       _bridge.consumeInitialSharedText(),
+      _bridge.consumeInitialSmsTarget(),
     ]);
 
     if (!mounted) return;
@@ -123,10 +142,14 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
     final loadedHistory = results[1] as List<AnalysisResult>;
     final loadedSettings = results[2] as AppSettings;
     final initialShared = results[3] as String?;
+    final initialSmsTarget = results[4] as String?;
     final hasInitialShared =
         initialShared != null && initialShared.trim().isNotEmpty;
+    final hasInitialSmsTarget = !hasInitialShared &&
+        initialSmsTarget != null &&
+        initialSmsTarget.trim().isNotEmpty;
 
-    final shouldShowOnboarding = hasInitialShared
+    final shouldShowOnboarding = (hasInitialShared || hasInitialSmsTarget)
         ? false
         : widget.skipOnboarding != null
             ? !widget.skipOnboarding!
@@ -141,6 +164,9 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
       _settings = loadedSettings;
       _settingsLoaded = true;
       _showOnboarding = shouldShowOnboarding;
+      if (hasInitialSmsTarget) {
+        _tabIndex = 1;
+      }
     });
 
     _shareSubscription =
@@ -154,7 +180,85 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
           _handleIncomingSharedText(initialShared);
         }
       });
+    } else if (hasInitialSmsTarget) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _openSmsThreadFromDeepLink(initialSmsTarget);
+        }
+      });
     }
+  }
+
+  Future<void> _openSmsThreadFromDeepLink(String rawAddress) async {
+    final address = rawAddress.trim();
+    if (address.isEmpty || !mounted) return;
+
+    final analyzer = await _ensureAnalyzer();
+    final status = await _bridge.getSmsStatus();
+    if (!mounted) return;
+
+    String? contactName;
+    if (status.hasSmsPermissions) {
+      final threads = await _bridge.loadSmsThreads();
+      for (final thread in threads) {
+        if (thread.address.trim() == address &&
+            thread.contactName != null &&
+            thread.contactName!.trim().isNotEmpty) {
+          contactName = thread.contactName!.trim();
+          break;
+        }
+      }
+    }
+    if (!mounted) return;
+
+    setState(() {
+      _tabIndex = 1;
+      _showOnboarding = false;
+      _settingsLoaded = true;
+    });
+
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+    navigator.popUntil((route) => route.isFirst);
+    navigator.push(
+      PageRouteBuilder<void>(
+        transitionDuration: AppDurations.pageTransition,
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return ValueListenableBuilder<AppSettings>(
+            valueListenable: _settingsNotifier,
+            builder: (context, liveSettings, _) {
+              return SmsThreadScreen(
+                address: address,
+                contactName: contactName,
+                settings: liveSettings,
+                analyzer: analyzer,
+                androidBridge: _bridge,
+                isDefaultSms: status.isDefaultSms,
+                onInspectAnalysis: _pushResultScreen,
+              );
+            },
+          );
+        },
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (MediaQuery.disableAnimationsOf(context)) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.03),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<ScamAnalyzer> _loadAnalyzer() async {
@@ -461,6 +565,7 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _shareSubscription?.cancel();
     _liveSmsSubscription?.cancel();
     _checkController.dispose();
@@ -510,6 +615,7 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
               key: const ValueKey('app_shell'),
               tabIndex: _tabIndex,
               onTabSelected: (index) => setState(() => _tabIndex = index),
+              messagesBadgeCount: _messagesBadgeCount,
               historyCount: _history.length,
               settings: _settings,
               checkScreen: CheckScreen(
@@ -524,8 +630,19 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
                 onRunSample: _runSampleScam,
                 onClearInput: _resetCheckInput,
                 onOpenResult: _pushResultScreen,
-                onViewAllHistory: () => setState(() => _tabIndex = 1),
+                onViewAllHistory: () => setState(() => _tabIndex = 2),
                 onOpenEmergencyRescue: () => _openEmergencyRescue(),
+              ),
+              messagesScreen: MessagesScreen(
+                settings: _settings,
+                analyzer: _analyzer,
+                androidBridge: _bridge,
+                onInspectAnalysis: _pushResultScreen,
+                onUnreadOrFlaggedCountChanged: (count) {
+                  if (mounted && _messagesBadgeCount != count) {
+                    setState(() => _messagesBadgeCount = count);
+                  }
+                },
               ),
               historyScreen: HistoryScreen(
                 history: _history,
@@ -534,8 +651,6 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
                 onDeleteHistoryItem: _deleteHistoryItem,
                 onClearHistory: _clearHistory,
                 onGoToCheckTab: () => setState(() => _tabIndex = 0),
-                analyzer: _analyzer,
-                androidBridge: _bridge,
               ),
               learnScreen: LearnScreen(
                 settings: _settings,
@@ -589,9 +704,11 @@ class _AppShell extends StatelessWidget {
     super.key,
     required this.tabIndex,
     required this.onTabSelected,
+    required this.messagesBadgeCount,
     required this.historyCount,
     required this.settings,
     required this.checkScreen,
+    required this.messagesScreen,
     required this.historyScreen,
     required this.learnScreen,
     required this.settingsScreen,
@@ -599,9 +716,11 @@ class _AppShell extends StatelessWidget {
 
   final int tabIndex;
   final ValueChanged<int> onTabSelected;
+  final int messagesBadgeCount;
   final int historyCount;
   final AppSettings settings;
   final Widget checkScreen;
+  final Widget messagesScreen;
   final Widget historyScreen;
   final Widget learnScreen;
   final Widget settingsScreen;
@@ -616,6 +735,7 @@ class _AppShell extends StatelessWidget {
         index: tabIndex,
         children: [
           checkScreen,
+          messagesScreen,
           historyScreen,
           learnScreen,
           settingsScreen,
@@ -624,6 +744,7 @@ class _AppShell extends StatelessWidget {
       bottomNavigationBar: FloatingPillNav(
         currentIndex: tabIndex,
         onSelected: onTabSelected,
+        messagesBadgeCount: messagesBadgeCount,
         historyCount: historyCount,
         hapticsEnabled: settings.hapticsEnabled,
         language: settings.language,

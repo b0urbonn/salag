@@ -8,7 +8,7 @@ import '../core/models/scam_models.dart';
 import '../theme/app_tokens.dart';
 import 'bantay_mascot.dart';
 
-/// Brief (~400ms) offline radar pulse featuring Bantay before showing results.
+/// Brief (~400ms) scan pulse featuring Bantay before showing results.
 Future<void> showBantayScanPulse(
   BuildContext context, {
   AppLanguage language = AppLanguage.english,
@@ -60,15 +60,6 @@ Future<void> showBantayScanPulse(
                     strings.scanningLabel,
                     textAlign: TextAlign.center,
                     style: AppTypography.title.copyWith(color: palette.ink),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '100% offline · 0 data sent',
-                    textAlign: TextAlign.center,
-                    style: AppTypography.meta.copyWith(
-                      fontSize: 12.5,
-                      color: palette.brand,
-                    ),
                   ),
                 ],
               ),
