@@ -1,71 +1,80 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../core/models/scam_models.dart';
 import 'app_tokens.dart';
 
 abstract final class AppTheme {
-  static ThemeData light() {
-    final colorScheme = const ColorScheme.light(
-      primary: AppColors.brand,
-      onPrimary: AppColors.surface,
-      primaryContainer: AppColors.brandTint,
-      onPrimaryContainer: AppColors.brandDark,
-      secondary: AppColors.ink,
-      onSecondary: AppColors.surface,
-      secondaryContainer: AppColors.tint,
-      onSecondaryContainer: AppColors.ink,
-      surface: AppColors.surface,
-      onSurface: AppColors.ink,
-      onSurfaceVariant: AppColors.muted,
-      error: AppColors.riskHigh,
-      onError: AppColors.surface,
-      outline: AppColors.lineStrong,
-      outlineVariant: AppColors.line,
+  static ThemeData light() => forId(AppThemeId.sage);
+
+  static ThemeData forId(AppThemeId id) {
+    final palette = AppPalette.ofId(id);
+    final brightness = palette.isDark ? Brightness.dark : Brightness.light;
+
+    final colorScheme = ColorScheme(
+      brightness: brightness,
+      primary: palette.brand,
+      onPrimary: palette.isDark ? palette.canvas : palette.surface,
+      primaryContainer: palette.brandTint,
+      onPrimaryContainer: palette.brandDark,
+      secondary: palette.ink,
+      onSecondary: palette.ctaInk,
+      secondaryContainer: palette.tint,
+      onSecondaryContainer: palette.ink,
+      surface: palette.surface,
+      onSurface: palette.ink,
+      onSurfaceVariant: palette.muted,
+      error: palette.riskHigh,
+      onError: palette.surface,
+      outline: palette.lineStrong,
+      outlineVariant: palette.line,
     );
 
     return ThemeData(
       useMaterial3: true,
+      brightness: brightness,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: AppColors.canvas,
+      scaffoldBackgroundColor: palette.canvas,
       fontFamily: AppTypography.bodyFamily,
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
-      textTheme: const TextTheme(
-        displayLarge: AppTypography.display,
-        headlineLarge: AppTypography.h1,
-        headlineMedium: AppTypography.h2,
-        titleMedium: AppTypography.title,
-        bodyLarge: AppTypography.body,
-        bodyMedium: AppTypography.bodySoft,
-        bodySmall: AppTypography.meta,
-        labelLarge: AppTypography.label,
-        labelSmall: AppTypography.eyebrow,
+      extensions: [palette],
+      textTheme: TextTheme(
+        displayLarge: AppTypography.display.copyWith(color: palette.ink),
+        headlineLarge: AppTypography.h1.copyWith(color: palette.ink),
+        headlineMedium: AppTypography.h2.copyWith(color: palette.ink),
+        titleMedium: AppTypography.title.copyWith(color: palette.ink),
+        bodyLarge: AppTypography.body.copyWith(color: palette.ink),
+        bodyMedium: AppTypography.bodySoft.copyWith(color: palette.inkSoft),
+        bodySmall: AppTypography.meta.copyWith(color: palette.muted),
+        labelLarge: AppTypography.label.copyWith(color: palette.ink),
+        labelSmall: AppTypography.eyebrow.copyWith(color: palette.muted),
       ),
-      dividerTheme: const DividerThemeData(
-        color: AppColors.line,
+      dividerTheme: DividerThemeData(
+        color: palette.line,
         thickness: 1,
         space: 1,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return AppColors.surface;
+            return palette.isDark ? palette.canvas : palette.surface;
           }
-          return AppColors.surface;
+          return palette.isDark ? palette.muted : palette.surface;
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return AppColors.brand;
+            return palette.brand;
           }
-          return AppColors.lineStrong;
+          return palette.lineStrong;
         }),
         trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.ink,
+        backgroundColor: palette.ctaFill,
         contentTextStyle: AppTypography.bodySoft.copyWith(
-          color: AppColors.surface,
+          color: palette.ctaInk,
           fontSize: 14.5,
         ),
         shape: const RoundedRectangleBorder(
@@ -75,26 +84,35 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.canvas,
-        hintStyle: AppTypography.bodyMuted.copyWith(fontSize: 15.5),
+        fillColor: palette.canvas,
+        hintStyle: AppTypography.bodyMuted.copyWith(
+          fontSize: 15.5,
+          color: palette.muted,
+        ),
         contentPadding: const EdgeInsets.all(16),
-        border: const OutlineInputBorder(
+        border: OutlineInputBorder(
           borderRadius: AppRadius.borderMd,
-          borderSide: BorderSide(color: AppColors.line, width: 1),
+          borderSide: BorderSide(
+            color: palette.line,
+            width: palette.cardBorderWidth,
+          ),
         ),
-        enabledBorder: const OutlineInputBorder(
+        enabledBorder: OutlineInputBorder(
           borderRadius: AppRadius.borderMd,
-          borderSide: BorderSide(color: AppColors.line, width: 1),
+          borderSide: BorderSide(
+            color: palette.line,
+            width: palette.cardBorderWidth,
+          ),
         ),
-        focusedBorder: const OutlineInputBorder(
+        focusedBorder: OutlineInputBorder(
           borderRadius: AppRadius.borderMd,
-          borderSide: BorderSide(color: AppColors.brand, width: 2),
+          borderSide: BorderSide(color: palette.brand, width: 2),
         ),
       ),
-      textSelectionTheme: const TextSelectionThemeData(
-        cursorColor: AppColors.brand,
-        selectionColor: AppColors.brandTint,
-        selectionHandleColor: AppColors.brand,
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: palette.brand,
+        selectionColor: palette.brandTint,
+        selectionHandleColor: palette.brand,
       ),
     );
   }

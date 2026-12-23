@@ -319,19 +319,93 @@ class OfficialHotline {
   final String? officialWebsite;
 }
 
-@immutable
-class AppSettings {
-  const AppSettings({this.bigTextMode = false});
+enum AppThemeId {
+  sage,
+  manila,
+  gabi,
+  araw;
 
-  final bool bigTextMode;
-
-  AppSettings copyWith({bool? bigTextMode}) {
-    return AppSettings(bigTextMode: bigTextMode ?? this.bigTextMode);
+  String get title {
+    switch (this) {
+      case AppThemeId.sage:
+        return 'Sage Guard';
+      case AppThemeId.manila:
+        return 'Manila Paper';
+      case AppThemeId.gabi:
+        return 'Gabi Watch';
+      case AppThemeId.araw:
+        return 'Araw Contrast';
+    }
   }
 
-  Map<String, dynamic> toJson() => {'bigTextMode': bigTextMode};
+  String get subtitleTaglish {
+    switch (this) {
+      case AppThemeId.sage:
+        return 'Presko at kalmadong teal';
+      case AppThemeId.manila:
+        return 'Mainit at magaang sa mata';
+      case AppThemeId.gabi:
+        return 'Madilim para sa gabi';
+      case AppThemeId.araw:
+        return 'Pinakamalinaw para sa senior';
+    }
+  }
+
+  static AppThemeId fromName(String? value) {
+    return AppThemeId.values.firstWhere(
+      (id) => id.name == value,
+      orElse: () => AppThemeId.sage,
+    );
+  }
+}
+
+@immutable
+class AppSettings {
+  const AppSettings({
+    this.bigTextMode = false,
+    this.themeId = AppThemeId.sage,
+    this.onboardingCompleted = false,
+    this.hapticsEnabled = true,
+    this.scanAnimationEnabled = true,
+  });
+
+  final bool bigTextMode;
+  final AppThemeId themeId;
+  final bool onboardingCompleted;
+  final bool hapticsEnabled;
+  final bool scanAnimationEnabled;
+
+  AppSettings copyWith({
+    bool? bigTextMode,
+    AppThemeId? themeId,
+    bool? onboardingCompleted,
+    bool? hapticsEnabled,
+    bool? scanAnimationEnabled,
+  }) {
+    return AppSettings(
+      bigTextMode: bigTextMode ?? this.bigTextMode,
+      themeId: themeId ?? this.themeId,
+      onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+      hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
+      scanAnimationEnabled: scanAnimationEnabled ?? this.scanAnimationEnabled,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'bigTextMode': bigTextMode,
+        'themeId': themeId.name,
+        'onboardingCompleted': onboardingCompleted,
+        'hapticsEnabled': hapticsEnabled,
+        'scanAnimationEnabled': scanAnimationEnabled,
+      };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
-    return AppSettings(bigTextMode: json['bigTextMode'] as bool? ?? false);
+    return AppSettings(
+      bigTextMode: json['bigTextMode'] as bool? ?? false,
+      themeId: AppThemeId.fromName(json['themeId'] as String?),
+      onboardingCompleted: json['onboardingCompleted'] as bool? ?? false,
+      hapticsEnabled: json['hapticsEnabled'] as bool? ?? true,
+      scanAnimationEnabled: json['scanAnimationEnabled'] as bool? ?? true,
+    );
   }
 }

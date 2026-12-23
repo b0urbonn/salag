@@ -56,13 +56,14 @@ class _SpringButtonState extends State<SpringButton> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       button: true,
       enabled: _isInteractive,
       label: widget.semanticLabel,
       child: AnimatedScale(
-        scale: (_pressed && !disableAnimations) ? 0.98 : 1.0,
+        scale: (_pressed && !disableAnimations) ? 0.97 : 1.0,
         duration: AppDurations.press,
         curve: Curves.easeOutCubic,
         child: Material(
@@ -74,7 +75,7 @@ class _SpringButtonState extends State<SpringButton> {
             onTapUp: _isInteractive ? _handleTapUp : null,
             onTapCancel: _isInteractive ? _handleTapCancel : null,
             borderRadius: widget.borderRadius,
-            focusColor: AppColors.brandTint,
+            focusColor: palette.brandTint,
             child: widget.child,
           ),
         ),
@@ -83,8 +84,8 @@ class _SpringButtonState extends State<SpringButton> {
   }
 }
 
-/// Single highest-emphasis near-black CTA (`#101613`).
-/// Disabled state uses solid `#DCE2DE` fill + `#7E8A83` text (never opacity fade).
+/// Single highest-emphasis dominant CTA (`palette.ctaFill`).
+/// Disabled state uses solid fill + muted text (never opacity fade).
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({
     super.key,
@@ -94,8 +95,8 @@ class PrimaryButton extends StatelessWidget {
     this.trailingIcon,
     this.minHeight = 56,
     this.isLoading = false,
-    this.backgroundColor = AppColors.ink,
-    this.foregroundColor = AppColors.surface,
+    this.backgroundColor,
+    this.foregroundColor,
     this.fullWidth = true,
   });
 
@@ -105,15 +106,18 @@ class PrimaryButton extends StatelessWidget {
   final String? trailingIcon;
   final double minHeight;
   final bool isLoading;
-  final Color backgroundColor;
-  final Color foregroundColor;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
   final bool fullWidth;
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final enabled = onPressed != null && !isLoading;
-    final fill = enabled ? backgroundColor : AppColors.disabledFill;
-    final ink = enabled ? foregroundColor : AppColors.disabledInk;
+    final fill =
+        enabled ? (backgroundColor ?? palette.ctaFill) : palette.disabledFill;
+    final ink =
+        enabled ? (foregroundColor ?? palette.ctaInk) : palette.disabledInk;
 
     final content = AnimatedContainer(
       duration: AppDurations.selection,
@@ -167,7 +171,7 @@ class PrimaryButton extends StatelessWidget {
   }
 }
 
-/// Secondary crisp white surface button with hairline border.
+/// Secondary crisp surface button with hairline border.
 class SecondaryButton extends StatelessWidget {
   const SecondaryButton({
     super.key,
@@ -177,9 +181,9 @@ class SecondaryButton extends StatelessWidget {
     this.trailingIcon,
     this.minHeight = 48,
     this.fullWidth = true,
-    this.borderColor = AppColors.lineStrong,
-    this.foregroundColor = AppColors.ink,
-    this.backgroundColor = AppColors.surface,
+    this.borderColor,
+    this.foregroundColor,
+    this.backgroundColor,
   });
 
   final String label;
@@ -188,31 +192,35 @@ class SecondaryButton extends StatelessWidget {
   final String? trailingIcon;
   final double minHeight;
   final bool fullWidth;
-  final Color borderColor;
-  final Color foregroundColor;
-  final Color backgroundColor;
+  final Color? borderColor;
+  final Color? foregroundColor;
+  final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final enabled = onPressed != null;
-    final ink = enabled ? foregroundColor : AppColors.disabledInk;
+    final ink =
+        enabled ? (foregroundColor ?? palette.ink) : palette.disabledInk;
 
     return SpringButton(
       onPressed: onPressed,
       enabled: enabled,
       borderRadius: AppRadius.borderMd,
-      child: Container(
+      child: AnimatedContainer(
+        duration: AppDurations.selection,
+        curve: Curves.easeOutCubic,
         constraints: BoxConstraints(minHeight: minHeight),
         width: fullWidth ? double.infinity : null,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: enabled ? backgroundColor : AppColors.tint,
+          color: enabled ? (backgroundColor ?? palette.surface) : palette.tint,
           borderRadius: AppRadius.borderMd,
           border: Border.all(
-            color: enabled ? borderColor : AppColors.line,
-            width: 1,
+            color: enabled ? (borderColor ?? palette.lineStrong) : palette.line,
+            width: palette.cardBorderWidth,
           ),
-          boxShadow: enabled ? AppShadows.card : const [],
+          boxShadow: enabled ? palette.cardShadows : const [],
         ),
         child: Row(
           mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
@@ -264,7 +272,8 @@ class GhostButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = destructive ? AppColors.riskHigh : AppColors.muted;
+    final palette = context.palette;
+    final color = destructive ? palette.riskHigh : palette.muted;
     return SpringButton(
       onPressed: onPressed,
       enabled: onPressed != null,

@@ -6,6 +6,7 @@ import '../core/data/learn_content.dart';
 import '../core/models/scam_models.dart';
 import '../core/platform/android_bridge.dart';
 import '../theme/app_tokens.dart';
+import '../widgets/bantay_mascot.dart';
 import '../widgets/confirm_modal.dart';
 import '../widgets/pixel_icon.dart';
 import '../widgets/spring_button.dart';
@@ -13,7 +14,7 @@ import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
 
 /// Screen 3: Combined History ("Mga Na-check") and Learn / Hotlines / Settings
-/// ("Matuto") with zero-reload segmented switching.
+/// ("Matuto") with zero-reload segmented switching and 4-theme reactivity.
 class LearnHistoryScreen extends StatefulWidget {
   const LearnHistoryScreen({
     super.key,
@@ -76,7 +77,9 @@ class _LearnHistoryScreenState extends State<LearnHistoryScreen> {
   }
 
   Future<void> _copyText(String text, String toastMessage) async {
-    HapticFeedback.lightImpact();
+    if (widget.settings.hapticsEnabled) {
+      HapticFeedback.lightImpact();
+    }
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -93,7 +96,9 @@ class _LearnHistoryScreenState extends State<LearnHistoryScreen> {
       );
       return;
     }
-    HapticFeedback.lightImpact();
+    if (widget.settings.hapticsEnabled) {
+      HapticFeedback.lightImpact();
+    }
     final opened = await widget.androidBridge.openDialer(dialNumber);
     if (!mounted) return;
     if (!opened) {
@@ -105,7 +110,9 @@ class _LearnHistoryScreenState extends State<LearnHistoryScreen> {
   }
 
   Future<void> _openExternalLink(String url, String fallbackCopyLabel) async {
-    HapticFeedback.lightImpact();
+    if (widget.settings.hapticsEnabled) {
+      HapticFeedback.lightImpact();
+    }
     final opened = await widget.androidBridge.openExternalUrl(url);
     if (!mounted) return;
     if (!opened) {
@@ -118,7 +125,10 @@ class _LearnHistoryScreenState extends State<LearnHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final hapticsEnabled = widget.settings.hapticsEnabled;
+
     return SafeArea(
       bottom: false,
       child: SingleChildScrollView(
@@ -129,9 +139,9 @@ class _LearnHistoryScreenState extends State<LearnHistoryScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
+                Text(
                   'History at Matuto',
-                  style: AppTypography.h1,
+                  style: AppTypography.h1.copyWith(color: palette.ink),
                 ),
                 const SizedBox(height: 14),
 
@@ -139,9 +149,12 @@ class _LearnHistoryScreenState extends State<LearnHistoryScreen> {
                 Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: AppColors.tint,
+                    color: palette.tint,
                     borderRadius: AppRadius.borderPill,
-                    border: Border.all(color: AppColors.line, width: 1),
+                    border: Border.all(
+                      color: palette.line,
+                      width: palette.cardBorderWidth,
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -150,6 +163,7 @@ class _LearnHistoryScreenState extends State<LearnHistoryScreen> {
                           label: 'Mga Na-check',
                           count: widget.history.length,
                           selected: _selectedSegment == 0,
+                          hapticsEnabled: hapticsEnabled,
                           onTap: () => setState(() => _selectedSegment = 0),
                         ),
                       ),
@@ -158,6 +172,7 @@ class _LearnHistoryScreenState extends State<LearnHistoryScreen> {
                         child: _SegmentPill(
                           label: 'Matuto',
                           selected: _selectedSegment == 1,
+                          hapticsEnabled: hapticsEnabled,
                           onTap: () => setState(() => _selectedSegment = 1),
                         ),
                       ),
@@ -190,6 +205,7 @@ class _LearnHistoryScreenState extends State<LearnHistoryScreen> {
                       ? _HistoryTab(
                           key: const ValueKey('history_tab'),
                           history: widget.history,
+                          hapticsEnabled: hapticsEnabled,
                           onOpenResult: widget.onOpenResult,
                           onDeleteItem: _confirmDeleteSingle,
                           onClearAll: _confirmClearAll,
@@ -218,17 +234,20 @@ class _SegmentPill extends StatelessWidget {
   const _SegmentPill({
     required this.label,
     required this.selected,
+    required this.hapticsEnabled,
     required this.onTap,
     this.count,
   });
 
   final String label;
   final bool selected;
+  final bool hapticsEnabled;
   final VoidCallback onTap;
   final int? count;
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       button: true,
@@ -241,7 +260,9 @@ class _SegmentPill extends StatelessWidget {
           borderRadius: AppRadius.borderPill,
           onTap: () {
             if (!selected) {
-              HapticFeedback.selectionClick();
+              if (hapticsEnabled) {
+                HapticFeedback.selectionClick();
+              }
               onTap();
             }
           },
@@ -251,9 +272,9 @@ class _SegmentPill extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 48),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: selected ? AppColors.surface : Colors.transparent,
+              color: selected ? palette.surface : Colors.transparent,
               borderRadius: AppRadius.borderPill,
-              boxShadow: selected ? AppShadows.card : const [],
+              boxShadow: selected ? palette.cardShadows : const [],
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -264,7 +285,7 @@ class _SegmentPill extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.label.copyWith(
-                      color: selected ? AppColors.ink : AppColors.muted,
+                      color: selected ? palette.ink : palette.muted,
                     ),
                   ),
                 ),
@@ -274,16 +295,15 @@ class _SegmentPill extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
-                      color: selected
-                          ? AppColors.brandTint
-                          : AppColors.tintStrong,
+                      color:
+                          selected ? palette.brandTint : palette.tintStrong,
                       borderRadius: AppRadius.borderPill,
                     ),
                     child: Text(
                       '$count',
                       style: AppTypography.monoSmall.copyWith(
                         fontSize: 11,
-                        color: selected ? AppColors.brandDark : AppColors.muted,
+                        color: selected ? palette.brandDark : palette.muted,
                       ),
                     ),
                   ),
@@ -301,6 +321,7 @@ class _HistoryTab extends StatelessWidget {
   const _HistoryTab({
     super.key,
     required this.history,
+    required this.hapticsEnabled,
     required this.onOpenResult,
     required this.onDeleteItem,
     required this.onClearAll,
@@ -308,6 +329,7 @@ class _HistoryTab extends StatelessWidget {
   });
 
   final List<AnalysisResult> history;
+  final bool hapticsEnabled;
   final ValueChanged<AnalysisResult> onOpenResult;
   final ValueChanged<AnalysisResult> onDeleteItem;
   final VoidCallback onClearAll;
@@ -315,6 +337,8 @@ class _HistoryTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     if (history.isEmpty) {
       return StaggeredBlurReveal(
         index: 0,
@@ -324,31 +348,23 @@ class _HistoryTab extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: const BoxDecoration(
-                  color: AppColors.brandTint,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: const PixelIcon(
-                  'history',
-                  size: 26,
-                  color: AppColors.brand,
-                ),
+              BantayMascot(
+                mood: BantayMood.idle,
+                size: 96,
+                interactive: true,
+                hapticsEnabled: hapticsEnabled,
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Wala pang na-check na text',
                 textAlign: TextAlign.center,
-                style: AppTypography.title,
+                style: AppTypography.title.copyWith(color: palette.ink),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Ang mga sinuri mong mensahe ay mananatili lang dito sa phone mo para madaling balikan o burahin.',
                 textAlign: TextAlign.center,
-                style: AppTypography.bodyMuted,
+                style: AppTypography.bodyMuted.copyWith(color: palette.muted),
               ),
               const SizedBox(height: 22),
               PrimaryButton(
@@ -374,7 +390,7 @@ class _HistoryTab extends StatelessWidget {
           children: [
             Text(
               '${history.length} na-save sa device mo',
-              style: AppTypography.meta,
+              style: AppTypography.meta.copyWith(color: palette.muted),
             ),
             GhostButton(
               label: 'Burahin Lahat',
@@ -393,6 +409,7 @@ class _HistoryTab extends StatelessWidget {
               index: index,
               child: _HistoryItemCard(
                 item: item,
+                hapticsEnabled: hapticsEnabled,
                 onOpen: () => onOpenResult(item),
                 onDelete: () => onDeleteItem(item),
               ),
@@ -407,17 +424,20 @@ class _HistoryTab extends StatelessWidget {
 class _HistoryItemCard extends StatelessWidget {
   const _HistoryItemCard({
     required this.item,
+    required this.hapticsEnabled,
     required this.onOpen,
     required this.onDelete,
   });
 
   final AnalysisResult item;
+  final bool hapticsEnabled;
   final VoidCallback onOpen;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
-    final palette = RiskPalette.of(item.riskLevel);
+    final appPalette = context.palette;
+    final riskPalette = RiskPalette.of(item.riskLevel, appPalette);
     final flagText = item.flags.isEmpty
         ? 'Walang red flag'
         : '${item.flags.length} red flag${item.flags.length > 1 ? 's' : ''}';
@@ -429,7 +449,9 @@ class _HistoryItemCard extends StatelessWidget {
         borderRadius: AppRadius.borderLg,
         child: InkWell(
           onTap: () {
-            HapticFeedback.lightImpact();
+            if (hapticsEnabled) {
+              HapticFeedback.lightImpact();
+            }
             onOpen();
           },
           borderRadius: AppRadius.borderLg,
@@ -453,11 +475,11 @@ class _HistoryItemCard extends StatelessWidget {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: palette.tint,
+                              color: riskPalette.tint,
                               borderRadius: AppRadius.borderPill,
                               border: Border.all(
-                                color: palette.border,
-                                width: 1,
+                                color: riskPalette.border,
+                                width: appPalette.cardBorderWidth,
                               ),
                             ),
                             child: Row(
@@ -467,7 +489,7 @@ class _HistoryItemCard extends StatelessWidget {
                                   width: 6,
                                   height: 6,
                                   decoration: BoxDecoration(
-                                    color: palette.accent,
+                                    color: riskPalette.accent,
                                     shape: BoxShape.circle,
                                   ),
                                 ),
@@ -475,7 +497,7 @@ class _HistoryItemCard extends StatelessWidget {
                                 Text(
                                   '${item.riskLevel.shortLabel} · ${item.score}/100',
                                   style: AppTypography.monoSmall.copyWith(
-                                    color: palette.accent,
+                                    color: riskPalette.accent,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -484,7 +506,10 @@ class _HistoryItemCard extends StatelessWidget {
                           ),
                           Text(
                             _formatRelativeDate(item.analyzedAt),
-                            style: AppTypography.meta.copyWith(fontSize: 12.5),
+                            style: AppTypography.meta.copyWith(
+                              fontSize: 12.5,
+                              color: appPalette.muted,
+                            ),
                           ),
                         ],
                       ),
@@ -493,16 +518,17 @@ class _HistoryItemCard extends StatelessWidget {
                       message: 'Burahin',
                       child: SpringButton(
                         onPressed: onDelete,
+                        haptic: hapticsEnabled,
                         borderRadius: AppRadius.borderPill,
                         semanticLabel: 'Burahin ang mensaheng ito',
-                        child: const SizedBox(
+                        child: SizedBox(
                           width: 48,
                           height: 48,
                           child: Center(
                             child: PixelIcon(
                               'trash',
                               size: 18,
-                              color: AppColors.muted,
+                              color: appPalette.muted,
                             ),
                           ),
                         ),
@@ -520,6 +546,7 @@ class _HistoryItemCard extends StatelessWidget {
                     style: AppTypography.body.copyWith(
                       fontSize: 15,
                       height: 1.45,
+                      color: appPalette.ink,
                     ),
                   ),
                 ),
@@ -531,7 +558,10 @@ class _HistoryItemCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           '$flagText · ${item.source == 'share' ? 'Share' : 'Paste'}',
-                          style: AppTypography.meta.copyWith(fontSize: 12.5),
+                          style: AppTypography.meta.copyWith(
+                            fontSize: 12.5,
+                            color: appPalette.muted,
+                          ),
                         ),
                       ),
                       Row(
@@ -541,14 +571,14 @@ class _HistoryItemCard extends StatelessWidget {
                             'Buksan',
                             style: AppTypography.label.copyWith(
                               fontSize: 13,
-                              color: AppColors.brand,
+                              color: appPalette.brand,
                             ),
                           ),
                           const SizedBox(width: 2),
-                          const PixelIcon(
+                          PixelIcon(
                             'chevron-right',
                             size: 15,
-                            color: AppColors.brand,
+                            color: appPalette.brand,
                           ),
                         ],
                       ),
@@ -585,6 +615,8 @@ class _MatutoTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -602,7 +634,9 @@ class _MatutoTab extends StatelessWidget {
                 child: InkWell(
                   borderRadius: AppRadius.borderMd,
                   onTap: () {
-                    HapticFeedback.selectionClick();
+                    if (settings.hapticsEnabled) {
+                      HapticFeedback.selectionClick();
+                    }
                     onBigTextChanged(!settings.bigTextMode);
                   },
                   child: ConstrainedBox(
@@ -612,15 +646,15 @@ class _MatutoTab extends StatelessWidget {
                         Container(
                           width: 44,
                           height: 44,
-                          decoration: const BoxDecoration(
-                            color: AppColors.brandTint,
+                          decoration: BoxDecoration(
+                            color: palette.brandTint,
                             borderRadius: AppRadius.borderSm,
                           ),
                           alignment: Alignment.center,
-                          child: const PixelIcon(
+                          child: PixelIcon(
                             'type',
                             size: 20,
-                            color: AppColors.brand,
+                            color: palette.brand,
                           ),
                         ),
                         const SizedBox(width: 14),
@@ -628,15 +662,19 @@ class _MatutoTab extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'Malaking Letra (Big-Text Mode)',
-                                style: AppTypography.title,
+                                style: AppTypography.title.copyWith(
+                                  color: palette.ink,
+                                ),
                               ),
                               const SizedBox(height: 3),
                               Text(
                                 'Mas malalaking text para madaling basahin ng magulang o senior',
-                                style:
-                                    AppTypography.meta.copyWith(fontSize: 13),
+                                style: AppTypography.meta.copyWith(
+                                  fontSize: 13,
+                                  color: palette.muted,
+                                ),
                               ),
                             ],
                           ),
@@ -646,7 +684,9 @@ class _MatutoTab extends StatelessWidget {
                           child: Switch.adaptive(
                             value: settings.bigTextMode,
                             onChanged: (next) {
-                              HapticFeedback.selectionClick();
+                              if (settings.hapticsEnabled) {
+                                HapticFeedback.selectionClick();
+                              }
                               onBigTextChanged(next);
                             },
                           ),
@@ -662,14 +702,14 @@ class _MatutoTab extends StatelessWidget {
         const SizedBox(height: 24),
 
         // 2. Mga Karaniwang Scam sa Pilipinas
-        const Text(
+        Text(
           'Mga Karaniwang Scam sa Pilipinas',
-          style: AppTypography.h2,
+          style: AppTypography.h2.copyWith(color: palette.ink),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Alamin ang mga modus at subukan agad sa offline checker:',
-          style: AppTypography.meta,
+          style: AppTypography.meta.copyWith(color: palette.muted),
         ),
         const SizedBox(height: 12),
 
@@ -690,15 +730,15 @@ class _MatutoTab extends StatelessWidget {
                         Container(
                           width: 42,
                           height: 42,
-                          decoration: const BoxDecoration(
-                            color: AppColors.brandTint,
+                          decoration: BoxDecoration(
+                            color: palette.brandTint,
                             borderRadius: AppRadius.borderSm,
                           ),
                           alignment: Alignment.center,
                           child: PixelIcon(
                             item.iconName,
                             size: 20,
-                            color: AppColors.brand,
+                            color: palette.brand,
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -710,14 +750,15 @@ class _MatutoTab extends StatelessWidget {
                                 horizontal: 10,
                                 vertical: 4,
                               ),
-                              decoration: const BoxDecoration(
-                                color: AppColors.tint,
+                              decoration: BoxDecoration(
+                                color: palette.tint,
                                 borderRadius: AppRadius.borderPill,
                               ),
                               child: Text(
                                 item.category.toUpperCase(),
                                 style: AppTypography.eyebrow.copyWith(
                                   fontSize: 10.5,
+                                  color: palette.muted,
                                 ),
                               ),
                             ),
@@ -726,20 +767,26 @@ class _MatutoTab extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    Text(item.title, style: AppTypography.title),
+                    Text(
+                      item.title,
+                      style: AppTypography.title.copyWith(color: palette.ink),
+                    ),
                     const SizedBox(height: 8),
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.canvas,
+                        color: palette.canvas,
                         borderRadius: AppRadius.borderSm,
-                        border: Border.all(color: AppColors.line, width: 1),
+                        border: Border.all(
+                          color: palette.line,
+                          width: palette.cardBorderWidth,
+                        ),
                       ),
                       child: Text(
                         '"${item.message}"',
                         style: AppTypography.meta.copyWith(
-                          color: AppColors.inkSoft,
+                          color: palette.inkSoft,
                           fontSize: 13.5,
                           height: 1.45,
                         ),
@@ -748,7 +795,9 @@ class _MatutoTab extends StatelessWidget {
                     const SizedBox(height: 10),
                     Text(
                       item.lessonTaglish,
-                      style: AppTypography.bodySoft,
+                      style: AppTypography.bodySoft.copyWith(
+                        color: palette.inkSoft,
+                      ),
                     ),
                     const SizedBox(height: 14),
                     SecondaryButton(
@@ -776,22 +825,22 @@ class _MatutoTab extends StatelessWidget {
                   Container(
                     width: 40,
                     height: 40,
-                    decoration: const BoxDecoration(
-                      color: AppColors.brandTint,
+                    decoration: BoxDecoration(
+                      color: palette.brandTint,
                       borderRadius: AppRadius.borderSm,
                     ),
                     alignment: Alignment.center,
-                    child: const PixelIcon(
+                    child: PixelIcon(
                       'shield-check',
                       size: 20,
-                      color: AppColors.brand,
+                      color: palette.brand,
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       '4 Gintong Paalala',
-                      style: AppTypography.h2,
+                      style: AppTypography.h2.copyWith(color: palette.ink),
                     ),
                   ),
                 ],
@@ -805,12 +854,12 @@ class _MatutoTab extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.only(top: 3),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
                         child: PixelIcon(
                           'check-circle',
                           size: 18,
-                          color: AppColors.brand,
+                          color: palette.brand,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -818,7 +867,7 @@ class _MatutoTab extends StatelessWidget {
                         child: Text(
                           LearnContent.goldenRules[i],
                           style: AppTypography.bodySoft.copyWith(
-                            color: AppColors.ink,
+                            color: palette.ink,
                           ),
                         ),
                       ),
@@ -832,14 +881,14 @@ class _MatutoTab extends StatelessWidget {
         const SizedBox(height: 24),
 
         // 4. Mga Opisyal na Hotline (Offline)
-        const Text(
+        Text(
           'Mga Opisyal na Hotline',
-          style: AppTypography.h2,
+          style: AppTypography.h2.copyWith(color: palette.ink),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Naka-save offline sa app. I-tap para tumawag o kopyahin.',
-          style: AppTypography.meta,
+          style: AppTypography.meta.copyWith(color: palette.muted),
         ),
         const SizedBox(height: 12),
 
@@ -851,9 +900,15 @@ class _MatutoTab extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(hotline.agency, style: AppTypography.title),
+                  Text(
+                    hotline.agency,
+                    style: AppTypography.title.copyWith(color: palette.ink),
+                  ),
                   const SizedBox(height: 4),
-                  Text(hotline.role, style: AppTypography.meta),
+                  Text(
+                    hotline.role,
+                    style: AppTypography.meta.copyWith(color: palette.muted),
+                  ),
                   const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -861,14 +916,17 @@ class _MatutoTab extends StatelessWidget {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.canvas,
+                      color: palette.canvas,
                       borderRadius: AppRadius.borderSm,
-                      border: Border.all(color: AppColors.line, width: 1),
+                      border: Border.all(
+                        color: palette.line,
+                        width: palette.cardBorderWidth,
+                      ),
                     ),
                     child: Text(
                       hotline.contactDisplay,
                       style: AppTypography.mono.copyWith(
-                        color: AppColors.brandDark,
+                        color: palette.brandDark,
                       ),
                     ),
                   ),
@@ -893,9 +951,9 @@ class _MatutoTab extends StatelessWidget {
                           leadingIcon: 'phone-call',
                           minHeight: 48,
                           fullWidth: false,
-                          borderColor: AppColors.brandBorder,
-                          backgroundColor: AppColors.brandTint,
-                          foregroundColor: AppColors.brandDark,
+                          borderColor: palette.brandBorder,
+                          backgroundColor: palette.brandTint,
+                          foregroundColor: palette.brandDark,
                           onPressed: () => onDialHotline(hotline),
                         ),
                     ],
@@ -909,14 +967,14 @@ class _MatutoTab extends StatelessWidget {
 
         // 5. 100% Offline Privacy Promise Card
         SurfaceCard(
-          color: AppColors.brandTint,
-          borderColor: AppColors.brandBorder,
+          color: palette.brandTint,
+          borderColor: palette.brandBorder,
           shadows: const [],
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Wrap(
+              const Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
@@ -925,14 +983,14 @@ class _MatutoTab extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Pribado at Ligtas sa Phone Mo Lang',
-                style: AppTypography.h2,
+                style: AppTypography.h2.copyWith(color: palette.ink),
               ),
               const SizedBox(height: 8),
               Text(
                 'Walang internet permission ang Hinto Muna. Walang server, walang account, walang ads, at walang tracker. Lahat ng sinusuring mensahe at history ay nananatili lang sa sarili mong device.',
-                style: AppTypography.bodySoft.copyWith(color: AppColors.ink),
+                style: AppTypography.bodySoft.copyWith(color: palette.ink),
               ),
             ],
           ),
@@ -945,19 +1003,19 @@ class _MatutoTab extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'TUNGKOL SA APP',
-                style: AppTypography.eyebrow,
+                style: AppTypography.eyebrow.copyWith(color: palette.muted),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'Gawa ni Raphael Dale Ogbac · Pixel6',
-                style: AppTypography.title,
+                style: AppTypography.title.copyWith(color: palette.ink),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'May nakitang bagong scam text pattern sa Pilipinas na gusto mong maidagdag? Mag-send lang ng feedback o mensahe.',
-                style: AppTypography.bodyMuted,
+                style: AppTypography.bodyMuted.copyWith(color: palette.muted),
               ),
               const SizedBox(height: 14),
               Wrap(
@@ -1015,23 +1073,27 @@ class _PrivacyBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: palette.surface,
         borderRadius: AppRadius.borderPill,
-        border: Border.all(color: AppColors.brandBorder, width: 1),
+        border: Border.all(
+          color: palette.brandBorder,
+          width: palette.cardBorderWidth,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          PixelIcon(iconName, size: 14, color: AppColors.brandDark),
+          PixelIcon(iconName, size: 14, color: palette.brandDark),
           const SizedBox(width: 6),
           Text(
             label,
             style: AppTypography.label.copyWith(
               fontSize: 12.5,
-              color: AppColors.brandDark,
+              color: palette.brandDark,
             ),
           ),
         ],

@@ -13,6 +13,8 @@ import 'package:hinto_muna/core/models/scam_models.dart';
 import 'package:hinto_muna/core/platform/android_bridge.dart';
 import 'package:hinto_muna/core/rules/scam_analyzer.dart';
 import 'package:hinto_muna/core/storage/local_store.dart';
+import 'package:hinto_muna/widgets/bantay_mascot.dart';
+import 'package:hinto_muna/widgets/floating_pill_nav.dart';
 
 class _FakeAndroidBridge extends AndroidBridge {
   _FakeAndroidBridge({this.initialSharedText});
@@ -23,8 +25,6 @@ class _FakeAndroidBridge extends AndroidBridge {
 
   Uint8List? lastSharedPngBytes;
   String? lastSharedCaption;
-  String? lastDialedNumber;
-  String? lastOpenedUrl;
 
   void emitWarmShare(String text) {
     _shareController.add(text);
@@ -52,16 +52,10 @@ class _FakeAndroidBridge extends AndroidBridge {
   }
 
   @override
-  Future<bool> openDialer(String phoneNumber) async {
-    lastDialedNumber = phoneNumber;
-    return true;
-  }
+  Future<bool> openDialer(String phoneNumber) async => true;
 
   @override
-  Future<bool> openExternalUrl(String url) async {
-    lastOpenedUrl = url;
-    return true;
-  }
+  Future<bool> openExternalUrl(String url) async => true;
 
   @override
   void dispose() {
@@ -74,8 +68,6 @@ class _FastCardRenderer extends WarningCardRenderer {
 
   @override
   Future<Uint8List> renderPng(WarningCardPayload payload) async {
-    // Minimal PNG header bytes for fast widget interaction tests;
-    // full 1080x1350 real Canvas PNG rendering is verified in storage_and_card_test.dart.
     return Uint8List.fromList(const [137, 80, 78, 71, 13, 10, 26, 10, 0, 1]);
   }
 }
@@ -85,6 +77,13 @@ Future<ScamAnalyzer> _loadRealAnalyzer() async {
   return ScamAnalyzer.fromJsonString(json);
 }
 
+Future<void> _settleFrames(WidgetTester tester, {int ms = 750}) async {
+  final steps = (ms / 50).ceil();
+  for (var i = 0; i < steps; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -92,17 +91,13 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('Check screen renders empty state, chips, and 1-tap Fake GCash flow',
+  testWidgets('4-step interactive onboarding completes with live theme switch & scam catch',
       (tester) async {
     final analyzer = await _loadRealAnalyzer();
     final store = LocalStore();
     final bridge = _FakeAndroidBridge();
     addTearDown(bridge.dispose);
 
-    final origOnError = FlutterError.onError;
-    final captured = <String>[];
-    FlutterError.onError = (d) { captured.add(d.toString()); origOnError?.call(d); };
-    addTearDown(() => FlutterError.onError = origOnError);
     await tester.pumpWidget(
       HintoMunaApp(
         analyzer: analyzer,
@@ -111,7 +106,67 @@ void main() {
         warningCardRenderer: const _FastCardRenderer(),
       ),
     );
-    await tester.pumpAndSettle();
+    await _settleFrames(tester);
+
+    // Step 0: Meet Bantay
+    expect(find.byType(BantayMascot), findsOneWidget);
+    expect(find.textContaining('Ako si Bantay'), findsOneWidget);
+
+    // Step 1: Comfort profile
+    await tester.tap(find.text('Susunod'));
+    await _settleFrames(tester, ms: 450);
+    expect(find.textContaining('Sino ang madalas gagamit'), findsOneWidget);
+
+    // Step 2: Live Theme Studio -> pick Gabi Watch dark mode
+    await tester.tap(find.text('Susunod'));
+    await _settleFrames(tester, ms: 450);
+    expect(find.text('Gabi Watch'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Gabi Watch'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Gabi Watch'));
+    await _settleFrames(tester, ms: 350);
+
+    // Step 3: Interactive First Scam Catch celebration
+    await tester.tap(find.text('Susunod'));
+    await _settleFrames(tester, ms: 450);
+    expect(find.text('Huliin ang Scam!'), findsOneWidget);
+    await tester.tap(find.text('Huliin ang Scam!'));
+    await _settleFrames(tester, ms: 700);
+    expect(find.textContaining('HULI KA'), findsOneWidget);
+
+    // Finish onboarding -> enters main shell and persists theme + onboardingCompleted
+    await tester.tap(find.text('Simulan ang Hinto Muna'));
+    await _settleFrames(tester);
+
+    expect(find.text('Hinto muna.'), findsOneWidget);
+    final saved = await store.loadSettings();
+    expect(saved.onboardingCompleted, isTrue);
+    expect(saved.themeId, AppThemeId.gabi);
+  });
+
+  testWidgets('Check screen renders Bantay, chips, scan pulse, and 1-tap Fake GCash flow',
+      (tester) async {
+    final analyzer = await _loadRealAnalyzer();
+    final store = LocalStore();
+    await store.saveSettings(
+      const AppSettings(onboardingCompleted: true, scanAnimationEnabled: false),
+    );
+    final bridge = _FakeAndroidBridge();
+    addTearDown(bridge.dispose);
+
+    await tester.pumpWidget(
+      HintoMunaApp(
+        analyzer: analyzer,
+        store: store,
+        androidBridge: bridge,
+        warningCardRenderer: const _FastCardRenderer(),
+        skipOnboarding: true,
+      ),
+    );
+    await _settleFrames(tester);
 
     expect(find.text('Hinto Muna'), findsOneWidget);
     expect(find.text('Hinto muna.'), findsOneWidget);
@@ -119,6 +174,7 @@ void main() {
     expect(find.text('Fake GCash'), findsOneWidget);
     expect(find.text('Parcel'), findsOneWidget);
     expect(find.text('Prize'), findsOneWidget);
+    expect(find.byType(BantayMascot), findsWidgets);
 
     // 1-tap Fake GCash sample chip routes straight to ResultScreen.
     await tester.scrollUntilVisible(
@@ -127,7 +183,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.text('Fake GCash'));
-    await tester.pumpAndSettle();
+    await _settleFrames(tester);
 
     expect(find.text('Resulta ng Check'), findsOneWidget);
     expect(find.text('Mataas ang red flags'), findsAtLeastNWidgets(1));
@@ -145,14 +201,14 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(shareFinder);
-    await tester.pumpAndSettle();
+    await _settleFrames(tester, ms: 300);
 
     expect(bridge.lastSharedPngBytes, isNotNull);
     expect(bridge.lastSharedPngBytes!.length, greaterThan(8));
     expect(bridge.lastSharedCaption, contains('Hinto Muna'));
     expect(bridge.lastSharedCaption, isNot(contains('gcash-verify.xyz')));
 
-    // Tap "Mag-check ng Iba" to return cleanly to CheckScreen with cleared input.
+    // Tap "Mag-check ng Iba" to return cleanly to CheckScreen.
     final checkAnother = find.text('Mag-check ng Iba');
     await tester.scrollUntilVisible(
       checkAnother,
@@ -160,38 +216,38 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(checkAnother);
-    await tester.pumpAndSettle();
+    await _settleFrames(tester);
 
     expect(find.text('Hinto muna.'), findsOneWidget);
   });
 
-  testWidgets('Manual text + live impersonation toggle + History confirm delete + Matuto',
+  testWidgets('Manual text, live impersonation toggle, History delete, Matuto, and Ayos Settings Studio',
       (tester) async {
     final analyzer = await _loadRealAnalyzer();
     final store = LocalStore();
+    await store.saveSettings(
+      const AppSettings(onboardingCompleted: true, scanAnimationEnabled: false),
+    );
     final bridge = _FakeAndroidBridge();
     addTearDown(bridge.dispose);
 
-    final origOnError = FlutterError.onError;
-    final captured = <String>[];
-    FlutterError.onError = (d) { captured.add(d.toString()); origOnError?.call(d); };
-    addTearDown(() => FlutterError.onError = origOnError);
     await tester.pumpWidget(
       HintoMunaApp(
         analyzer: analyzer,
         store: store,
         androidBridge: bridge,
         warningCardRenderer: const _FastCardRenderer(),
+        skipOnboarding: true,
       ),
     );
-    await tester.pumpAndSettle();
+    await _settleFrames(tester);
 
-    // Enter a legitimate-looking message first (should score Low < 20).
+    // Enter legitimate message (Low < 20).
     await tester.enterText(
       find.byType(TextField),
       'Ma, nasa bahay na ako. Dala ko na ulam natin.',
     );
-    await tester.pumpAndSettle();
+    await _settleFrames(tester, ms: 300);
 
     final analyzeBtn = find.text('Suriin ang Text');
     await tester.scrollUntilVisible(
@@ -200,11 +256,11 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(analyzeBtn);
-    await tester.pumpAndSettle();
+    await _settleFrames(tester);
 
     expect(find.text('Walang obvious na red flag'), findsAtLeastNWidgets(1));
 
-    // Toggle live sender-impersonation switch on ResultScreen (+30 -> Medium!).
+    // Toggle live sender-impersonation switch (+30 -> Medium!).
     final impersonationToggle =
         find.text('Nagpapanggap na opisyal / random number');
     await tester.scrollUntilVisible(
@@ -213,69 +269,68 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(impersonationToggle);
-    await tester.pumpAndSettle();
+    await _settleFrames(tester, ms: 350);
 
     expect(find.text('May kahina-hinala'), findsAtLeastNWidgets(1));
 
-    // Navigate back to shell, open History & Matuto tab.
+    // Return to shell, switch to Tab 2 (Matuto / History)
     await tester.tap(find.text('Bumalik'));
-    await tester.pumpAndSettle();
+    await _settleFrames(tester);
 
-    await tester.tap(find.text('History / Matuto'));
-    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(FloatingPillNav),
+        matching: find.text('Matuto'),
+      ),
+    );
+    await _settleFrames(tester);
 
     expect(find.text('History at Matuto'), findsOneWidget);
     expect(find.text('1 na-save sa device mo'), findsOneWidget);
 
     // Tap "Burahin Lahat" -> ConfirmModal must appear before deleting.
     await tester.tap(find.text('Burahin Lahat'));
-    await tester.pumpAndSettle();
+    await _settleFrames(tester, ms: 350);
     expect(find.text('Burahin lahat ng history?'), findsOneWidget);
 
-    // Cancel first: item must remain.
+    // Cancel preserves item.
     await tester.tap(find.text('Kanselahin'));
-    await tester.pumpAndSettle();
+    await _settleFrames(tester, ms: 350);
     expect(find.text('1 na-save sa device mo'), findsOneWidget);
 
-    // Confirm delete: transitions to designed empty state.
+    // Confirm clears history to designed empty state.
     await tester.tap(find.text('Burahin Lahat'));
-    await tester.pumpAndSettle();
+    await _settleFrames(tester, ms: 350);
     await tester.tap(find.text('Burahin Lahat').last);
-    await tester.pumpAndSettle();
+    await _settleFrames(tester, ms: 350);
     expect(find.text('Wala pang na-check na text'), findsOneWidget);
 
-    // Switch to Matuto segment: Big-Text, PH Scams, Hotlines, Creator credit.
-    await tester.tap(find.text('Matuto'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Malaking Letra (Big-Text Mode)'), findsOneWidget);
-    expect(find.text('Mga Karaniwang Scam sa Pilipinas'), findsOneWidget);
-
-    // Toggle Big-Text mode and confirm persistence.
-    await tester.tap(find.text('Malaking Letra (Big-Text Mode)'));
-    await tester.pumpAndSettle();
-    final savedSettings = await store.loadSettings();
-    expect(savedSettings.bigTextMode, isTrue);
-
-    // Scroll to verify offline hotlines and creator footer.
-    final ciccFinder = find.text('CICC Inter-Agency Response Center');
-    await tester.scrollUntilVisible(
-      ciccFinder,
-      350,
-      scrollable: find.byType(Scrollable).first,
+    // Switch to Tab 3: Ayos (Settings & Themes Studio)
+    await tester.tap(
+      find.descendant(
+        of: find.byType(FloatingPillNav),
+        matching: find.text('Ayos'),
+      ),
     );
-    expect(ciccFinder, findsOneWidget);
+    await _settleFrames(tester);
 
-    final creatorFinder = find.textContaining('Raphael Dale Ogbac');
+    expect(find.text('Ayos at Tema'), findsOneWidget);
+    expect(find.text('Manila Paper'), findsOneWidget);
+
+    // Switch theme live to Manila Paper and verify persistence.
     await tester.scrollUntilVisible(
-      creatorFinder,
-      350,
-      scrollable: find.byType(Scrollable).first,
+      find.text('Manila Paper'),
+      250,
+      scrollable: find.byType(Scrollable).last,
     );
-    expect(creatorFinder, findsOneWidget);
+    await tester.tap(find.text('Manila Paper'));
+    await _settleFrames(tester, ms: 350);
+
+    final updated = await store.loadSettings();
+    expect(updated.themeId, AppThemeId.manila);
   });
 
-  testWidgets('Cold-start and warm-start Android Share intake opens ResultScreen directly',
+  testWidgets('Cold-start and warm-start Android Share intake bypasses onboarding straight to ResultScreen',
       (tester) async {
     final analyzer = await _loadRealAnalyzer();
     final store = LocalStore();
@@ -285,10 +340,6 @@ void main() {
     );
     addTearDown(bridge.dispose);
 
-    final origOnError = FlutterError.onError;
-    final captured = <String>[];
-    FlutterError.onError = (d) { captured.add(d.toString()); origOnError?.call(d); };
-    addTearDown(() => FlutterError.onError = origOnError);
     await tester.pumpWidget(
       HintoMunaApp(
         analyzer: analyzer,
@@ -297,22 +348,20 @@ void main() {
         warningCardRenderer: const _FastCardRenderer(),
       ),
     );
-    await tester.pumpAndSettle();
+    await _settleFrames(tester);
 
-    // Cold-start shared text should route straight to ResultScreen with High risk.
     expect(find.text('Resulta ng Check'), findsOneWidget);
     expect(find.text('Mataas ang red flags'), findsAtLeastNWidgets(1));
     expect(find.text('Galing sa Share'), findsOneWidget);
 
-    // Warm-start share event replaces result with newly shared text.
     bridge.emitWarmShare('Hello po, meeting natin bukas 9am sa office.');
-    await tester.pumpAndSettle();
+    await _settleFrames(tester);
 
     expect(find.text('Walang obvious na red flag'), findsAtLeastNWidgets(1));
     expect(find.text('Galing sa Share'), findsOneWidget);
   });
 
-  testWidgets('200% OS font scaling + Big-Text mode renders without overflow on 360px phone',
+  testWidgets('200% OS font scaling + Big-Text mode renders without overflow on 360px phone across tabs',
       (tester) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1.0;
@@ -323,7 +372,13 @@ void main() {
 
     final analyzer = await _loadRealAnalyzer();
     final store = LocalStore();
-    await store.saveSettings(const AppSettings(bigTextMode: true));
+    await store.saveSettings(
+      const AppSettings(
+        bigTextMode: true,
+        onboardingCompleted: true,
+        scanAnimationEnabled: false,
+      ),
+    );
     final bridge = _FakeAndroidBridge();
     addTearDown(bridge.dispose);
 
@@ -332,30 +387,46 @@ void main() {
         data: const MediaQueryData(
           size: Size(360, 780),
           textScaler: TextScaler.linear(2.0),
+          disableAnimations: true,
         ),
         child: HintoMunaApp(
           analyzer: analyzer,
           store: store,
           androidBridge: bridge,
           warningCardRenderer: const _FastCardRenderer(),
+          skipOnboarding: true,
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await _settleFrames(tester, ms: 300);
 
     expect(tester.takeException(), isNull);
     expect(find.text('Hinto muna.'), findsOneWidget);
 
-    // Trigger sample scam and verify ResultScreen at 200% scale has zero overflow.
+    // Check ResultScreen at 200% scale.
     await tester.scrollUntilVisible(
       find.text('Fake GCash'),
       250,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.text('Fake GCash'));
-    await tester.pumpAndSettle();
+    await _settleFrames(tester, ms: 300);
 
     expect(tester.takeException(), isNull);
     expect(find.text('Mataas ang red flags'), findsAtLeastNWidgets(1));
+
+    // Check Ayos (Settings Studio) at 200% scale.
+    await tester.tap(find.text('Bumalik'));
+    await _settleFrames(tester, ms: 250);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(FloatingPillNav),
+        matching: find.text('Ayos'),
+      ),
+    );
+    await _settleFrames(tester, ms: 250);
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Ayos at Tema'), findsOneWidget);
   });
 }

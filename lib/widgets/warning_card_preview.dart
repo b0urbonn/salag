@@ -16,22 +16,26 @@ class WarningCardPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = RiskPalette.of(payload.riskLevel);
+    final appPalette = context.palette;
+    final palette = RiskPalette.of(payload.riskLevel, appPalette);
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: appPalette.surface,
         borderRadius: AppRadius.borderLg,
-        border: Border.all(color: AppColors.lineStrong, width: 1),
-        boxShadow: AppShadows.card,
+        border: Border.all(
+          color: appPalette.lineStrong,
+          width: appPalette.cardBorderWidth,
+        ),
+        boxShadow: appPalette.cardShadows,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Top dark header strip mirroring the exported PNG header
+          // Top high-contrast header strip mirroring the exported PNG header
           Container(
-            color: AppColors.ink,
+            color: const Color(0xFF101613),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Wrap(
               spacing: 10,
@@ -42,7 +46,7 @@ class WarningCardPreview extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const HintoLogo(size: 20, color: AppColors.brandTint),
+                    const HintoLogo(size: 20, color: Color(0xFF7FE3CC)),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
@@ -50,7 +54,7 @@ class WarningCardPreview extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.monoSmall.copyWith(
-                          color: AppColors.surface,
+                          color: const Color(0xFFFFFFFF),
                           letterSpacing: 1.0,
                         ),
                       ),
@@ -61,7 +65,7 @@ class WarningCardPreview extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: AppColors.surface.withValues(alpha: 0.14),
+                    color: const Color(0xFFFFFFFF).withValues(alpha: 0.14),
                     borderRadius: AppRadius.borderPill,
                   ),
                   child: Row(
@@ -70,7 +74,7 @@ class WarningCardPreview extends StatelessWidget {
                       const PixelIcon(
                         'lock',
                         size: 13,
-                        color: AppColors.brandTint,
+                        color: Color(0xFF7FE3CC),
                       ),
                       const SizedBox(width: 5),
                       Flexible(
@@ -79,7 +83,7 @@ class WarningCardPreview extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.meta.copyWith(
-                            color: AppColors.surface,
+                            color: const Color(0xFFFFFFFF),
                             fontSize: 11.5,
                           ),
                         ),
@@ -97,7 +101,6 @@ class WarningCardPreview extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Risk level pill + score
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -148,7 +151,10 @@ class WarningCardPreview extends StatelessWidget {
 
                 Text(
                   payload.headline,
-                  style: AppTypography.title.copyWith(fontSize: 18),
+                  style: AppTypography.title.copyWith(
+                    fontSize: 18,
+                    color: appPalette.ink,
+                  ),
                 ),
                 const SizedBox(height: 12),
 
@@ -175,6 +181,7 @@ class WarningCardPreview extends StatelessWidget {
                             style: AppTypography.bodySoft.copyWith(
                               fontSize: 14,
                               height: 1.45,
+                              color: appPalette.inkSoft,
                             ),
                           ),
                         ),
@@ -189,7 +196,7 @@ class WarningCardPreview extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(14),
                   decoration: const BoxDecoration(
-                    color: AppColors.ink,
+                    color: Color(0xFF101613),
                     borderRadius: AppRadius.borderMd,
                   ),
                   child: Column(
@@ -206,7 +213,7 @@ class WarningCardPreview extends StatelessWidget {
                       Text(
                         payload.primaryWarning,
                         style: AppTypography.label.copyWith(
-                          color: AppColors.surface,
+                          color: const Color(0xFFFFFFFF),
                           fontSize: 14.5,
                           height: 1.4,
                         ),
@@ -225,7 +232,10 @@ class WarningCardPreview extends StatelessWidget {
                 const SizedBox(height: 12),
                 Text(
                   payload.footerNotice,
-                  style: AppTypography.meta.copyWith(fontSize: 12),
+                  style: AppTypography.meta.copyWith(
+                    fontSize: 12,
+                    color: appPalette.muted,
+                  ),
                 ),
               ],
             ),

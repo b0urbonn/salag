@@ -7,8 +7,7 @@ import '../theme/app_tokens.dart';
 import 'pixel_icon.dart';
 import 'spring_button.dart';
 
-/// Confirmation dialog for destructive actions (delete item / clear history).
-/// Uses a blurred backdrop, white radius-24 container, and stacked full-width buttons.
+/// Theme-reactive confirmation dialog for destructive actions.
 Future<bool> showConfirmModal({
   required BuildContext context,
   required String title,
@@ -27,8 +26,9 @@ Future<bool> showConfirmModal({
     transitionDuration:
         disableAnimations ? Duration.zero : const Duration(milliseconds: 220),
     pageBuilder: (dialogContext, _, _) {
-      final accent = destructive ? AppColors.riskHigh : AppColors.brand;
-      final tint = destructive ? AppColors.riskHighTint : AppColors.brandTint;
+      final palette = dialogContext.palette;
+      final accent = destructive ? palette.riskHigh : palette.brand;
+      final tint = destructive ? palette.riskHighTint : palette.brandTint;
 
       return Center(
         child: SingleChildScrollView(
@@ -36,16 +36,19 @@ Future<bool> showConfirmModal({
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
             child: Material(
-              color: AppColors.surface,
+              color: palette.surface,
               borderRadius: AppRadius.borderXl,
               elevation: 0,
               child: Container(
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: palette.surface,
                   borderRadius: AppRadius.borderXl,
-                  border: Border.all(color: AppColors.line, width: 1),
-                  boxShadow: AppShadows.floating,
+                  border: Border.all(
+                    color: palette.line,
+                    width: palette.cardBorderWidth,
+                  ),
+                  boxShadow: palette.floatingShadows,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -64,18 +67,20 @@ Future<bool> showConfirmModal({
                     Text(
                       title,
                       textAlign: TextAlign.center,
-                      style: AppTypography.h2,
+                      style: AppTypography.h2.copyWith(color: palette.ink),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       message,
                       textAlign: TextAlign.center,
-                      style: AppTypography.bodyMuted,
+                      style:
+                          AppTypography.bodyMuted.copyWith(color: palette.muted),
                     ),
                     const SizedBox(height: 24),
                     PrimaryButton(
                       label: confirmLabel,
                       backgroundColor: accent,
+                      foregroundColor: const Color(0xFFFFFFFF),
                       minHeight: 52,
                       onPressed: () => Navigator.of(dialogContext).pop(true),
                     ),

@@ -16,7 +16,8 @@ class SegmentedRiskMeter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = RiskPalette.of(riskLevel);
+    final appPalette = context.palette;
+    final palette = RiskPalette.of(riskLevel, appPalette);
     final clampedScore = score.clamp(0, 100);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
@@ -61,7 +62,7 @@ class SegmentedRiskMeter extends StatelessWidget {
                         TextSpan(
                           text: ' / 100',
                           style: AppTypography.mono.copyWith(
-                            color: AppColors.muted,
+                            color: appPalette.muted,
                             fontSize: 13.5,
                           ),
                         ),
@@ -86,7 +87,7 @@ class SegmentedRiskMeter extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: isFilled
                               ? palette.accent
-                              : palette.accent.withValues(alpha: 0.16),
+                              : palette.accent.withValues(alpha: 0.18),
                           borderRadius: AppRadius.borderPill,
                         ),
                       ),

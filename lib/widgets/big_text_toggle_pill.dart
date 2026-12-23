@@ -17,6 +17,7 @@ class BigTextTogglePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     return Tooltip(
       message: enabled
@@ -39,11 +40,11 @@ class BigTextTogglePill extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: enabled ? AppColors.brandTint : AppColors.surface,
+                  color: enabled ? palette.brandTint : palette.surface,
                   borderRadius: AppRadius.borderPill,
                   border: Border.all(
-                    color: enabled ? AppColors.brand : AppColors.lineStrong,
-                    width: enabled ? 1.5 : 1,
+                    color: enabled ? palette.brand : palette.lineStrong,
+                    width: enabled ? 1.5 : palette.cardBorderWidth,
                   ),
                 ),
                 child: Text(
@@ -51,7 +52,7 @@ class BigTextTogglePill extends StatelessWidget {
                   style: AppTypography.label.copyWith(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: enabled ? AppColors.brandDark : AppColors.ink,
+                    color: enabled ? palette.brandDark : palette.ink,
                   ),
                 ),
               ),

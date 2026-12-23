@@ -2,6 +2,7 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'core/card/warning_card_renderer.dart';
 import 'core/models/scam_models.dart';
@@ -10,14 +11,18 @@ import 'core/rules/scam_analyzer.dart';
 import 'core/storage/local_store.dart';
 import 'screens/check_screen.dart';
 import 'screens/learn_history_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/result_screen.dart';
+import 'screens/settings_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
 import 'widgets/floating_pill_nav.dart';
+import 'widgets/pixel_icon.dart';
+import 'widgets/scan_radar_overlay.dart';
 
-/// Root Hinto Muna application with optional dependency injection for
-/// deterministic testing, offline persistence, Big-Text scaling, and Android
-/// share-sheet intake routing.
+/// Root Hinto Muna application with live 4-theme engine, 4-step interactive
+/// onboarding, offline persistence, Big-Text scaling, Bantay radar pulse,
+/// and Android share-sheet intake routing.
 class HintoMunaApp extends StatefulWidget {
   const HintoMunaApp({
     super.key,
@@ -25,12 +30,14 @@ class HintoMunaApp extends StatefulWidget {
     this.store,
     this.androidBridge,
     this.warningCardRenderer,
+    this.skipOnboarding,
   });
 
   final ScamAnalyzer? analyzer;
   final LocalStore? store;
   final AndroidBridge? androidBridge;
   final WarningCardRenderer? warningCardRenderer;
+  final bool? skipOnboarding;
 
   @override
   State<HintoMunaApp> createState() => _HintoMunaAppState();
@@ -51,9 +58,13 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
 
   int _tabIndex = 0;
   bool _senderImpersonationConfirmed = false;
+  bool _settingsLoaded = false;
+  bool _showOnboarding = false;
+  bool _isAnalyzing = false;
   List<AnalysisResult> _history = const [];
   AppSettings _settings = const AppSettings();
-  final ValueNotifier<bool> _bigTextNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<AppSettings> _settingsNotifier =
+      ValueNotifier<AppSettings>(const AppSettings());
 
   @override
   void initState() {
@@ -65,7 +76,32 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
         widget.warningCardRenderer ?? const WarningCardRenderer();
     _analyzer = widget.analyzer;
 
+    if (widget.skipOnboarding == true) {
+      _settingsLoaded = true;
+      _showOnboarding = false;
+    } else if (widget.skipOnboarding == false) {
+      _settingsLoaded = true;
+      _showOnboarding = true;
+    }
+
+    _syncSystemUiOverlay(_settings.themeId);
     _initialize();
+  }
+
+  void _syncSystemUiOverlay(AppThemeId themeId) {
+    final palette = AppPalette.ofId(themeId);
+    SystemChrome.setSystemUIOverlayStyle(
+      SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness:
+            palette.isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness:
+            palette.isDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: palette.canvas,
+        systemNavigationBarIconBrightness:
+            palette.isDark ? Brightness.light : Brightness.dark,
+      ),
+    );
   }
 
   Future<void> _initialize() async {
@@ -75,22 +111,38 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
       _analyzerFuture!,
       _store.loadHistory(),
       _store.loadSettings(),
+      _bridge.consumeInitialSharedText(),
     ]);
 
     if (!mounted) return;
+    final loadedAnalyzer = results[0] as ScamAnalyzer;
+    final loadedHistory = results[1] as List<AnalysisResult>;
     final loadedSettings = results[2] as AppSettings;
-    _bigTextNotifier.value = loadedSettings.bigTextMode;
+    final initialShared = results[3] as String?;
+    final hasInitialShared =
+        initialShared != null && initialShared.trim().isNotEmpty;
+
+    final shouldShowOnboarding = hasInitialShared
+        ? false
+        : widget.skipOnboarding != null
+            ? !widget.skipOnboarding!
+            : !loadedSettings.onboardingCompleted;
+
+    _settingsNotifier.value = loadedSettings;
+    _syncSystemUiOverlay(loadedSettings.themeId);
+
     setState(() {
-      _analyzer = results[0] as ScamAnalyzer;
-      _history = results[1] as List<AnalysisResult>;
+      _analyzer = loadedAnalyzer;
+      _history = loadedHistory;
       _settings = loadedSettings;
+      _settingsLoaded = true;
+      _showOnboarding = shouldShowOnboarding;
     });
 
     _shareSubscription =
         _bridge.incomingSharedTextStream.listen(_handleIncomingSharedText);
 
-    final initialShared = await _bridge.consumeInitialSharedText();
-    if (mounted && initialShared != null && initialShared.trim().isNotEmpty) {
+    if (hasInitialShared) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           _handleIncomingSharedText(initialShared);
@@ -124,6 +176,8 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
       setState(() {
         _senderImpersonationConfirmed = false;
         _tabIndex = 0;
+        _showOnboarding = false;
+        _settingsLoaded = true;
       });
     }
 
@@ -165,18 +219,36 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
     required String source,
     bool replaceExistingResult = false,
   }) async {
-    final analyzer = await _ensureAnalyzer();
-    final result = analyzer.analyze(
-      rawText,
-      senderImpersonationConfirmed: senderImpersonationConfirmed,
-      source: source,
-    );
-    final updatedHistory = await _store.saveCheck(result);
-    if (!mounted) return;
-    setState(() {
-      _history = updatedHistory;
-    });
-    _pushResultScreen(result, replaceExisting: replaceExistingResult);
+    if (_isAnalyzing && source != 'share') return;
+    _isAnalyzing = true;
+    try {
+      final navContext = _navigatorKey.currentContext;
+      final Future<void>? pulseFuture = (_settings.scanAnimationEnabled &&
+              source != 'share' &&
+              navContext != null &&
+              navContext.mounted)
+          ? showBantayScanPulse(navContext)
+          : null;
+
+      final analyzer = await _ensureAnalyzer();
+      final result = analyzer.analyze(
+        rawText,
+        senderImpersonationConfirmed: senderImpersonationConfirmed,
+        source: source,
+      );
+      final updatedHistory = await _store.saveCheck(result);
+
+      if (pulseFuture != null) {
+        await pulseFuture;
+      }
+      if (!mounted) return;
+      setState(() {
+        _history = updatedHistory;
+      });
+      _pushResultScreen(result, replaceExisting: replaceExistingResult);
+    } finally {
+      _isAnalyzing = false;
+    }
   }
 
   Future<AnalysisResult> _reanalyzeWithImpersonation(
@@ -217,12 +289,13 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
         transitionDuration: AppDurations.pageTransition,
         reverseTransitionDuration: const Duration(milliseconds: 220),
         pageBuilder: (context, animation, secondaryAnimation) {
-          return ValueListenableBuilder<bool>(
-            valueListenable: _bigTextNotifier,
-            builder: (context, bigTextMode, _) {
+          return ValueListenableBuilder<AppSettings>(
+            valueListenable: _settingsNotifier,
+            builder: (context, liveSettings, _) {
               return ResultScreen(
                 initialResult: result,
-                bigTextMode: bigTextMode,
+                bigTextMode: liveSettings.bigTextMode,
+                hapticsEnabled: liveSettings.hapticsEnabled,
                 onToggleBigText: _toggleBigTextMode,
                 onToggleImpersonation: _reanalyzeWithImpersonation,
                 warningCardRenderer: _warningCardRenderer,
@@ -261,15 +334,38 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
     });
   }
 
-  Future<void> _setBigTextMode(bool enabled) async {
-    final next = _settings.copyWith(bigTextMode: enabled);
-    _bigTextNotifier.value = enabled;
+  Future<void> _updateSettings(AppSettings next) async {
+    final themeChanged = next.themeId != _settings.themeId;
+    _settingsNotifier.value = next;
     setState(() => _settings = next);
+    if (themeChanged) {
+      _syncSystemUiOverlay(next.themeId);
+    }
     await _store.saveSettings(next);
+  }
+
+  Future<void> _setBigTextMode(bool enabled) async {
+    await _updateSettings(_settings.copyWith(bigTextMode: enabled));
   }
 
   void _toggleBigTextMode() {
     _setBigTextMode(!_settings.bigTextMode);
+  }
+
+  Future<void> _completeOnboarding() async {
+    final next = _settings.copyWith(onboardingCompleted: true);
+    _settingsNotifier.value = next;
+    setState(() {
+      _settings = next;
+      _showOnboarding = false;
+    });
+    await _store.saveSettings(next);
+  }
+
+  void _replayOnboarding() {
+    setState(() {
+      _showOnboarding = true;
+    });
   }
 
   Future<void> _deleteHistoryItem(String id) async {
@@ -288,7 +384,7 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
   void dispose() {
     _shareSubscription?.cancel();
     _checkController.dispose();
-    _bigTextNotifier.dispose();
+    _settingsNotifier.dispose();
     if (_ownsBridge) {
       _bridge.dispose();
     }
@@ -301,7 +397,9 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
       title: 'Hinto Muna',
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
-      theme: AppTheme.light(),
+      theme: AppTheme.forId(_settings.themeId),
+      themeAnimationDuration: const Duration(milliseconds: 260),
+      themeAnimationCurve: Curves.easeOutCubic,
       builder: (context, child) {
         final mq = MediaQuery.of(context);
         final baseScale = mq.textScaler.scale(1.0);
@@ -314,32 +412,83 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
           child: child ?? const SizedBox.shrink(),
         );
       },
-      home: _AppShell(
-        tabIndex: _tabIndex,
-        onTabSelected: (index) => setState(() => _tabIndex = index),
-        historyCount: _history.length,
-        checkScreen: CheckScreen(
-          textController: _checkController,
-          senderImpersonationConfirmed: _senderImpersonationConfirmed,
-          onSenderImpersonationChanged: (value) =>
-              setState(() => _senderImpersonationConfirmed = value),
-          bigTextMode: _settings.bigTextMode,
-          onToggleBigText: _toggleBigTextMode,
-          onAnalyze: _analyzeCurrentInput,
-          onRunSample: _runSampleScam,
-          onClearInput: _resetCheckInput,
-        ),
-        learnHistoryScreen: LearnHistoryScreen(
-          history: _history,
-          settings: _settings,
-          onBigTextChanged: _setBigTextMode,
-          onOpenResult: _pushResultScreen,
-          onDeleteHistoryItem: _deleteHistoryItem,
-          onClearHistory: _clearHistory,
-          onGoToCheckTab: () => setState(() => _tabIndex = 0),
-          onTrySampleScam: _runSampleScam,
-          androidBridge: _bridge,
-        ),
+      home: Builder(
+        builder: (homeContext) {
+          final disableAnimations = MediaQuery.disableAnimationsOf(homeContext);
+          final Widget activeRoot;
+          if (!_settingsLoaded) {
+            activeRoot = const _StartupHold(key: ValueKey('startup_hold'));
+          } else if (_showOnboarding) {
+            activeRoot = OnboardingScreen(
+              key: const ValueKey('onboarding_screen'),
+              settings: _settings,
+              onUpdateSettings: _updateSettings,
+              onComplete: _completeOnboarding,
+            );
+          } else {
+            activeRoot = _AppShell(
+              key: const ValueKey('app_shell'),
+              tabIndex: _tabIndex,
+              onTabSelected: (index) => setState(() => _tabIndex = index),
+              historyCount: _history.length,
+              hapticsEnabled: _settings.hapticsEnabled,
+              checkScreen: CheckScreen(
+                textController: _checkController,
+                senderImpersonationConfirmed: _senderImpersonationConfirmed,
+                onSenderImpersonationChanged: (value) =>
+                    setState(() => _senderImpersonationConfirmed = value),
+                bigTextMode: _settings.bigTextMode,
+                hapticsEnabled: _settings.hapticsEnabled,
+                onToggleBigText: _toggleBigTextMode,
+                onAnalyze: _analyzeCurrentInput,
+                onRunSample: _runSampleScam,
+                onClearInput: _resetCheckInput,
+              ),
+              learnHistoryScreen: LearnHistoryScreen(
+                history: _history,
+                settings: _settings,
+                onBigTextChanged: _setBigTextMode,
+                onOpenResult: _pushResultScreen,
+                onDeleteHistoryItem: _deleteHistoryItem,
+                onClearHistory: _clearHistory,
+                onGoToCheckTab: () => setState(() => _tabIndex = 0),
+                onTrySampleScam: _runSampleScam,
+                androidBridge: _bridge,
+              ),
+              settingsScreen: SettingsScreen(
+                settings: _settings,
+                history: _history,
+                onUpdateSettings: _updateSettings,
+                onReplayOnboarding: _replayOnboarding,
+                androidBridge: _bridge,
+              ),
+            );
+          }
+
+          return AnimatedSwitcher(
+            duration: disableAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 260),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: activeRoot,
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _StartupHold extends StatelessWidget {
+  const _StartupHold({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Scaffold(
+      backgroundColor: palette.canvas,
+      body: const Center(
+        child: HintoLogo(size: 52),
       ),
     );
   }
@@ -347,26 +496,32 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
 
 class _AppShell extends StatelessWidget {
   const _AppShell({
+    super.key,
     required this.tabIndex,
     required this.onTabSelected,
     required this.historyCount,
+    required this.hapticsEnabled,
     required this.checkScreen,
     required this.learnHistoryScreen,
+    required this.settingsScreen,
   });
 
   final int tabIndex;
   final ValueChanged<int> onTabSelected;
   final int historyCount;
+  final bool hapticsEnabled;
   final Widget checkScreen;
   final Widget learnHistoryScreen;
+  final Widget settingsScreen;
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 100;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: palette.canvas,
       body: Stack(
         children: [
           Positioned.fill(
@@ -375,6 +530,7 @@ class _AppShell extends StatelessWidget {
               children: [
                 checkScreen,
                 learnHistoryScreen,
+                settingsScreen,
               ],
             ),
           ),
@@ -395,6 +551,7 @@ class _AppShell extends StatelessWidget {
                     currentIndex: tabIndex,
                     onSelected: onTabSelected,
                     historyCount: historyCount,
+                    hapticsEnabled: hapticsEnabled,
                   ),
                 ),
               ),
