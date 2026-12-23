@@ -1,7 +1,456 @@
 {
   "version": "1.0.0",
-  "rules": [],
-  "official_domains": [],
-  "shorteners": [],
-  "suspicious_tlds": []
+  "official_domains": [
+    "gcash.com",
+    "maya.ph",
+    "paymaya.com",
+    "bdo.com.ph",
+    "bpi.com.ph",
+    "metrobank.com.ph",
+    "landbank.com",
+    "unionbankph.com",
+    "rcbc.com",
+    "securitybank.com",
+    "pnb.com.ph",
+    "chinabank.ph",
+    "eastwestbanker.com",
+    "psbank.com.ph",
+    "seabank.ph",
+    "gotyme.com.ph",
+    "lbcexpress.com",
+    "jtexpress.ph",
+    "phlpost.gov.ph",
+    "flashexpress.ph",
+    "ninjavan.co",
+    "shopee.ph",
+    "lazada.com.ph",
+    "globe.com.ph",
+    "smart.com.ph",
+    "dito.ph",
+    "pldthome.com",
+    "convergeict.com",
+    "sss.gov.ph",
+    "pagibigfund.gov.ph",
+    "philhealth.gov.ph",
+    "lto.gov.ph",
+    "bir.gov.ph",
+    "dswd.gov.ph",
+    "pcso.gov.ph",
+    "gov.ph",
+    "sec.gov.ph",
+    "bsp.gov.ph",
+    "ntc.gov.ph",
+    "cicc.gov.ph"
+  ],
+  "brand_domains": {
+    "gcash": {
+      "display_name": "GCash",
+      "official_domains": ["gcash.com"],
+      "aliases": ["gcash", "g-cash", "g cash"],
+      "domain_tokens": ["gcash"],
+      "category": "ewallet",
+      "has_app": true
+    },
+    "maya": {
+      "display_name": "Maya",
+      "official_domains": ["maya.ph", "paymaya.com"],
+      "aliases": ["maya", "paymaya", "pay-maya"],
+      "domain_tokens": ["maya", "paymaya"],
+      "category": "ewallet",
+      "has_app": true
+    },
+    "bdo": {
+      "display_name": "BDO",
+      "official_domains": ["bdo.com.ph"],
+      "aliases": ["bdo", "bdo unibank", "banco de oro"],
+      "domain_tokens": ["bdo", "bdounibank"],
+      "category": "bank",
+      "has_app": true
+    },
+    "bpi": {
+      "display_name": "BPI",
+      "official_domains": ["bpi.com.ph"],
+      "aliases": ["bpi", "bank of the philippine islands"],
+      "domain_tokens": ["bpi", "bpiexpress", "bpionline"],
+      "category": "bank",
+      "has_app": true
+    },
+    "metrobank": {
+      "display_name": "Metrobank",
+      "official_domains": ["metrobank.com.ph"],
+      "aliases": ["metrobank"],
+      "domain_tokens": ["metrobank"],
+      "category": "bank",
+      "has_app": true
+    },
+    "unionbank": {
+      "display_name": "UnionBank",
+      "official_domains": ["unionbankph.com"],
+      "aliases": ["unionbank", "union bank"],
+      "domain_tokens": ["unionbank", "unionbankph"],
+      "category": "bank",
+      "has_app": true
+    },
+    "landbank": {
+      "display_name": "LandBank",
+      "official_domains": ["landbank.com"],
+      "aliases": ["landbank", "land bank"],
+      "domain_tokens": ["landbank"],
+      "category": "bank",
+      "has_app": true
+    },
+    "rcbc": {
+      "display_name": "RCBC",
+      "official_domains": ["rcbc.com"],
+      "aliases": ["rcbc"],
+      "domain_tokens": ["rcbc"],
+      "category": "bank",
+      "has_app": true
+    },
+    "securitybank": {
+      "display_name": "Security Bank",
+      "official_domains": ["securitybank.com"],
+      "aliases": ["security bank", "securitybank"],
+      "domain_tokens": ["securitybank"],
+      "category": "bank",
+      "has_app": true
+    },
+    "gotyme": {
+      "display_name": "GoTyme",
+      "official_domains": ["gotyme.com.ph"],
+      "aliases": ["gotyme", "go tyme", "gotyme bank"],
+      "domain_tokens": ["gotyme"],
+      "category": "bank",
+      "has_app": true
+    },
+    "seabank": {
+      "display_name": "SeaBank",
+      "official_domains": ["seabank.ph"],
+      "aliases": ["seabank", "sea bank"],
+      "domain_tokens": ["seabank"],
+      "category": "bank",
+      "has_app": true
+    },
+    "lbc": {
+      "display_name": "LBC",
+      "official_domains": ["lbcexpress.com"],
+      "aliases": ["lbc", "lbc express"],
+      "domain_tokens": ["lbc", "lbcexpress"],
+      "category": "courier",
+      "has_app": true
+    },
+    "jnt": {
+      "display_name": "J&T Express",
+      "official_domains": ["jtexpress.ph"],
+      "aliases": ["j&t", "j & t", "jnt", "jtexpress", "j&t express"],
+      "domain_tokens": ["jnt", "jtexpress", "jntexpress"],
+      "category": "courier",
+      "has_app": true
+    },
+    "phlpost": {
+      "display_name": "PHLPost",
+      "official_domains": ["phlpost.gov.ph"],
+      "aliases": ["phlpost", "phl post"],
+      "domain_tokens": ["phlpost"],
+      "category": "courier",
+      "has_app": false
+    },
+    "philpost": {
+      "display_name": "PHLPost",
+      "official_domains": ["phlpost.gov.ph"],
+      "aliases": ["philpost", "phil post", "philippine postal"],
+      "domain_tokens": ["philpost"],
+      "category": "courier",
+      "has_app": false
+    },
+    "shopee": {
+      "display_name": "Shopee",
+      "official_domains": ["shopee.ph"],
+      "aliases": ["shopee", "shopeepay"],
+      "domain_tokens": ["shopee", "shopeepay"],
+      "category": "ecommerce",
+      "has_app": true
+    },
+    "lazada": {
+      "display_name": "Lazada",
+      "official_domains": ["lazada.com.ph"],
+      "aliases": ["lazada", "lazpay", "lazwallet"],
+      "domain_tokens": ["lazada", "lazpay"],
+      "category": "ecommerce",
+      "has_app": true
+    },
+    "sss": {
+      "display_name": "SSS",
+      "official_domains": ["sss.gov.ph"],
+      "aliases": ["sss", "social security system"],
+      "domain_tokens": ["sss"],
+      "category": "government",
+      "has_app": true
+    },
+    "lto": {
+      "display_name": "LTO",
+      "official_domains": ["lto.gov.ph"],
+      "aliases": ["lto", "ltms", "land transportation office"],
+      "domain_tokens": ["lto", "ltms"],
+      "category": "government",
+      "has_app": false
+    },
+    "pagibig": {
+      "display_name": "Pag-IBIG",
+      "official_domains": ["pagibigfund.gov.ph"],
+      "aliases": ["pag-ibig", "pagibig", "pag ibig", "hdmf"],
+      "domain_tokens": ["pagibig", "pagibigfund"],
+      "category": "government",
+      "has_app": true
+    },
+    "dswd": {
+      "display_name": "DSWD",
+      "official_domains": ["dswd.gov.ph"],
+      "aliases": ["dswd"],
+      "domain_tokens": ["dswd"],
+      "category": "government",
+      "has_app": false
+    },
+    "pcso": {
+      "display_name": "PCSO",
+      "official_domains": ["pcso.gov.ph"],
+      "aliases": ["pcso"],
+      "domain_tokens": ["pcso"],
+      "category": "government",
+      "has_app": false
+    },
+    "globe": {
+      "display_name": "Globe",
+      "official_domains": ["globe.com.ph"],
+      "aliases": ["globe", "globe telecom", "globeone"],
+      "domain_tokens": ["globe", "globeone", "globetelecom"],
+      "category": "telco",
+      "has_app": true
+    },
+    "smart": {
+      "display_name": "Smart",
+      "official_domains": ["smart.com.ph"],
+      "aliases": [
+        "smart communications",
+        "smart telecom",
+        "smart gigalife",
+        "smart postpaid",
+        "smart prepaid",
+        "smart sim",
+        "smart rewards",
+        "smart points"
+      ],
+      "domain_tokens": ["smart", "gigalife"],
+      "category": "telco",
+      "has_app": true
+    },
+    "pnb": {
+      "display_name": "PNB",
+      "official_domains": ["pnb.com.ph"],
+      "aliases": ["pnb", "philippine national bank"],
+      "domain_tokens": ["pnb"],
+      "category": "bank",
+      "has_app": true
+    },
+    "chinabank": {
+      "display_name": "Chinabank",
+      "official_domains": ["chinabank.ph"],
+      "aliases": ["chinabank", "china bank"],
+      "domain_tokens": ["chinabank"],
+      "category": "bank",
+      "has_app": true
+    },
+    "philhealth": {
+      "display_name": "PhilHealth",
+      "official_domains": ["philhealth.gov.ph"],
+      "aliases": ["philhealth"],
+      "domain_tokens": ["philhealth"],
+      "category": "government",
+      "has_app": false
+    },
+    "bir": {
+      "display_name": "BIR",
+      "official_domains": ["bir.gov.ph"],
+      "aliases": ["bir", "bureau of internal revenue"],
+      "domain_tokens": ["bir"],
+      "category": "government",
+      "has_app": false
+    },
+    "pldt": {
+      "display_name": "PLDT",
+      "official_domains": ["pldthome.com"],
+      "aliases": ["pldt", "pldt home"],
+      "domain_tokens": ["pldt", "pldthome"],
+      "category": "telco",
+      "has_app": true
+    },
+    "dito": {
+      "display_name": "DITO",
+      "official_domains": ["dito.ph"],
+      "aliases": ["dito telecommunity", "dito sim", "dito postpaid", "dito prepaid"],
+      "domain_tokens": ["dito"],
+      "category": "telco",
+      "has_app": true
+    },
+    "flashexpress": {
+      "display_name": "Flash Express",
+      "official_domains": ["flashexpress.ph"],
+      "aliases": ["flash express", "flashexpress"],
+      "domain_tokens": ["flashexpress"],
+      "category": "courier",
+      "has_app": true
+    },
+    "ninjavan": {
+      "display_name": "Ninja Van",
+      "official_domains": ["ninjavan.co"],
+      "aliases": ["ninja van", "ninjavan"],
+      "domain_tokens": ["ninjavan"],
+      "category": "courier",
+      "has_app": true
+    }
+  },
+  "shorteners": [
+    "bit.ly",
+    "tinyurl.com",
+    "t.co",
+    "rb.gy",
+    "cutt.ly",
+    "shorturl.at",
+    "is.gd",
+    "rebrand.ly",
+    "tiny.cc",
+    "ow.ly",
+    "s.id",
+    "gg.gg",
+    "linktr.ee",
+    "qrco.de",
+    "t.ly",
+    "v.gd",
+    "clck.ru"
+  ],
+  "offplatform_redirect_hosts": [
+    "t.me",
+    "wa.me",
+    "telegram.me",
+    "telegram.dog",
+    "chat.whatsapp.com",
+    "invite.viber.com"
+  ],
+  "suspicious_tlds": [
+    ".xyz",
+    ".top",
+    ".click",
+    ".buzz",
+    ".loan",
+    ".icu",
+    ".vip",
+    ".shop",
+    ".online",
+    ".site",
+    ".live",
+    ".cc",
+    ".tk",
+    ".ml",
+    ".ga",
+    ".cf",
+    ".gq",
+    ".cfd",
+    ".sbs",
+    ".work",
+    ".info",
+    ".rest",
+    ".monster",
+    ".pw"
+  ],
+  "rules": [
+    {
+      "id": "otp_request",
+      "weight": 50,
+      "icon_name": "smartphone-otp",
+      "title": "Humihingi ng OTP, PIN, o Password",
+      "explanation": "Hindi kailanman hihingin ng GCash, Maya, o bangko ang 6-digit OTP, MPIN, CVV, o password mo sa text, chat, o link.",
+      "safe_card_label": "Humihingi ng OTP, MPIN, o password"
+    },
+    {
+      "id": "fake_domain",
+      "weight": 40,
+      "icon_name": "globe",
+      "title": "Pekeng o Kahina-hinalang Link",
+      "explanation": "Kahina-hinala ang link o domain na ginamit at hindi ito kabilang sa mga opisyal na website sa Pilipinas.",
+      "safe_card_label": "May pekeng o kahina-hinalang website link"
+    },
+    {
+      "id": "new_number_money",
+      "weight": 35,
+      "icon_name": "user-x",
+      "title": "\"Bagong Number\" + Humihingi ng Pera",
+      "explanation": "Karaniwang modus ito kung saan nagpapanggap ang scammer na kamag-anak gamit ang bagong number para manghingi ng mabilisang padala.",
+      "safe_card_label": "Nagpapakilalang bagong number at humihingi ng pera"
+    },
+    {
+      "id": "investment_doubling",
+      "weight": 35,
+      "icon_name": "trending-up",
+      "title": "Pangakong Doble Pera / Guaranteed Profit",
+      "explanation": "Walang legal na investment na nakakagarantiya ng dobleng kita o 'walang talo' sa maikling panahon. I-verify muna sa SEC bago maglabas ng pera.",
+      "safe_card_label": "Nangangako ng dobleng pera o siguradong kita"
+    },
+    {
+      "id": "prize_bait",
+      "weight": 30,
+      "icon_name": "gift",
+      "title": "Pain na Premyo, Raffle, o Ayuda",
+      "explanation": "Madalas gamitin ang 'nanalo ka' o 'napili sa ayuda' para mapag-click ka ng link, mapahingi ng OTP, o mapagbayad ng pekeng fee.",
+      "safe_card_label": "May pain na premyo, raffle, o ayuda"
+    },
+    {
+      "id": "parcel_fee_link",
+      "weight": 30,
+      "icon_name": "package",
+      "title": "Pekeng Parcel o Delivery Fee Link",
+      "explanation": "Madalas magpanggap ang scammers na courier (PHLPost, J&T, LBC) na may problema sa address o redelivery fee para makuha ang detalye ng bayad mo.",
+      "safe_card_label": "May babala tungkol sa parcel at link o bayad"
+    },
+    {
+      "id": "job_task_scam",
+      "weight": 30,
+      "icon_name": "briefcase",
+      "title": "Pekeng Job / Like-and-Earn Task",
+      "explanation": "Modus ang 'like and earn' o madaling WFH task na nagpapalipat sa Telegram, WhatsApp, o Viber para kalaunan ay hingan ka ng deposit o recharge.",
+      "safe_card_label": "Kahina-hinalang online job o like-and-earn task offer"
+    },
+    {
+      "id": "impersonated_sender",
+      "weight": 30,
+      "icon_name": "shield-alert",
+      "title": "Personal Number na Nagpapanggap na Opisyal",
+      "explanation": "Kinumpirma mong personal mobile number (hal. 09xx) ang nagpadala kahit nagpapanggap na bangko, e-wallet, courier, o ahensya ng gobyerno.",
+      "safe_card_label": "Nagpapanggap na opisyal gamit ang personal number"
+    },
+    {
+      "id": "urgency_threat",
+      "weight": 25,
+      "icon_name": "alert-triangle",
+      "title": "Pagmamadali o Pananakot",
+      "explanation": "Sinasadyang tarantahin ka ng scammers gamit ang 'suspended', '24 hours', o 'final warning' para magmadali kang kumilos nang hindi nagbe-verify.",
+      "safe_card_label": "May pananakot o pagmamadali para hindi ka makapag-isip"
+    },
+    {
+      "id": "shortened_link",
+      "weight": 25,
+      "soft_weight": 15,
+      "icon_name": "link",
+      "title": "Shortened o Redirect Link",
+      "explanation": "Tinatakpan ng shortened o redirect link (tulad ng bit.ly o tinyurl) ang totoong pupuntahan ng website. Hindi ito ginagamit ng mga bangko o e-wallet sa verification.",
+      "safe_card_label": "Gumagamit ng shortened o redirect link"
+    },
+    {
+      "id": "financial_link_context",
+      "weight": 15,
+      "icon_name": "wallet",
+      "title": "May Link sa Mensaheng Tungkol sa Pera o Account",
+      "explanation": "Ipinagbabawal na ng BSP at mga bangko/e-wallet ang clickable links sa SMS tungkol sa account, bayad, o verification. Huwag mag-click ng link.",
+      "safe_card_label": "May hindi opisyal na link sa mensaheng may kinalaman sa pera"
+    }
+  ]
 }
