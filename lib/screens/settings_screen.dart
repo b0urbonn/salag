@@ -38,7 +38,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  static const String _appVersion = 'v1.2.0';
+  static const String _appVersion = 'v1.3.0';
   static const String _rulesVersion = 'v1.0.0';
 
   static const List<_MoodPreviewSpec> _moodSpecs = [

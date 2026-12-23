@@ -6,9 +6,11 @@ import '../core/card/warning_card_renderer.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/models/scam_models.dart';
 import '../core/platform/android_bridge.dart';
+import '../core/rules/link_xray.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/bantay_mascot.dart';
 import '../widgets/big_text_toggle_pill.dart';
+import '../widgets/link_xray_card.dart';
 import '../widgets/pixel_icon.dart';
 import '../widgets/segmented_risk_meter.dart';
 import '../widgets/spring_button.dart';
@@ -29,6 +31,7 @@ class ResultScreen extends StatefulWidget {
     required this.warningCardRenderer,
     required this.androidBridge,
     required this.onCheckAnother,
+    this.onOpenEmergencyRescue,
   });
 
   final AnalysisResult initialResult;
@@ -41,6 +44,8 @@ class ResultScreen extends StatefulWidget {
   final WarningCardRenderer warningCardRenderer;
   final AndroidBridge androidBridge;
   final VoidCallback onCheckAnother;
+  final void Function({String? scenarioId, String? suspiciousDomain})?
+      onOpenEmergencyRescue;
 
   @override
   State<ResultScreen> createState() => _ResultScreenState();
@@ -51,11 +56,22 @@ class _ResultScreenState extends State<ResultScreen> {
   bool _textExpanded = false;
   bool _isSharing = false;
   bool _isReanalyzing = false;
+  String? _copiedQuickReplyKey;
 
   @override
   void initState() {
     super.initState();
     _result = widget.initialResult;
+  }
+
+  @override
+  void didUpdateWidget(covariant ResultScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialResult.id != oldWidget.initialResult.id) {
+      _result = widget.initialResult;
+      _textExpanded = false;
+      _copiedQuickReplyKey = null;
+    }
   }
 
   BantayMood get _bantayMood => switch (_result.riskLevel) {
@@ -76,6 +92,7 @@ class _ResultScreenState extends State<ResultScreen> {
       setState(() {
         _result = updated;
         _isReanalyzing = false;
+        _copiedQuickReplyKey = null;
       });
     } catch (_) {
       if (!mounted) return;
@@ -131,6 +148,64 @@ class _ResultScreenState extends State<ResultScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  String _recommendedRescueScenarioId() {
+    final ruleIds = _result.flags.map((f) => f.ruleId).toSet();
+    if (ruleIds.contains('otp_request')) return 'shared_otp';
+    final hasLinkFlag = _result.detectedUrls.isNotEmpty ||
+        ruleIds.contains('fake_domain') ||
+        ruleIds.contains('shortened_link') ||
+        ruleIds.contains('parcel_fee_link') ||
+        ruleIds.contains('financial_link_context');
+    if (hasLinkFlag) return 'clicked_link';
+    return 'sent_money';
+  }
+
+  String? _firstDefangedDomain() {
+    if (_result.detectedUrls.isEmpty) return null;
+    final host = LinkXray.inspect(_result.detectedUrls.first).defangedHost;
+    return host.isEmpty ? null : host;
+  }
+
+  String _buildFamilyGcAlertText(
+    WarningCardPayload payload,
+    AppStrings strings,
+  ) {
+    final bullets =
+        payload.redFlagBullets.take(3).map((b) => '• $b').join('\n');
+    if (strings.isTaglish) {
+      return 'PAALALA SA PAMILYA (Hinto Muna):\n'
+          'May kumakalat na kahina-hinalang text (${payload.riskBadgeLabel}).\n'
+          '$bullets\n'
+          '${payload.primaryWarning}\n'
+          'I-verify muna sa official app o hotline bago mag-click o magpadala ng pera.';
+    }
+    return 'FAMILY SAFETY ALERT (Hinto Muna):\n'
+        'Watch out for a suspicious text going around (${strings.riskTitle(payload.riskLevel)}).\n'
+        '$bullets\n'
+        'Do not tap links, share OTPs, or send money without verifying directly on the official app or calling first.';
+  }
+
+  String _buildVerifyIdentityReply(AppStrings strings) {
+    if (strings.isTaglish) {
+      return 'Bago ako magpadala — ano yung secret family question natin? Tawagan mo muna ako sa lumang number mo para sigurado akong ikaw talaga.';
+    }
+    return "Before I send anything — what's our secret family question / call me on your old number first.";
+  }
+
+  Future<void> _copyQuickReply({
+    required String key,
+    required String text,
+    required String toastMessage,
+  }) async {
+    if (widget.settings.hapticsEnabled) {
+      HapticFeedback.lightImpact();
+    }
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    setState(() => _copiedQuickReplyKey = key);
+    _showSnackBar(toastMessage);
   }
 
   List<String> _effectiveActionSteps(AppStrings strings) {
@@ -457,58 +532,6 @@ class _ResultScreenState extends State<ResultScreen> {
                                   ),
                                 ),
 
-                                if (_result.detectedUrls.isNotEmpty) ...[
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    strings.detectedLinksLabel,
-                                    style: AppTypography.meta.copyWith(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: appPalette.muted,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: _result.detectedUrls
-                                        .map(
-                                          (url) => Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 6,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: appPalette.tint,
-                                              borderRadius: AppRadius.borderSm,
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                PixelIcon(
-                                                  'link',
-                                                  size: 13,
-                                                  color: appPalette.muted,
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Flexible(
-                                                  child: Text(
-                                                    url,
-                                                    style: AppTypography
-                                                        .monoSmall
-                                                        .copyWith(
-                                                      color: appPalette.ink,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        )
-                                        .toList(),
-                                  ),
-                                ],
-
                                 const Padding(
                                   padding: EdgeInsets.symmetric(vertical: 14),
                                   child: Divider(),
@@ -576,6 +599,38 @@ class _ResultScreenState extends State<ResultScreen> {
                             ),
                           ),
                         ),
+
+                        // 2b. Visual Offline Link X-Ray Card
+                        if (_result.detectedUrls.isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          StaggeredBlurReveal(
+                            index: 2,
+                            child: LinkXrayCard(
+                              urls: _result.detectedUrls,
+                              settings: widget.settings,
+                              androidBridge: widget.androidBridge,
+                            ),
+                          ),
+                        ],
+
+                        // 2c. Inline Panic Rescue Banner (High / Medium risk)
+                        if (_result.riskLevel != RiskLevel.low &&
+                            widget.onOpenEmergencyRescue != null) ...[
+                          const SizedBox(height: 14),
+                          StaggeredBlurReveal(
+                            index: 2,
+                            child: _InlinePanicRescueBanner(
+                              isTaglish: strings.isTaglish,
+                              hapticsEnabled: haptics,
+                              onOpenRescue: () {
+                                widget.onOpenEmergencyRescue!(
+                                  scenarioId: _recommendedRescueScenarioId(),
+                                  suspiciousDomain: _firstDefangedDomain(),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 22),
 
                         // 3. Red Flags Found
@@ -762,11 +817,44 @@ class _ResultScreenState extends State<ResultScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 22),
+
+                        // 4b. 1-Tap Smart Reply Strip
+                        StaggeredBlurReveal(
+                          index: 5,
+                          child: _QuickRepliesCard(
+                            isTaglish: strings.isTaglish,
+                            hapticsEnabled: haptics,
+                            showVerifyIdentity:
+                                _result.riskLevel != RiskLevel.low ||
+                                    _result.flags.any(
+                                      (f) => f.ruleId == 'new_number_money',
+                                    ),
+                            copiedKey: _copiedQuickReplyKey,
+                            onCopyFamilyAlert: () => _copyQuickReply(
+                              key: 'family_alert',
+                              text: _buildFamilyGcAlertText(
+                                warningPayload,
+                                strings,
+                              ),
+                              toastMessage: strings.isTaglish
+                                  ? 'Nakopya ang Family GC alert — i-paste sa Messenger o Viber.'
+                                  : 'Copied Family GC alert — ready to paste in Messenger or Viber.',
+                            ),
+                            onCopyVerifyReply: () => _copyQuickReply(
+                              key: 'verify_identity',
+                              text: _buildVerifyIdentityReply(strings),
+                              toastMessage: strings.isTaglish
+                                  ? 'Nakopya ang "Verify Identity" reply.'
+                                  : 'Copied "Verify Identity" reply.',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 22),
 
                         // 5. Warn Your Family GC (Zero-PII Warning Card Loop)
                         StaggeredBlurReveal(
-                          index: 5,
+                          index: 6,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -926,6 +1014,260 @@ class _RedFlagCard extends StatelessWidget {
             style: AppTypography.bodySoft.copyWith(color: palette.inkSoft),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _InlinePanicRescueBanner extends StatelessWidget {
+  const _InlinePanicRescueBanner({
+    required this.isTaglish,
+    required this.hapticsEnabled,
+    required this.onOpenRescue,
+  });
+
+  final bool isTaglish;
+  final bool hapticsEnabled;
+  final VoidCallback onOpenRescue;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final buttonInk = palette.isDark ? palette.canvas : palette.surface;
+
+    return SurfaceCard(
+      color: palette.riskHighTint,
+      noBorder: !palette.showDefaultCardBorder,
+      borderColor:
+          palette.showDefaultCardBorder ? palette.riskHighBorder : null,
+      shadows: const [],
+      radius: AppRadius.lg,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: PixelIcon(
+                  'shield-alert',
+                  size: 18,
+                  color: palette.riskHigh,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isTaglish
+                          ? 'Na-click mo na ba o nakapagpadala?'
+                          : 'Already clicked, shared OTP, or sent money?',
+                      style: AppTypography.title.copyWith(
+                        fontSize: 15.5,
+                        color: palette.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      isTaglish
+                          ? 'May hakbang-hakbang na emergency checklist at hotline report kit kahit offline.'
+                          : 'Follow a calm step-by-step emergency checklist and hotline kit offline.',
+                      style: AppTypography.meta.copyWith(
+                        fontSize: 12.5,
+                        color: palette.inkSoft,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SpringButton(
+            onPressed: onOpenRescue,
+            haptic: hapticsEnabled,
+            borderRadius: AppRadius.borderMd,
+            semanticLabel:
+                isTaglish ? 'Buksan ang Rescue Kit' : 'Open Rescue Kit',
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 46),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: palette.riskHigh,
+                borderRadius: AppRadius.borderMd,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                isTaglish ? 'Buksan ang Rescue Kit →' : 'Open Rescue Kit →',
+                textAlign: TextAlign.center,
+                style: AppTypography.label.copyWith(
+                  fontSize: 14,
+                  color: buttonInk,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickRepliesCard extends StatelessWidget {
+  const _QuickRepliesCard({
+    required this.isTaglish,
+    required this.hapticsEnabled,
+    required this.showVerifyIdentity,
+    required this.copiedKey,
+    required this.onCopyFamilyAlert,
+    required this.onCopyVerifyReply,
+  });
+
+  final bool isTaglish;
+  final bool hapticsEnabled;
+  final bool showVerifyIdentity;
+  final String? copiedKey;
+  final VoidCallback onCopyFamilyAlert;
+  final VoidCallback onCopyVerifyReply;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return SurfaceCard(
+      padding: const EdgeInsets.all(16),
+      radius: AppRadius.lg,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              PixelIcon('message-square', size: 14, color: palette.brand),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  isTaglish ? 'Mabilisang Reply' : 'Quick Replies',
+                  style: AppTypography.eyebrow.copyWith(
+                    color: palette.muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isTaglish
+                ? '1-tap kopya na ligtas i-paste sa Messenger o Viber (walang personal data).'
+                : '1-tap zero-PII messages ready to paste in Messenger or Viber.',
+            style: AppTypography.meta.copyWith(
+              fontSize: 12.5,
+              color: palette.muted,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _QuickReplyPill(
+                iconName:
+                    copiedKey == 'family_alert' ? 'check' : 'clipboard-copy',
+                label: isTaglish
+                    ? 'Kopyahin: Family GC Alert'
+                    : 'Copy Family GC Alert',
+                primaryTint: true,
+                copied: copiedKey == 'family_alert',
+                hapticsEnabled: hapticsEnabled,
+                onTap: onCopyFamilyAlert,
+              ),
+              if (showVerifyIdentity)
+                _QuickReplyPill(
+                  iconName: copiedKey == 'verify_identity'
+                      ? 'check'
+                      : 'clipboard-copy',
+                  label: isTaglish
+                      ? 'Kopyahin: "Verify Identity" Reply'
+                      : 'Copy "Verify Identity" Reply',
+                  primaryTint: false,
+                  copied: copiedKey == 'verify_identity',
+                  hapticsEnabled: hapticsEnabled,
+                  onTap: onCopyVerifyReply,
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickReplyPill extends StatelessWidget {
+  const _QuickReplyPill({
+    required this.iconName,
+    required this.label,
+    required this.primaryTint,
+    required this.copied,
+    required this.hapticsEnabled,
+    required this.onTap,
+  });
+
+  final String iconName;
+  final String label;
+  final bool primaryTint;
+  final bool copied;
+  final bool hapticsEnabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final bg = (primaryTint || copied) ? palette.brandTint : palette.tint;
+    final fg = (primaryTint || copied) ? palette.brandDark : palette.ink;
+
+    return SpringButton(
+      onPressed: onTap,
+      haptic: hapticsEnabled,
+      borderRadius: AppRadius.borderPill,
+      semanticLabel: label,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 42),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: AppRadius.borderPill,
+          border: palette.showDefaultCardBorder
+              ? Border.all(
+                  color: primaryTint ? palette.brandBorder : palette.lineStrong,
+                  width: palette.cardBorderWidth,
+                )
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PixelIcon(iconName, size: 14, color: fg),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                label,
+                style: AppTypography.label.copyWith(
+                  fontSize: 13,
+                  color: fg,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

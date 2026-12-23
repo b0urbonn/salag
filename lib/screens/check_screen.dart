@@ -31,6 +31,7 @@ class CheckScreen extends StatefulWidget {
     required this.onClearInput,
     required this.onOpenResult,
     required this.onViewAllHistory,
+    this.onOpenEmergencyRescue,
   });
 
   final TextEditingController textController;
@@ -44,6 +45,7 @@ class CheckScreen extends StatefulWidget {
   final VoidCallback onClearInput;
   final ValueChanged<AnalysisResult> onOpenResult;
   final VoidCallback onViewAllHistory;
+  final VoidCallback? onOpenEmergencyRescue;
 
   @override
   State<CheckScreen> createState() => _CheckScreenState();
@@ -383,11 +385,24 @@ class _CheckScreenState extends State<CheckScreen> {
                       ),
                     ),
 
-                    // 5. "Recent checks" peek (only when history is non-empty)
-                    if (latestTwo.isNotEmpty) ...[
-                      const SizedBox(height: 26),
+                    // 4b. Compact Emergency Rescue entry row
+                    if (widget.onOpenEmergencyRescue != null) ...[
+                      const SizedBox(height: 18),
                       StaggeredBlurReveal(
                         index: 3,
+                        child: _EmergencyRescueEntryRow(
+                          isTaglish: strings.isTaglish,
+                          hapticsEnabled: haptics,
+                          onTap: widget.onOpenEmergencyRescue!,
+                        ),
+                      ),
+                    ],
+
+                    // 5. "Recent checks" peek (only when history is non-empty)
+                    if (latestTwo.isNotEmpty) ...[
+                      const SizedBox(height: 24),
+                      StaggeredBlurReveal(
+                        index: 4,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -778,6 +793,92 @@ class _QuickSamplePill extends StatelessWidget {
                   color: palette.ink,
                 ),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmergencyRescueEntryRow extends StatelessWidget {
+  const _EmergencyRescueEntryRow({
+    required this.isTaglish,
+    required this.hapticsEnabled,
+    required this.onTap,
+  });
+
+  final bool isTaglish;
+  final bool hapticsEnabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final title = isTaglish
+        ? 'Na-click o nakapagbayad na?'
+        : 'Already clicked or sent money?';
+    final subtitle = isTaglish
+        ? 'Hakbang-hakbang na agarang tulong'
+        : 'Get step-by-step emergency rescue';
+
+    return SpringButton(
+      onPressed: onTap,
+      haptic: hapticsEnabled,
+      borderRadius: AppRadius.borderLg,
+      semanticLabel: '$title $subtitle',
+      child: SurfaceCard(
+        color: palette.riskHighTint,
+        noBorder: !palette.showDefaultCardBorder,
+        borderColor:
+            palette.showDefaultCardBorder ? palette.riskHighBorder : null,
+        shadows: const [],
+        radius: AppRadius.lg,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: palette.surface,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: PixelIcon(
+                'shield-alert',
+                size: 18,
+                color: palette.riskHigh,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: AppTypography.label.copyWith(
+                      fontSize: 14.5,
+                      color: palette.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: AppTypography.meta.copyWith(
+                      fontSize: 12.5,
+                      color: palette.inkSoft,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            PixelIcon(
+              'chevron-right',
+              size: 16,
+              color: palette.riskHigh,
             ),
           ],
         ),

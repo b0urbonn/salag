@@ -10,6 +10,7 @@ import 'core/platform/android_bridge.dart';
 import 'core/rules/scam_analyzer.dart';
 import 'core/storage/local_store.dart';
 import 'screens/check_screen.dart';
+import 'screens/emergency_rescue_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/learn_history_screen.dart';
 import 'screens/onboarding_screen.dart';
@@ -302,6 +303,52 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
                 warningCardRenderer: _warningCardRenderer,
                 androidBridge: _bridge,
                 onCheckAnother: _resetCheckInput,
+                onOpenEmergencyRescue: _openEmergencyRescue,
+              );
+            },
+          );
+        },
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (MediaQuery.disableAnimationsOf(context)) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.03),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openEmergencyRescue({
+    String? scenarioId,
+    String? suspiciousDomain,
+  }) {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+
+    navigator.push(
+      PageRouteBuilder<void>(
+        transitionDuration: AppDurations.pageTransition,
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return ValueListenableBuilder<AppSettings>(
+            valueListenable: _settingsNotifier,
+            builder: (context, liveSettings, _) {
+              return EmergencyRescueScreen(
+                settings: liveSettings,
+                androidBridge: _bridge,
+                initialScenarioId: scenarioId,
+                suspiciousDomain: suspiciousDomain,
               );
             },
           );
@@ -446,6 +493,7 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
                 onClearInput: _resetCheckInput,
                 onOpenResult: _pushResultScreen,
                 onViewAllHistory: () => setState(() => _tabIndex = 1),
+                onOpenEmergencyRescue: () => _openEmergencyRescue(),
               ),
               historyScreen: HistoryScreen(
                 history: _history,
@@ -458,6 +506,8 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
               learnScreen: LearnScreen(
                 settings: _settings,
                 onTrySampleScam: _runSampleScam,
+                onUpdateSettings: _updateSettings,
+                onOpenEmergencyRescue: () => _openEmergencyRescue(),
                 androidBridge: _bridge,
               ),
               settingsScreen: SettingsScreen(

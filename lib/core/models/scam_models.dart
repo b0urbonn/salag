@@ -390,6 +390,9 @@ class AppSettings {
     this.hapticsEnabled = true,
     this.scanAnimationEnabled = true,
     this.showMascot = true,
+    this.quizBestStreak = 0,
+    this.quizTotalAnswered = 0,
+    this.quizTotalCorrect = 0,
   });
 
   final bool bigTextMode;
@@ -399,6 +402,9 @@ class AppSettings {
   final bool hapticsEnabled;
   final bool scanAnimationEnabled;
   final bool showMascot;
+  final int quizBestStreak;
+  final int quizTotalAnswered;
+  final int quizTotalCorrect;
 
   AppSettings copyWith({
     bool? bigTextMode,
@@ -408,6 +414,9 @@ class AppSettings {
     bool? hapticsEnabled,
     bool? scanAnimationEnabled,
     bool? showMascot,
+    int? quizBestStreak,
+    int? quizTotalAnswered,
+    int? quizTotalCorrect,
   }) {
     return AppSettings(
       bigTextMode: bigTextMode ?? this.bigTextMode,
@@ -417,6 +426,9 @@ class AppSettings {
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       scanAnimationEnabled: scanAnimationEnabled ?? this.scanAnimationEnabled,
       showMascot: showMascot ?? this.showMascot,
+      quizBestStreak: quizBestStreak ?? this.quizBestStreak,
+      quizTotalAnswered: quizTotalAnswered ?? this.quizTotalAnswered,
+      quizTotalCorrect: quizTotalCorrect ?? this.quizTotalCorrect,
     );
   }
 
@@ -428,6 +440,9 @@ class AppSettings {
         'hapticsEnabled': hapticsEnabled,
         'scanAnimationEnabled': scanAnimationEnabled,
         'showMascot': showMascot,
+        'quizBestStreak': quizBestStreak,
+        'quizTotalAnswered': quizTotalAnswered,
+        'quizTotalCorrect': quizTotalCorrect,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -439,6 +454,9 @@ class AppSettings {
       hapticsEnabled: json['hapticsEnabled'] as bool? ?? true,
       scanAnimationEnabled: json['scanAnimationEnabled'] as bool? ?? true,
       showMascot: json['showMascot'] as bool? ?? true,
+      quizBestStreak: (json['quizBestStreak'] as num?)?.toInt() ?? 0,
+      quizTotalAnswered: (json['quizTotalAnswered'] as num?)?.toInt() ?? 0,
+      quizTotalCorrect: (json['quizTotalCorrect'] as num?)?.toInt() ?? 0,
     );
   }
 }
