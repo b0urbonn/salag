@@ -1,83 +1,233 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// Native Android bridge for share-sheet intake (`ACTION_SEND` text/plain),
-/// warning card PNG sharing (`FileProvider` + `ACTION_SEND` image/png),
-/// and zero-permission external dialer/URL intents.
+@immutable
+class SmsGuardStatus {
+  const SmsGuardStatus({
+    this.isDefaultSms = false,
+    this.hasSmsPermissions = false,
+    this.canSendSms = false,
+    this.hasNotificationPermission = false,
+    this.autoAlertEnabled = true,
+  });
+
+  final bool isDefaultSms;
+  final bool hasSmsPermissions;
+  final bool canSendSms;
+  final bool hasNotificationPermission;
+  final bool autoAlertEnabled;
+
+  factory SmsGuardStatus.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const SmsGuardStatus();
+    return SmsGuardStatus(
+      isDefaultSms: map['isDefaultSms'] == true,
+      hasSmsPermissions: map['hasSmsPermissions'] == true,
+      canSendSms: map['canSendSms'] == true,
+      hasNotificationPermission: map['hasNotificationPermission'] == true,
+      autoAlertEnabled: map['autoAlertEnabled'] != false,
+    );
+  }
+}
+
+@immutable
+class SmsThreadSummary {
+  const SmsThreadSummary({
+    required this.threadId,
+    required this.address,
+    required this.body,
+    required this.timestamp,
+    required this.isIncoming,
+    required this.isRead,
+    required this.messageCount,
+  });
+
+  final int threadId;
+  final String address;
+  final String body;
+  final DateTime timestamp;
+  final bool isIncoming;
+  final bool isRead;
+  final int messageCount;
+
+  factory SmsThreadSummary.fromMap(Map<Object?, Object?> map) {
+    final ts = (map['timestamp'] as num?)?.toInt() ?? 0;
+    final type = (map['type'] as num?)?.toInt() ?? 1;
+    return SmsThreadSummary(
+      threadId: (map['threadId'] as num?)?.toInt() ?? 0,
+      address: (map['address'] as String? ?? 'Unknown').trim(),
+      body: (map['body'] as String? ?? '').trim(),
+      timestamp: DateTime.fromMillisecondsSinceEpoch(ts),
+      isIncoming: type == 1,
+      isRead: map['isRead'] != false,
+      messageCount: (map['messageCount'] as num?)?.toInt() ?? 1,
+    );
+  }
+}
+
+@immutable
+class SmsChatMessage {
+  const SmsChatMessage({
+    required this.id,
+    required this.address,
+    required this.body,
+    required this.timestamp,
+    required this.isIncoming,
+  });
+
+  final String id;
+  final String address;
+  final String body;
+  final DateTime timestamp;
+  final bool isIncoming;
+
+  factory SmsChatMessage.fromMap(Map<Object?, Object?> map) {
+    final ts = (map['timestamp'] as num?)?.toInt() ?? 0;
+    return SmsChatMessage(
+      id: map['id']?.toString() ?? '',
+      address: (map['address'] as String? ?? '').trim(),
+      body: (map['body'] as String? ?? '').trim(),
+      timestamp: DateTime.fromMillisecondsSinceEpoch(ts),
+      isIncoming: map['isIncoming'] != false,
+    );
+  }
+}
+
+@immutable
+class LiveSmsAlert {
+  const LiveSmsAlert({
+    required this.sender,
+    required this.body,
+    required this.timestamp,
+    required this.score,
+    required this.level,
+  });
+
+  final String sender;
+  final String body;
+  final DateTime timestamp;
+  final int score;
+  final String level;
+
+  factory LiveSmsAlert.fromMap(Map<Object?, Object?> map) {
+    final ts = (map['timestamp'] as num?)?.toInt() ??
+        DateTime.now().millisecondsSinceEpoch;
+    return LiveSmsAlert(
+      sender: (map['sender'] as String? ?? 'Unknown').trim(),
+      body: (map['body'] as String? ?? '').trim(),
+      timestamp: DateTime.fromMillisecondsSinceEpoch(ts),
+      score: (map['score'] as num?)?.toInt() ?? 0,
+      level: map['level'] as String? ?? 'low',
+    );
+  }
+}
+
+/// Native Android bridge for share-sheet intake, live SMS Auto-Guard & Default
+/// SMS App (`ROLE_SMS`), warning card PNG sharing, and dialer/URL intents.
 class AndroidBridge {
   AndroidBridge({
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
+    EventChannel? smsEventChannel,
     Future<Directory> Function()? tempDirProvider,
   })  : _methodChannel =
             methodChannel ?? const MethodChannel(bridgeChannelName),
         _eventChannel =
             eventChannel ?? const EventChannel(sharedTextChannelName),
+        _smsEventChannel =
+            smsEventChannel ?? const EventChannel(smsEventsChannelName),
         _tempDirProvider = tempDirProvider ?? getTemporaryDirectory;
 
   static const String bridgeChannelName = 'ph.pixel6.hinto_muna/bridge';
   static const String sharedTextChannelName =
       'ph.pixel6.hinto_muna/shared_text';
+  static const String smsEventsChannelName = 'ph.pixel6.hinto_muna/sms_events';
   static const String _warningCardsSubdir = 'warning_cards';
   static const int _maxCachedCards = 5;
   static const int _maxPhoneLength = 32;
 
   final MethodChannel _methodChannel;
   final EventChannel _eventChannel;
+  final EventChannel _smsEventChannel;
   final Future<Directory> Function() _tempDirProvider;
 
   StreamController<String>? _sharedTextController;
   StreamSubscription<dynamic>? _platformSubscription;
+  StreamController<LiveSmsAlert>? _smsEventController;
+  StreamSubscription<dynamic>? _smsPlatformSubscription;
   bool _disposed = false;
 
   Stream<String> get incomingSharedTextStream {
-    if (_disposed) {
-      return const Stream<String>.empty();
-    }
-
+    if (_disposed) return const Stream<String>.empty();
     _sharedTextController ??= StreamController<String>.broadcast(
       onListen: _startListeningToPlatform,
       onCancel: _stopListeningToPlatform,
     );
-
     return _sharedTextController!.stream;
+  }
+
+  Stream<LiveSmsAlert> get liveSmsEventStream {
+    if (_disposed) return const Stream<LiveSmsAlert>.empty();
+    _smsEventController ??= StreamController<LiveSmsAlert>.broadcast(
+      onListen: _startListeningToSms,
+      onCancel: _stopListeningToSms,
+    );
+    return _smsEventController!.stream;
   }
 
   void _startListeningToPlatform() {
     if (_disposed || _platformSubscription != null) return;
-
     try {
       _platformSubscription = _eventChannel.receiveBroadcastStream().listen(
         (dynamic event) {
           if (_disposed) return;
           if (event is String) {
             final trimmed = event.trim();
-            if (trimmed.isNotEmpty) {
-              _sharedTextController?.add(trimmed);
-            }
+            if (trimmed.isNotEmpty) _sharedTextController?.add(trimmed);
           }
         },
-        onError: (Object _, StackTrace _) {
-          // Swallow MissingPluginException / PlatformException on non-Android
-          // platforms and widget tests so stream listeners never crash.
-        },
+        onError: (Object _, StackTrace _) {},
       );
     } on MissingPluginException {
-      // Safe fallback in unit/widget tests or unsupported hosts.
+      // Safe fallback in tests.
     } on PlatformException {
-      // Safe fallback if native event channel fails to attach.
+      // Safe fallback.
     }
   }
 
   void _stopListeningToPlatform() {
     final sub = _platformSubscription;
     _platformSubscription = null;
-    if (sub != null) {
-      unawaited(sub.cancel().catchError((Object _) {}));
+    if (sub != null) unawaited(sub.cancel().catchError((Object _) {}));
+  }
+
+  void _startListeningToSms() {
+    if (_disposed || _smsPlatformSubscription != null) return;
+    try {
+      _smsPlatformSubscription =
+          _smsEventChannel.receiveBroadcastStream().listen(
+        (dynamic event) {
+          if (_disposed) return;
+          if (event is Map<Object?, Object?>) {
+            _smsEventController?.add(LiveSmsAlert.fromMap(event));
+          }
+        },
+        onError: (Object _, StackTrace _) {},
+      );
+    } on MissingPluginException {
+      // Safe fallback in tests.
+    } on PlatformException {
+      // Safe fallback.
     }
+  }
+
+  void _stopListeningToSms() {
+    final sub = _smsPlatformSubscription;
+    _smsPlatformSubscription = null;
+    if (sub != null) unawaited(sub.cancel().catchError((Object _) {}));
   }
 
   Future<String?> consumeInitialSharedText() async {
@@ -92,6 +242,113 @@ class AndroidBridge {
       return null;
     } on PlatformException {
       return null;
+    }
+  }
+
+  Future<SmsGuardStatus> getSmsStatus() async {
+    if (_disposed) return const SmsGuardStatus();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('getSmsStatus');
+      return SmsGuardStatus.fromMap(map);
+    } on MissingPluginException {
+      return const SmsGuardStatus();
+    } on PlatformException {
+      return const SmsGuardStatus();
+    }
+  }
+
+  Future<SmsGuardStatus> requestSmsPermissions() async {
+    if (_disposed) return const SmsGuardStatus();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('requestSmsPermissions');
+      return SmsGuardStatus.fromMap(map);
+    } on MissingPluginException {
+      return const SmsGuardStatus();
+    } on PlatformException {
+      return const SmsGuardStatus();
+    }
+  }
+
+  Future<SmsGuardStatus> requestDefaultSmsRole() async {
+    if (_disposed) return const SmsGuardStatus();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('requestDefaultSmsRole');
+      return SmsGuardStatus.fromMap(map);
+    } on MissingPluginException {
+      return const SmsGuardStatus();
+    } on PlatformException {
+      return const SmsGuardStatus();
+    }
+  }
+
+  Future<bool> setAutoAlertEnabled(bool enabled) async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>(
+        'setAutoAlertEnabled',
+        <String, Object?>{'enabled': enabled},
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<List<SmsThreadSummary>> loadSmsThreads() async {
+    if (_disposed) return const [];
+    try {
+      final raw =
+          await _methodChannel.invokeMethod<List<Object?>>('loadSmsThreads');
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(SmsThreadSummary.fromMap)
+          .toList();
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  Future<List<SmsChatMessage>> loadSmsThreadMessages(String address) async {
+    if (_disposed || address.trim().isEmpty) return const [];
+    try {
+      final raw = await _methodChannel.invokeMethod<List<Object?>>(
+        'loadSmsThreadMessages',
+        <String, Object?>{'address': address.trim()},
+      );
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(SmsChatMessage.fromMap)
+          .toList();
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  Future<bool> sendSms({required String address, required String body}) async {
+    if (_disposed || address.trim().isEmpty || body.trim().isEmpty) {
+      return false;
+    }
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>(
+        'sendSms',
+        <String, Object?>{'address': address.trim(), 'body': body.trim()},
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
     }
   }
 
@@ -139,10 +396,7 @@ class AndroidBridge {
   Future<bool> openDialer(String phoneNumber) async {
     if (_disposed) return false;
     final sanitized = phoneNumber.replaceAll(RegExp(r'[^0-9+*#]'), '');
-    if (sanitized.isEmpty || sanitized.length > _maxPhoneLength) {
-      return false;
-    }
-
+    if (sanitized.isEmpty || sanitized.length > _maxPhoneLength) return false;
     try {
       final opened = await _methodChannel.invokeMethod<bool>(
         'openDialer',
@@ -160,10 +414,8 @@ class AndroidBridge {
     if (_disposed) return false;
     final trimmed = url.trim();
     if (trimmed.isEmpty) return false;
-
     final uri = Uri.tryParse(trimmed);
     if (uri == null) return false;
-
     final scheme = uri.scheme.toLowerCase();
     final isAllowed = switch (scheme) {
       'https' => uri.host.isNotEmpty,
@@ -171,7 +423,6 @@ class AndroidBridge {
       _ => false,
     };
     if (!isAllowed) return false;
-
     try {
       final opened = await _methodChannel.invokeMethod<bool>(
         'openExternalUrl',
@@ -189,11 +440,13 @@ class AndroidBridge {
     if (_disposed) return;
     _disposed = true;
     _stopListeningToPlatform();
-    final controller = _sharedTextController;
+    _stopListeningToSms();
+    final c1 = _sharedTextController;
     _sharedTextController = null;
-    if (controller != null && !controller.isClosed) {
-      unawaited(controller.close());
-    }
+    if (c1 != null && !c1.isClosed) unawaited(c1.close());
+    final c2 = _smsEventController;
+    _smsEventController = null;
+    if (c2 != null && !c2.isClosed) unawaited(c2.close());
   }
 
   String _buildUniquePngFileName(String rawName) {
@@ -202,50 +455,39 @@ class AndroidBridge {
     final stripped = safeChars.toLowerCase().endsWith('.png')
         ? safeChars.substring(0, safeChars.length - 4)
         : safeChars;
-    final stem =
-        stripped.isEmpty || stripped.replaceAll('_', '').isEmpty
-            ? 'hinto_muna_warning_card'
-            : stripped;
-    final timestamp = DateTime.now().microsecondsSinceEpoch;
-    return '${stem}_$timestamp.png';
+    final stem = stripped.isEmpty || stripped.replaceAll('_', '').isEmpty
+        ? 'hinto_muna_warning_card'
+        : stripped;
+    return '${stem}_${DateTime.now().microsecondsSinceEpoch}.png';
   }
 
   Future<void> _pruneOldCards(Directory cardsDir) async {
     try {
       final entities = await cardsDir.list(followLinks: false).toList();
-      final pngFiles = <File>[];
-      for (final entity in entities) {
-        if (entity is File && entity.path.toLowerCase().endsWith('.png')) {
-          pngFiles.add(entity);
-        }
-      }
+      final pngFiles = entities
+          .whereType<File>()
+          .where((f) => f.path.toLowerCase().endsWith('.png'))
+          .toList();
       if (pngFiles.length <= _maxCachedCards) return;
 
       final entries = <({File file, DateTime modified})>[];
       for (final file in pngFiles) {
         try {
-          final stat = await file.stat();
-          entries.add((file: file, modified: stat.modified));
+          entries.add((file: file, modified: (await file.stat()).modified));
         } on FileSystemException {
-          // Ignore transient files removed concurrently.
+          // Ignore transient files.
         }
       }
-
-      entries.sort((a, b) {
-        final byTime = b.modified.compareTo(a.modified);
-        if (byTime != 0) return byTime;
-        return b.file.path.compareTo(a.file.path);
-      });
-
+      entries.sort((a, b) => b.modified.compareTo(a.modified));
       for (var i = _maxCachedCards; i < entries.length; i++) {
         try {
           await entries[i].file.delete();
         } on FileSystemException {
-          // Ignore failure to delete a locked/already-deleted cache file.
+          // Ignore.
         }
       }
     } on FileSystemException {
-      // Cache pruning is best-effort and must never fail sharing.
+      // Best-effort cleanup.
     }
   }
 }

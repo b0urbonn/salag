@@ -38,7 +38,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  static const String _appVersion = 'v1.3.0';
+  static const String _appVersion = 'v1.4.0';
   static const String _rulesVersion = 'v1.0.0';
 
   static const List<_MoodPreviewSpec> _moodSpecs = [
@@ -87,6 +87,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ];
 
   int _moodIndex = 0;
+  SmsGuardStatus _smsStatus = const SmsGuardStatus();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSmsStatus();
+  }
+
+  Future<void> _loadSmsStatus() async {
+    final status = await widget.androidBridge.getSmsStatus();
+    if (mounted) setState(() => _smsStatus = status);
+  }
+
+  Future<void> _requestSmsPermissions() async {
+    _hapticLight();
+    final updated = await widget.androidBridge.requestSmsPermissions();
+    if (mounted) setState(() => _smsStatus = updated);
+  }
+
+  Future<void> _requestDefaultSmsRole() async {
+    _hapticLight();
+    final updated = await widget.androidBridge.requestDefaultSmsRole();
+    if (mounted) setState(() => _smsStatus = updated);
+  }
+
+  Future<void> _toggleAutoAlert(bool next) async {
+    _hapticSelection();
+    await widget.androidBridge.setAutoAlertEnabled(next);
+    final updated = await widget.androidBridge.getSmsStatus();
+    if (mounted) setState(() => _smsStatus = updated);
+  }
 
   void _hapticSelection() {
     if (widget.settings.hapticsEnabled) {
@@ -235,6 +266,118 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const _OfflineStatusPill(),
                       ],
                     ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+
+                // 1b. SMS AUTO-GUARD (Offline Incoming SMS Listener & Default SMS Role)
+                StaggeredBlurReveal(
+                  index: 1,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _SectionEyebrow('SMS AUTO-GUARD'),
+                      SurfaceCard(
+                        padding: EdgeInsets.zero,
+                        child: ClipRRect(
+                          borderRadius: AppRadius.borderLg,
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: Column(
+                              children: [
+                                _SettingsActionRow(
+                                  iconName: 'message-square',
+                                  title: strings.isTaglish
+                                      ? 'Default SMS App'
+                                      : 'Default SMS App',
+                                  subtitle: _smsStatus.isDefaultSms
+                                      ? (strings.isTaglish
+                                          ? 'Hinto Muna ang default SMS app mo'
+                                          : 'Hinto Muna handles your incoming SMS')
+                                      : (strings.isTaglish
+                                          ? 'Opsyonal: gawing default SMS app'
+                                          : 'Optional: replace your default Messages app'),
+                                  trailing: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _smsStatus.isDefaultSms
+                                          ? palette.brandTint
+                                          : palette.tint,
+                                      borderRadius: AppRadius.borderPill,
+                                    ),
+                                    child: Text(
+                                      _smsStatus.isDefaultSms
+                                          ? 'Active'
+                                          : 'Set',
+                                      style: AppTypography.label.copyWith(
+                                        fontSize: 12,
+                                        color: _smsStatus.isDefaultSms
+                                            ? palette.brandDark
+                                            : palette.ink,
+                                      ),
+                                    ),
+                                  ),
+                                  onTap: _requestDefaultSmsRole,
+                                ),
+                                const Divider(indent: 56, height: 1),
+                                _SettingsActionRow(
+                                  iconName: 'shield-check',
+                                  title: strings.isTaglish
+                                      ? 'SMS Listener Permission'
+                                      : 'Live SMS Listener',
+                                  subtitle: _smsStatus.hasSmsPermissions
+                                      ? (strings.isTaglish
+                                          ? 'Naka-on — awtomatikong sumusuri offline'
+                                          : 'Active — scanning incoming texts offline')
+                                      : (strings.isTaglish
+                                          ? 'Payagan para awtomatikong mabantayan ang texts'
+                                          : 'Grant SMS access for instant offline alerts'),
+                                  trailing: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _smsStatus.hasSmsPermissions
+                                          ? palette.brandTint
+                                          : palette.tint,
+                                      borderRadius: AppRadius.borderPill,
+                                    ),
+                                    child: Text(
+                                      _smsStatus.hasSmsPermissions
+                                          ? 'Granted'
+                                          : 'Enable',
+                                      style: AppTypography.label.copyWith(
+                                        fontSize: 12,
+                                        color: _smsStatus.hasSmsPermissions
+                                            ? palette.brandDark
+                                            : palette.ink,
+                                      ),
+                                    ),
+                                  ),
+                                  onTap: _requestSmsPermissions,
+                                ),
+                                const Divider(indent: 56, height: 1),
+                                _SettingsSwitchRow(
+                                  iconName: 'alert-triangle',
+                                  title: strings.isTaglish
+                                      ? 'Babala sa Scam SMS'
+                                      : 'Instant Scam Alerts',
+                                  subtitle: strings.isTaglish
+                                      ? 'Mag-notify agad kapag may pumasok na scam text'
+                                      : 'Notify immediately when a risky SMS arrives',
+                                  value: _smsStatus.autoAlertEnabled,
+                                  onChanged: _toggleAutoAlert,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 22),

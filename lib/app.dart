@@ -58,6 +58,7 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
   Future<ScamAnalyzer>? _analyzerFuture;
   ScamAnalyzer? _analyzer;
   StreamSubscription<String>? _shareSubscription;
+  StreamSubscription<LiveSmsAlert>? _liveSmsSubscription;
 
   int _tabIndex = 0;
   bool _senderImpersonationConfirmed = false;
@@ -144,6 +145,8 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
 
     _shareSubscription =
         _bridge.incomingSharedTextStream.listen(_handleIncomingSharedText);
+    _liveSmsSubscription =
+        _bridge.liveSmsEventStream.listen(_handleLiveIncomingSms);
 
     if (hasInitialShared) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -168,6 +171,34 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
     final loaded = await (_analyzerFuture ?? _loadAnalyzer());
     _analyzer = loaded;
     return loaded;
+  }
+
+  Future<void> _handleLiveIncomingSms(LiveSmsAlert alert) async {
+    if (!mounted) return;
+    if (alert.level == 'high' || alert.level == 'medium') {
+      final ctx = _navigatorKey.currentContext;
+      if (ctx == null) return;
+      ScaffoldMessenger.of(ctx)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 6),
+            content: Text(
+              '${alert.level == 'high' ? 'High scam risk' : 'Suspicious SMS'} (${alert.score}/100) from ${alert.sender}',
+            ),
+            action: SnackBarAction(
+              label: 'Inspect',
+              onPressed: () {
+                _analyzeAndOpen(
+                  alert.body,
+                  senderImpersonationConfirmed: false,
+                  source: 'sms',
+                );
+              },
+            ),
+          ),
+        );
+    }
   }
 
   Future<void> _handleIncomingSharedText(String sharedText) async {
@@ -431,6 +462,7 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
   @override
   void dispose() {
     _shareSubscription?.cancel();
+    _liveSmsSubscription?.cancel();
     _checkController.dispose();
     _settingsNotifier.dispose();
     if (_ownsBridge) {
@@ -502,6 +534,8 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
                 onDeleteHistoryItem: _deleteHistoryItem,
                 onClearHistory: _clearHistory,
                 onGoToCheckTab: () => setState(() => _tabIndex = 0),
+                analyzer: _analyzer,
+                androidBridge: _bridge,
               ),
               learnScreen: LearnScreen(
                 settings: _settings,
