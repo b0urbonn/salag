@@ -13,6 +13,8 @@ import 'package:hinto_muna/core/models/scam_models.dart';
 import 'package:hinto_muna/core/platform/android_bridge.dart';
 import 'package:hinto_muna/core/rules/scam_analyzer.dart';
 import 'package:hinto_muna/core/storage/local_store.dart';
+import 'package:hinto_muna/screens/call_guard_screen.dart';
+import 'package:hinto_muna/screens/history_screen.dart';
 import 'package:hinto_muna/screens/sms_thread_screen.dart';
 import 'package:hinto_muna/widgets/bantay_mascot.dart';
 import 'package:hinto_muna/widgets/floating_pill_nav.dart';
@@ -22,6 +24,8 @@ class _FakeAndroidBridge extends AndroidBridge {
     this.initialSharedText,
     this.initialSmsTarget,
     this.smsStatus = const SmsGuardStatus(),
+    this.callGuardStatus = const CallGuardStatus(modelReady: true),
+    this.oneShotScanResult,
     List<SmsThreadSummary>? threads,
     Map<String, List<SmsChatMessage>>? threadMessages,
   })  : _threads = List<SmsThreadSummary>.from(threads ?? const []),
@@ -33,6 +37,8 @@ class _FakeAndroidBridge extends AndroidBridge {
   String? initialSharedText;
   String? initialSmsTarget;
   SmsGuardStatus smsStatus;
+  CallGuardStatus callGuardStatus;
+  CallGuardUpdate? oneShotScanResult;
   final List<SmsThreadSummary> _threads;
   final Map<String, List<SmsChatMessage>> _threadMessages;
 
@@ -40,6 +46,8 @@ class _FakeAndroidBridge extends AndroidBridge {
       StreamController<String>.broadcast();
   final StreamController<LiveSmsAlert> _smsController =
       StreamController<LiveSmsAlert>.broadcast();
+  final StreamController<CallGuardUpdate> _callGuardController =
+      StreamController<CallGuardUpdate>.broadcast();
 
   Uint8List? lastSharedPngBytes;
   String? lastSharedCaption;
@@ -47,9 +55,22 @@ class _FakeAndroidBridge extends AndroidBridge {
   final List<String> deletedMessageIds = [];
   final List<String> deletedThreads = [];
   final List<String> markedReadThreads = [];
+  int startCallGuardCalls = 0;
+  int stopCallGuardCalls = 0;
+  int overlayRequestCalls = 0;
+  int pickAndScanCalls = 0;
 
   void emitWarmShare(String text) {
     _shareController.add(text);
+  }
+
+  void emitCallGuardUpdate(CallGuardUpdate update) {
+    callGuardStatus = CallGuardStatus(
+      isRunning: update.isRunning,
+      hasOverlayPermission: callGuardStatus.hasOverlayPermission,
+      modelReady: callGuardStatus.modelReady,
+    );
+    _callGuardController.add(update);
   }
 
   @override
@@ -57,6 +78,52 @@ class _FakeAndroidBridge extends AndroidBridge {
 
   @override
   Stream<LiveSmsAlert> get liveSmsEventStream => _smsController.stream;
+
+  @override
+  Stream<CallGuardUpdate> get callGuardEventStream =>
+      _callGuardController.stream;
+
+  @override
+  Future<CallGuardStatus> getCallGuardStatus() async => callGuardStatus;
+
+  @override
+  Future<bool> requestOverlayPermission() async {
+    overlayRequestCalls++;
+    callGuardStatus = CallGuardStatus(
+      isRunning: callGuardStatus.isRunning,
+      hasOverlayPermission: true,
+      modelReady: callGuardStatus.modelReady,
+    );
+    return true;
+  }
+
+  @override
+  Future<bool> startCallGuard() async {
+    startCallGuardCalls++;
+    callGuardStatus = CallGuardStatus(
+      isRunning: true,
+      hasOverlayPermission: callGuardStatus.hasOverlayPermission,
+      modelReady: callGuardStatus.modelReady,
+    );
+    return true;
+  }
+
+  @override
+  Future<bool> stopCallGuard() async {
+    stopCallGuardCalls++;
+    callGuardStatus = CallGuardStatus(
+      isRunning: false,
+      hasOverlayPermission: callGuardStatus.hasOverlayPermission,
+      modelReady: callGuardStatus.modelReady,
+    );
+    return true;
+  }
+
+  @override
+  Future<CallGuardUpdate?> pickAndScanImage() async {
+    pickAndScanCalls++;
+    return oneShotScanResult;
+  }
 
   @override
   Future<String?> consumeInitialSharedText() async {
@@ -155,6 +222,7 @@ class _FakeAndroidBridge extends AndroidBridge {
   void dispose() {
     _shareController.close();
     _smsController.close();
+    _callGuardController.close();
   }
 }
 
@@ -239,7 +307,7 @@ void main() {
   });
 
   testWidgets(
-      '5-tab flow: Check -> Fake GCash Result -> Share Card -> History -> Learn -> Settings',
+      '4+1 notched dock flow: Check -> Fake GCash Result -> Share Card -> History route -> Learn -> Settings',
       (tester) async {
     final analyzer = await _loadRealAnalyzer();
     final store = LocalStore();
@@ -260,14 +328,16 @@ void main() {
     );
     await _settleFrames(tester);
 
-    // Check screen + full 5-tab bar
+    // Check screen + 4 flanking tabs + center Call Guard orb + top-bar History clock
     expect(find.text('Hinto Muna'), findsOneWidget);
     expect(find.text('Fake GCash'), findsOneWidget);
     expect(_navTab('Check'), findsOneWidget);
     expect(_navTab('Messages'), findsOneWidget);
-    expect(_navTab('History'), findsOneWidget);
     expect(_navTab('Learn'), findsOneWidget);
     expect(_navTab('Settings'), findsOneWidget);
+    expect(_navTab('History'), findsNothing);
+    expect(find.bySemanticsLabel('Call Guard'), findsOneWidget);
+    expect(find.byTooltip('History'), findsOneWidget);
 
     // 1-tap sample scan
     await tester.scrollUntilVisible(
@@ -302,9 +372,28 @@ void main() {
     await tester.tap(find.text('Back'));
     await _settleFrames(tester);
 
-    // Tab 2: Dedicated History tab with filter & confirm clear
-    await tester.tap(_navTab('History'));
+    // Quick History route via "See all" on Recent Checks -> Back
+    final seeAll = find.text('See all');
+    await tester.scrollUntilVisible(
+      seeAll,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(seeAll);
     await _settleFrames(tester);
+    expect(find.byType(HistoryScreen), findsOneWidget);
+    expect(find.text('Back'), findsOneWidget);
+    await tester.tap(find.text('Back'));
+    await _settleFrames(tester);
+    expect(find.byType(HistoryScreen), findsNothing);
+
+    // Quick History route via top-bar clock button -> filter & confirm clear
+    await tester.ensureVisible(find.byTooltip('History'));
+    await _settleFrames(tester, ms: 200);
+    await tester.tap(find.byTooltip('History'));
+    await _settleFrames(tester);
+    expect(find.byType(HistoryScreen), findsOneWidget);
+    expect(find.text('Back'), findsOneWidget);
     expect(find.text('Clear all'), findsOneWidget);
     await tester.tap(find.text('Clear all'));
     await _settleFrames(tester, ms: 300);
@@ -312,12 +401,17 @@ void main() {
     await _settleFrames(tester, ms: 350);
     expect(find.text('No checks yet'), findsOneWidget);
 
-    // Tab 3: Dedicated Learn tab (PH Scams + Official Hotlines)
+    // Pop History back to CheckScreen
+    await tester.tap(find.text('Back'));
+    await _settleFrames(tester);
+    expect(find.byType(HistoryScreen), findsNothing);
+
+    // Tab 2: Dedicated Learn tab (PH Scams + Official Hotlines)
     await tester.tap(_navTab('Learn'));
     await _settleFrames(tester);
     expect(find.text('COMMON PH SCAMS'), findsOneWidget);
 
-    // Tab 4: Dedicated Settings tab (SMS Auto-Guard + Themes + English/Taglish live switch)
+    // Tab 3: Dedicated Settings tab (SMS Auto-Guard + Themes + English/Taglish live switch)
     await tester.tap(_navTab('Settings'));
     await _settleFrames(tester);
     expect(find.text('SMS AUTO-GUARD'), findsOneWidget);
@@ -337,6 +431,123 @@ void main() {
     expect(updated.language, AppLanguage.taglish);
     expect(_navTab('Matuto'), findsOneWidget);
     expect(_navTab('SMS'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Center Call Guard orb opens CallGuardScreen, streams live Deepfake Signs (78%), updates orb alert state, and supports photo scan',
+      (tester) async {
+    final analyzer = await _loadRealAnalyzer();
+    final store = LocalStore();
+    await store.saveSettings(
+      const AppSettings(onboardingCompleted: true, scanAnimationEnabled: false),
+    );
+    final bridge = _FakeAndroidBridge(
+      callGuardStatus: const CallGuardStatus(
+        isRunning: false,
+        hasOverlayPermission: false,
+        modelReady: true,
+      ),
+      oneShotScanResult: CallGuardUpdate(
+        isRunning: false,
+        verdict: 'caution',
+        syntheticPercent: 49,
+        faceDeepfakePercent: 31,
+        aiVideoPercent: 18,
+        realPercent: 51,
+        faceDetected: true,
+        latencyMs: 56,
+        framesAnalyzed: 1,
+        timestamp: DateTime.now(),
+      ),
+    );
+    addTearDown(bridge.dispose);
+
+    await tester.pumpWidget(
+      HintoMunaApp(
+        analyzer: analyzer,
+        store: store,
+        androidBridge: bridge,
+        warningCardRenderer: const _FastCardRenderer(),
+        skipOnboarding: true,
+      ),
+    );
+    await _settleFrames(tester);
+
+    // Tap raised center Call Guard orb -> pushes CallGuardScreen
+    await tester.tap(find.bySemanticsLabel('Call Guard'));
+    await _settleFrames(tester);
+
+    expect(find.byType(CallGuardScreen), findsOneWidget);
+    expect(find.text('Video Call Guard'), findsOneWidget);
+    expect(find.text('Detect deepfakes during video calls'), findsOneWidget);
+    expect(find.text('Start Call Guard'), findsOneWidget);
+    expect(find.text('Scan a Screenshot or Photo'), findsOneWidget);
+    expect(find.text('Floating Pill Over Calls'), findsOneWidget);
+    expect(find.text('Hand-Wave Test'), findsOneWidget);
+    expect(find.text('Side-Profile Test'), findsOneWidget);
+    expect(find.text('Secret Question'), findsOneWidget);
+
+    // Allow overlay permission -> flips to Enabled
+    await tester.tap(find.text('Allow'));
+    await _settleFrames(tester, ms: 250);
+    expect(bridge.overlayRequestCalls, 1);
+    expect(find.text('Enabled'), findsOneWidget);
+
+    // Start Call Guard -> launches MediaProjection immediately
+    await tester.tap(find.text('Start Call Guard'));
+    await _settleFrames(tester, ms: 250);
+    expect(bridge.startCallGuardCalls, 1);
+    expect(find.text('Stop Call Guard'), findsOneWidget);
+    expect(find.text('Looking for face...'), findsOneWidget);
+
+    // Stream live Deepfake Signs (78%) telemetry update
+    bridge.emitCallGuardUpdate(
+      CallGuardUpdate(
+        isRunning: true,
+        verdict: 'deepfake_alert',
+        syntheticPercent: 78,
+        faceDeepfakePercent: 64,
+        aiVideoPercent: 14,
+        realPercent: 22,
+        faceDetected: true,
+        latencyMs: 42,
+        framesAnalyzed: 12,
+        timestamp: DateTime.now(),
+      ),
+    );
+    await _settleFrames(tester, ms: 300);
+
+    expect(find.text('Deepfake Signs'), findsOneWidget);
+    expect(find.text('78%'), findsOneWidget);
+    expect(find.text('64%'), findsOneWidget);
+    expect(find.text('14%'), findsOneWidget);
+    expect(find.text('42 ms'), findsOneWidget);
+
+    // Pop back to main shell -> center orb shows deepfake alert state
+    await tester.tap(find.text('Back'));
+    await _settleFrames(tester);
+    expect(find.byType(CallGuardScreen), findsNothing);
+    expect(
+      find.bySemanticsLabel('Call Guard — Deepfake alert'),
+      findsOneWidget,
+    );
+
+    // Re-open CallGuardScreen from alert orb, stop monitoring, and test photo scan
+    await tester.tap(find.bySemanticsLabel('Call Guard — Deepfake alert'));
+    await _settleFrames(tester);
+    expect(find.text('Deepfake Signs'), findsOneWidget);
+    expect(find.text('78%'), findsOneWidget);
+
+    await tester.tap(find.text('Stop Call Guard'));
+    await _settleFrames(tester, ms: 250);
+    expect(bridge.stopCallGuardCalls, 1);
+    expect(find.text('Start Call Guard'), findsOneWidget);
+
+    await tester.tap(find.text('Scan a Screenshot or Photo'));
+    await _settleFrames(tester, ms: 250);
+    expect(bridge.pickAndScanCalls, 1);
+    expect(find.text('Check Caller'), findsOneWidget);
+    expect(find.text('49%'), findsOneWidget);
   });
 
   testWidgets(
@@ -437,12 +648,16 @@ void main() {
     expect(find.text('SCAM'), findsOneWidget);
     expect(find.text('BDO Unibank'), findsOneWidget);
 
-    // 2. Verify History tab is 100% separate (ZERO SMS messages in History)
-    await tester.tap(_navTab('History'));
+    // 2. Verify History screen is 100% separate (ZERO SMS messages in History)
+    await tester.tap(_navTab('Check'));
+    await _settleFrames(tester);
+    await tester.tap(find.byTooltip('History'));
     await _settleFrames(tester);
     expect(find.text('No checks yet'), findsOneWidget);
     expect(find.text('GCash Promo'), findsNothing);
     expect(find.text('BDO Unibank'), findsNothing);
+    await tester.tap(find.text('Back'));
+    await _settleFrames(tester);
 
     // 3. Return to Messages and open SmsThreadScreen for Fake GCash thread
     await tester.tap(_navTab('Messages'));
@@ -605,7 +820,7 @@ void main() {
   });
 
   testWidgets(
-      '200% OS font scaling + Big-Text mode renders without overflow across all 5 tabs and SmsThreadScreen',
+      '200% OS font scaling + Big-Text mode renders without overflow across 4+1 dock, History, CallGuardScreen, and SmsThreadScreen',
       (tester) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1.0;
@@ -685,16 +900,60 @@ void main() {
     await _settleFrames(tester, ms: 300);
     expect(tester.takeException(), isNull);
 
-    for (final tab in ['Messages', 'History', 'Learn', 'Settings', 'Check']) {
+    for (final tab in ['Messages', 'Learn', 'Settings', 'Check']) {
       await tester.tap(_navTab(tab));
       await _settleFrames(tester, ms: 250);
       final err = tester.takeException();
       expect(
         err,
         isNull,
-        reason: 'Overflow on tab $tab: ${err is FlutterError ? err.toStringDeep() : err}',
+        reason:
+            'Overflow on tab $tab: ${err is FlutterError ? err.toStringDeep() : err}',
       );
     }
+
+    // Open HistoryScreen via top-bar clock button under 200% scaling
+    await tester.tap(find.byTooltip('History'));
+    await _settleFrames(tester, ms: 250);
+    expect(find.byType(HistoryScreen), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: 'Overflow on HistoryScreen');
+    await tester.tap(find.text('Back'));
+    await _settleFrames(tester, ms: 250);
+
+    // Open CallGuardScreen via center orb under 200% scaling (idle + live alert)
+    await tester.tap(find.bySemanticsLabel('Call Guard'));
+    await _settleFrames(tester, ms: 250);
+    expect(find.byType(CallGuardScreen), findsOneWidget);
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'Overflow on CallGuardScreen (idle)',
+    );
+
+    bridge.emitCallGuardUpdate(
+      CallGuardUpdate(
+        isRunning: true,
+        verdict: 'deepfake_alert',
+        syntheticPercent: 78,
+        faceDeepfakePercent: 64,
+        aiVideoPercent: 14,
+        realPercent: 22,
+        faceDetected: true,
+        latencyMs: 42,
+        framesAnalyzed: 9,
+        timestamp: DateTime.now(),
+      ),
+    );
+    await _settleFrames(tester, ms: 250);
+    expect(find.text('Deepfake Signs'), findsOneWidget);
+    expect(find.text('78%'), findsOneWidget);
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'Overflow on CallGuardScreen (live telemetry)',
+    );
+    await tester.tap(find.text('Back'));
+    await _settleFrames(tester, ms: 250);
 
     // Also open SmsThreadScreen under 200% scaling
     await tester.tap(_navTab('Messages'));

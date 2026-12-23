@@ -11,6 +11,12 @@
 -dontwarn io.flutter.embedding.**
 -dontwarn com.google.firebase.**
 
-# Keep MainActivity and AndroidX FileProvider
--keep class ph.pixel6.hinto_muna.MainActivity { *; }
+# Keep Hinto Muna native classes (MainActivity, CallGuardService, DeepfakeDetector, SMS/MMS)
+-keep class ph.pixel6.hinto_muna.** { *; }
 -keep class androidx.core.content.FileProvider { *; }
+
+# Keep TensorFlow Lite & ML Kit JNI / reflection classes from R8 stripping
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.lite.**
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**

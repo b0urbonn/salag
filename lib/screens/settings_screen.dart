@@ -37,7 +37,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  static const String _appVersion = 'v1.5.0';
+  static const String _appVersion = 'v1.6.0';
   static const String _rulesVersion = 'v1.0.0';
 
   SmsGuardStatus _smsStatus = const SmsGuardStatus();

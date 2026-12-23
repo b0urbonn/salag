@@ -30,7 +30,9 @@ class CheckScreen extends StatefulWidget {
     required this.onRunSample,
     required this.onClearInput,
     required this.onOpenResult,
-    required this.onViewAllHistory,
+    this.onViewAllHistory,
+    this.onOpenHistory,
+    this.historyCount = 0,
     this.onOpenEmergencyRescue,
   });
 
@@ -44,7 +46,9 @@ class CheckScreen extends StatefulWidget {
   final ValueChanged<SampleScamItem> onRunSample;
   final VoidCallback onClearInput;
   final ValueChanged<AnalysisResult> onOpenResult;
-  final VoidCallback onViewAllHistory;
+  final VoidCallback? onViewAllHistory;
+  final VoidCallback? onOpenHistory;
+  final int historyCount;
   final VoidCallback? onOpenEmergencyRescue;
 
   @override
@@ -96,6 +100,7 @@ class _CheckScreenState extends State<CheckScreen> {
     final activeTip =
         _tipIndex >= 0 && tips.isNotEmpty ? tips[_tipIndex % tips.length] : null;
     final latestTwo = widget.recentHistory.take(2).toList(growable: false);
+    final openHistory = widget.onOpenHistory ?? widget.onViewAllHistory;
 
     return SafeArea(
       bottom: false,
@@ -109,7 +114,7 @@ class _CheckScreenState extends State<CheckScreen> {
 
           return SingleChildScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 112),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
@@ -120,6 +125,10 @@ class _CheckScreenState extends State<CheckScreen> {
                     _CheckTopBar(
                       bigTextMode: widget.settings.bigTextMode,
                       onToggleBigText: widget.onToggleBigText,
+                      onOpenHistory: openHistory,
+                      historyCount: widget.historyCount,
+                      historyLabel: strings.tabHistory,
+                      hapticsEnabled: haptics,
                     ),
                     const SizedBox(height: 18),
 
@@ -416,7 +425,7 @@ class _CheckScreenState extends State<CheckScreen> {
                                   ),
                                 ),
                                 SpringButton(
-                                  onPressed: widget.onViewAllHistory,
+                                  onPressed: openHistory,
                                   haptic: haptics,
                                   borderRadius: AppRadius.borderPill,
                                   semanticLabel: strings.viewAll,
@@ -495,10 +504,18 @@ class _CheckTopBar extends StatelessWidget {
   const _CheckTopBar({
     required this.bigTextMode,
     required this.onToggleBigText,
+    required this.historyCount,
+    required this.historyLabel,
+    required this.hapticsEnabled,
+    this.onOpenHistory,
   });
 
   final bool bigTextMode;
   final VoidCallback onToggleBigText;
+  final int historyCount;
+  final String historyLabel;
+  final bool hapticsEnabled;
+  final VoidCallback? onOpenHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -529,11 +546,97 @@ class _CheckTopBar extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
+        if (onOpenHistory != null) ...[
+          _HistoryTopBarButton(
+            historyCount: historyCount,
+            label: historyLabel,
+            hapticsEnabled: hapticsEnabled,
+            onPressed: onOpenHistory!,
+          ),
+          const SizedBox(width: 8),
+        ],
         BigTextTogglePill(
           enabled: bigTextMode,
           onPressed: onToggleBigText,
         ),
       ],
+    );
+  }
+}
+
+class _HistoryTopBarButton extends StatelessWidget {
+  const _HistoryTopBarButton({
+    required this.historyCount,
+    required this.label,
+    required this.hapticsEnabled,
+    required this.onPressed,
+  });
+
+  final int historyCount;
+  final String label;
+  final bool hapticsEnabled;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: SpringButton(
+          onPressed: onPressed,
+          haptic: hapticsEnabled,
+          borderRadius: AppRadius.borderPill,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            child: Center(
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  borderRadius: AppRadius.borderPill,
+                  border: Border.all(
+                    color: palette.lineStrong,
+                    width: palette.cardBorderWidth,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    PixelIcon(
+                      'clock',
+                      size: 18,
+                      color: palette.ink,
+                    ),
+                    if (historyCount > 0)
+                      Positioned(
+                        right: -3,
+                        top: -3,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: palette.brand,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: palette.surface,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

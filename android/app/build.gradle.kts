@@ -16,10 +16,14 @@ android {
 
     defaultConfig {
         applicationId = "ph.pixel6.hinto_muna"
-        minSdk = flutter.minSdkVersion
+        minSdk = 24
         targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    androidResources {
+        noCompress += "tflite"
     }
 
     buildTypes {
@@ -35,6 +39,13 @@ android {
             )
         }
     }
+}
+
+dependencies {
+    // On-device ScrollShield Stage-1 FP16 deepfake detector (TFLITE_BUILTINS only, zero network)
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
+    // Bundled on-device ML Kit Face Detection for 1.55x caller face cropping during video calls
+    implementation("com.google.mlkit:face-detection:16.1.7")
 }
 
 kotlin {

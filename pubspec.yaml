@@ -1,7 +1,7 @@
 name: hinto_muna
 description: "Hinto Muna — Offline Philippine Scam Text Checker. Libre, walang ads, walang account."
 publish_to: 'none'
-version: 1.5.0+6
+version: 1.6.0+7
 
 environment:
   sdk: ^3.11.0

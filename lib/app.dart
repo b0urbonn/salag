@@ -9,6 +9,7 @@ import 'core/models/scam_models.dart';
 import 'core/platform/android_bridge.dart';
 import 'core/rules/scam_analyzer.dart';
 import 'core/storage/local_store.dart';
+import 'screens/call_guard_screen.dart';
 import 'screens/check_screen.dart';
 import 'screens/emergency_rescue_screen.dart';
 import 'screens/history_screen.dart';
@@ -24,8 +25,9 @@ import 'widgets/floating_pill_nav.dart';
 import 'widgets/pixel_icon.dart';
 import 'widgets/scan_radar_overlay.dart';
 
-/// Root Hinto Muna application with 5-tab native navigation (`Check`,
-/// `Messages`, `History`, `Learn`, `Settings`), live 4-theme engine,
+/// Root Hinto Muna application with 4+1 concentric-notched dock navigation
+/// (`Check`, `Messages`, center `Call Guard` orb, `Learn`, `Settings`),
+/// quick `History` route from `CheckScreen`, live 4-theme engine,
 /// English/Taglish live switching, offline persistence, Big-Text scaling,
 /// Bantay radar pulse, Android share-sheet intake, and `sms:` deep-link routing.
 class HintoMunaApp extends StatefulWidget {
@@ -62,6 +64,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   ScamAnalyzer? _analyzer;
   StreamSubscription<String>? _shareSubscription;
   StreamSubscription<LiveSmsAlert>? _liveSmsSubscription;
+  StreamSubscription<CallGuardUpdate>? _callGuardSubscription;
 
   int _tabIndex = 0;
   int _messagesBadgeCount = 0;
@@ -69,7 +72,11 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   bool _settingsLoaded = false;
   bool _showOnboarding = false;
   bool _isAnalyzing = false;
+  CallGuardStatus _callGuardStatus = const CallGuardStatus();
+  CallGuardUpdate? _lastCallGuardUpdate;
   List<AnalysisResult> _history = const [];
+  final ValueNotifier<List<AnalysisResult>> _historyNotifier =
+      ValueNotifier<List<AnalysisResult>>(const []);
   AppSettings _settings = const AppSettings();
   final ValueNotifier<AppSettings> _settingsNotifier =
       ValueNotifier<AppSettings>(const AppSettings());
@@ -117,7 +124,32 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_checkPendingSmsTarget());
+      unawaited(_refreshCallGuardStatus());
     }
+  }
+
+  Future<void> _refreshCallGuardStatus() async {
+    final status = await _bridge.getCallGuardStatus();
+    if (!mounted) return;
+    setState(() {
+      _callGuardStatus = status;
+      if (!status.isRunning) {
+        _lastCallGuardUpdate = null;
+      }
+    });
+  }
+
+  void _handleCallGuardUpdate(CallGuardUpdate update) {
+    if (!mounted) return;
+    setState(() {
+      _lastCallGuardUpdate =
+          (!update.isRunning && update.verdict == 'idle') ? null : update;
+      _callGuardStatus = CallGuardStatus(
+        isRunning: update.isRunning,
+        hasOverlayPermission: _callGuardStatus.hasOverlayPermission,
+        modelReady: _callGuardStatus.modelReady,
+      );
+    });
   }
 
   Future<void> _checkPendingSmsTarget() async {
@@ -135,6 +167,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       _store.loadSettings(),
       _bridge.consumeInitialSharedText(),
       _bridge.consumeInitialSmsTarget(),
+      _bridge.getCallGuardStatus(),
     ]);
 
     if (!mounted) return;
@@ -143,6 +176,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     final loadedSettings = results[2] as AppSettings;
     final initialShared = results[3] as String?;
     final initialSmsTarget = results[4] as String?;
+    final initialCallGuardStatus = results[5] as CallGuardStatus;
     final hasInitialShared =
         initialShared != null && initialShared.trim().isNotEmpty;
     final hasInitialSmsTarget = !hasInitialShared &&
@@ -156,12 +190,14 @@ class _HintoMunaAppState extends State<HintoMunaApp>
             : !loadedSettings.onboardingCompleted;
 
     _settingsNotifier.value = loadedSettings;
+    _historyNotifier.value = loadedHistory;
     _syncSystemUiOverlay(loadedSettings.themeId);
 
     setState(() {
       _analyzer = loadedAnalyzer;
       _history = loadedHistory;
       _settings = loadedSettings;
+      _callGuardStatus = initialCallGuardStatus;
       _settingsLoaded = true;
       _showOnboarding = shouldShowOnboarding;
       if (hasInitialSmsTarget) {
@@ -173,6 +209,8 @@ class _HintoMunaAppState extends State<HintoMunaApp>
         _bridge.incomingSharedTextStream.listen(_handleIncomingSharedText);
     _liveSmsSubscription =
         _bridge.liveSmsEventStream.listen(_handleLiveIncomingSms);
+    _callGuardSubscription =
+        _bridge.callGuardEventStream.listen(_handleCallGuardUpdate);
 
     if (hasInitialShared) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -380,6 +418,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
         await pulseFuture;
       }
       if (!mounted) return;
+      _historyNotifier.value = updatedHistory;
       setState(() {
         _history = updatedHistory;
       });
@@ -402,6 +441,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     await _store.deleteCheck(current.id);
     final nextHistory = await _store.saveCheck(updated);
     if (mounted) {
+      _historyNotifier.value = nextHistory;
       setState(() {
         _history = nextHistory;
         if (_checkController.text.trim() == current.originalText.trim()) {
@@ -509,6 +549,120 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     );
   }
 
+  void _openHistoryScreen() {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+
+    navigator.push(
+      PageRouteBuilder<void>(
+        transitionDuration: AppDurations.pageTransition,
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return ValueListenableBuilder<AppSettings>(
+            valueListenable: _settingsNotifier,
+            builder: (context, liveSettings, _) {
+              return ValueListenableBuilder<List<AnalysisResult>>(
+                valueListenable: _historyNotifier,
+                builder: (context, liveHistory, _) {
+                  return HistoryScreen(
+                    history: liveHistory,
+                    settings: liveSettings,
+                    showBackButton: true,
+                    onOpenResult: _pushResultScreen,
+                    onDeleteHistoryItem: _deleteHistoryItem,
+                    onClearHistory: _clearHistory,
+                    onGoToCheckTab: () {
+                      navigator.popUntil((route) => route.isFirst);
+                      if (mounted) {
+                        setState(() => _tabIndex = 0);
+                      }
+                    },
+                  );
+                },
+              );
+            },
+          );
+        },
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (MediaQuery.disableAnimationsOf(context)) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.03),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openCallGuardScreen() {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+
+    navigator
+        .push(
+          PageRouteBuilder<void>(
+            transitionDuration: AppDurations.pageTransition,
+            reverseTransitionDuration: const Duration(milliseconds: 220),
+            pageBuilder: (context, animation, secondaryAnimation) {
+              return ValueListenableBuilder<AppSettings>(
+                valueListenable: _settingsNotifier,
+                builder: (context, liveSettings, _) {
+                  return CallGuardScreen(
+                    settings: liveSettings,
+                    androidBridge: _bridge,
+                    initialStatus: _callGuardStatus,
+                    initialUpdate: _lastCallGuardUpdate,
+                    onRunningStateChanged: (running) {
+                      if (!mounted) return;
+                      setState(() {
+                        _callGuardStatus = CallGuardStatus(
+                          isRunning: running,
+                          hasOverlayPermission:
+                              _callGuardStatus.hasOverlayPermission,
+                          modelReady: _callGuardStatus.modelReady,
+                        );
+                        if (!running) {
+                          _lastCallGuardUpdate = null;
+                        }
+                      });
+                    },
+                  );
+                },
+              );
+            },
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+              if (MediaQuery.disableAnimationsOf(context)) return child;
+              final curved = CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOutCubic,
+              );
+              return FadeTransition(
+                opacity: curved,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.04),
+                    end: Offset.zero,
+                  ).animate(curved),
+                  child: child,
+                ),
+              );
+            },
+          ),
+        )
+        .whenComplete(_refreshCallGuardStatus);
+  }
+
   void _resetCheckInput() {
     _checkController.clear();
     setState(() {
@@ -554,12 +708,14 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   Future<void> _deleteHistoryItem(String id) async {
     final next = await _store.deleteCheck(id);
     if (!mounted) return;
+    _historyNotifier.value = next;
     setState(() => _history = next);
   }
 
   Future<void> _clearHistory() async {
     await _store.clearHistory();
     if (!mounted) return;
+    _historyNotifier.value = const [];
     setState(() => _history = const []);
   }
 
@@ -568,7 +724,9 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     WidgetsBinding.instance.removeObserver(this);
     _shareSubscription?.cancel();
     _liveSmsSubscription?.cancel();
+    _callGuardSubscription?.cancel();
     _checkController.dispose();
+    _historyNotifier.dispose();
     _settingsNotifier.dispose();
     if (_ownsBridge) {
       _bridge.dispose();
@@ -611,12 +769,18 @@ class _HintoMunaAppState extends State<HintoMunaApp>
               onComplete: _completeOnboarding,
             );
           } else {
+            final callGuardActive = _callGuardStatus.isRunning;
+            final callGuardAlert = callGuardActive &&
+                _lastCallGuardUpdate?.verdict == 'deepfake_alert';
             activeRoot = _AppShell(
               key: const ValueKey('app_shell'),
-              tabIndex: _tabIndex,
-              onTabSelected: (index) => setState(() => _tabIndex = index),
+              tabIndex: _tabIndex.clamp(0, 3),
+              onTabSelected: (index) =>
+                  setState(() => _tabIndex = index.clamp(0, 3)),
+              onCenterOrbTap: _openCallGuardScreen,
+              callGuardActive: callGuardActive,
+              callGuardAlert: callGuardAlert,
               messagesBadgeCount: _messagesBadgeCount,
-              historyCount: _history.length,
               settings: _settings,
               checkScreen: CheckScreen(
                 textController: _checkController,
@@ -625,12 +789,14 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                     setState(() => _senderImpersonationConfirmed = value),
                 settings: _settings,
                 recentHistory: _history,
+                historyCount: _history.length,
                 onToggleBigText: _toggleBigTextMode,
                 onAnalyze: _analyzeCurrentInput,
                 onRunSample: _runSampleScam,
                 onClearInput: _resetCheckInput,
                 onOpenResult: _pushResultScreen,
-                onViewAllHistory: () => setState(() => _tabIndex = 2),
+                onOpenHistory: _openHistoryScreen,
+                onViewAllHistory: _openHistoryScreen,
                 onOpenEmergencyRescue: () => _openEmergencyRescue(),
               ),
               messagesScreen: MessagesScreen(
@@ -643,14 +809,6 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                     setState(() => _messagesBadgeCount = count);
                   }
                 },
-              ),
-              historyScreen: HistoryScreen(
-                history: _history,
-                settings: _settings,
-                onOpenResult: _pushResultScreen,
-                onDeleteHistoryItem: _deleteHistoryItem,
-                onClearHistory: _clearHistory,
-                onGoToCheckTab: () => setState(() => _tabIndex = 0),
               ),
               learnScreen: LearnScreen(
                 settings: _settings,
@@ -704,24 +862,26 @@ class _AppShell extends StatelessWidget {
     super.key,
     required this.tabIndex,
     required this.onTabSelected,
+    required this.onCenterOrbTap,
+    required this.callGuardActive,
+    required this.callGuardAlert,
     required this.messagesBadgeCount,
-    required this.historyCount,
     required this.settings,
     required this.checkScreen,
     required this.messagesScreen,
-    required this.historyScreen,
     required this.learnScreen,
     required this.settingsScreen,
   });
 
   final int tabIndex;
   final ValueChanged<int> onTabSelected;
+  final VoidCallback onCenterOrbTap;
+  final bool callGuardActive;
+  final bool callGuardAlert;
   final int messagesBadgeCount;
-  final int historyCount;
   final AppSettings settings;
   final Widget checkScreen;
   final Widget messagesScreen;
-  final Widget historyScreen;
   final Widget learnScreen;
   final Widget settingsScreen;
 
@@ -730,13 +890,13 @@ class _AppShell extends StatelessWidget {
     final palette = context.palette;
 
     return Scaffold(
+      extendBody: true,
       backgroundColor: palette.canvas,
       body: IndexedStack(
         index: tabIndex,
         children: [
           checkScreen,
           messagesScreen,
-          historyScreen,
           learnScreen,
           settingsScreen,
         ],
@@ -744,8 +904,10 @@ class _AppShell extends StatelessWidget {
       bottomNavigationBar: FloatingPillNav(
         currentIndex: tabIndex,
         onSelected: onTabSelected,
+        onCenterOrbTap: onCenterOrbTap,
+        callGuardActive: callGuardActive,
+        callGuardAlert: callGuardAlert,
         messagesBadgeCount: messagesBadgeCount,
-        historyCount: historyCount,
         hapticsEnabled: settings.hapticsEnabled,
         language: settings.language,
       ),

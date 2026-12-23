@@ -14,7 +14,7 @@ import '../widgets/surface_card.dart';
 
 enum _HistoryFilter { all, high, medium, low }
 
-/// Tab 2: Dedicated Manual & Shared Scan History screen.
+/// Dedicated Manual & Shared Scan History screen.
 /// Live SMS messaging lives in its own dedicated `Messages` tab (`MessagesScreen`).
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({
@@ -25,6 +25,7 @@ class HistoryScreen extends StatefulWidget {
     required this.onDeleteHistoryItem,
     required this.onClearHistory,
     required this.onGoToCheckTab,
+    this.showBackButton = false,
   });
 
   final List<AnalysisResult> history;
@@ -33,6 +34,7 @@ class HistoryScreen extends StatefulWidget {
   final ValueChanged<String> onDeleteHistoryItem;
   final VoidCallback onClearHistory;
   final VoidCallback onGoToCheckTab;
+  final bool showBackButton;
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -96,19 +98,45 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final strings = AppStrings.of(widget.settings.language);
     final haptics = widget.settings.hapticsEnabled;
 
-    return SafeArea(
-      bottom: false,
-      child: CustomScrollView(
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-            sliver: SliverToBoxAdapter(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 640),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+    final scrollContent = CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            widget.showBackButton ? 6 : 14,
+            20,
+            0,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.showBackButton)
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          Text(
+                            strings.historySubtitle,
+                            style: AppTypography.meta.copyWith(
+                              color: palette.muted,
+                            ),
+                          ),
+                          if (widget.history.isNotEmpty)
+                            GhostButton(
+                              label: strings.clearAll,
+                              destructive: true,
+                              minHeight: 44,
+                              onPressed: () => _confirmClearAll(strings),
+                            ),
+                        ],
+                      )
+                    else
                       Row(
                         children: [
                           Expanded(
@@ -139,63 +167,145 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             ),
                         ],
                       ),
-                      if (widget.history.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          clipBehavior: Clip.none,
-                          child: Row(
-                            children: [
-                              _FilterPill(
-                                label: strings.filterAll,
-                                selected: _filter == _HistoryFilter.all,
-                                hapticsEnabled: haptics,
-                                onTap: () =>
-                                    setState(() => _filter = _HistoryFilter.all),
+                    if (widget.history.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        clipBehavior: Clip.none,
+                        child: Row(
+                          children: [
+                            _FilterPill(
+                              label: strings.filterAll,
+                              selected: _filter == _HistoryFilter.all,
+                              hapticsEnabled: haptics,
+                              onTap: () =>
+                                  setState(() => _filter = _HistoryFilter.all),
+                            ),
+                            const SizedBox(width: 8),
+                            _FilterPill(
+                              label: strings.filterHigh,
+                              dotColor: palette.riskHigh,
+                              selected: _filter == _HistoryFilter.high,
+                              hapticsEnabled: haptics,
+                              onTap: () => setState(
+                                () => _filter = _HistoryFilter.high,
                               ),
-                              const SizedBox(width: 8),
-                              _FilterPill(
-                                label: strings.filterHigh,
-                                dotColor: palette.riskHigh,
-                                selected: _filter == _HistoryFilter.high,
-                                hapticsEnabled: haptics,
-                                onTap: () => setState(
-                                  () => _filter = _HistoryFilter.high,
+                            ),
+                            const SizedBox(width: 8),
+                            _FilterPill(
+                              label: strings.filterMedium,
+                              dotColor: palette.riskMedium,
+                              selected: _filter == _HistoryFilter.medium,
+                              hapticsEnabled: haptics,
+                              onTap: () => setState(
+                                () => _filter = _HistoryFilter.medium,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _FilterPill(
+                              label: strings.filterLow,
+                              dotColor: palette.riskLow,
+                              selected: _filter == _HistoryFilter.low,
+                              hapticsEnabled: haptics,
+                              onTap: () =>
+                                  setState(() => _filter = _HistoryFilter.low),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        ..._buildBodySlivers(palette, strings),
+        SliverToBoxAdapter(
+          child: SizedBox(height: widget.showBackButton ? 36 : 112),
+        ),
+      ],
+    );
+
+    if (!widget.showBackButton) {
+      return SafeArea(
+        bottom: false,
+        child: scrollContent,
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: palette.canvas,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 16, 4),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Row(
+                    children: [
+                      SpringButton(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        haptic: haptics,
+                        borderRadius: AppRadius.borderPill,
+                        semanticLabel: strings.back,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: 48,
+                            minWidth: 48,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                PixelIcon(
+                                  'arrow-right',
+                                  size: 18,
+                                  color: palette.ink,
+                                  flipX: true,
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              _FilterPill(
-                                label: strings.filterMedium,
-                                dotColor: palette.riskMedium,
-                                selected: _filter == _HistoryFilter.medium,
-                                hapticsEnabled: haptics,
-                                onTap: () => setState(
-                                  () => _filter = _HistoryFilter.medium,
+                                const SizedBox(width: 6),
+                                Text(
+                                  strings.back,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.label.copyWith(
+                                    fontSize: 14.5,
+                                    color: palette.ink,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              _FilterPill(
-                                label: strings.filterLow,
-                                dotColor: palette.riskLow,
-                                selected: _filter == _HistoryFilter.low,
-                                hapticsEnabled: haptics,
-                                onTap: () =>
-                                    setState(() => _filter = _HistoryFilter.low),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 16),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          strings.historyTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.title.copyWith(
+                            fontSize: 17,
+                            color: palette.ink,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ),
             ),
-          ),
-          ..._buildBodySlivers(palette, strings),
-          const SliverToBoxAdapter(child: SizedBox(height: 28)),
-        ],
+            Expanded(child: scrollContent),
+          ],
+        ),
       ),
     );
   }

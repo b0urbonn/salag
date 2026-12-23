@@ -7,12 +7,18 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.ContactsContract
+import android.provider.Settings
 import android.provider.Telephony
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
@@ -26,31 +32,47 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     companion object {
         private const val BRIDGE_CHANNEL = "ph.pixel6.hinto_muna/bridge"
         private const val SHARED_TEXT_CHANNEL = "ph.pixel6.hinto_muna/shared_text"
         private const val SMS_EVENTS_CHANNEL = "ph.pixel6.hinto_muna/sms_events"
+        private const val CALL_GUARD_EVENTS_CHANNEL = "ph.pixel6.hinto_muna/call_guard_events"
         private const val REQ_SMS_PERMISSIONS = 4101
         private const val REQ_DEFAULT_SMS_ROLE = 4102
+        private const val REQ_MEDIA_PROJECTION = 4103
+        private const val REQ_PICK_IMAGE = 4104
+        private const val MAX_DECODE_PIXELS = 1_500_000L
 
         private val mainHandler = Handler(Looper.getMainLooper())
         @Volatile
         private var liveSmsEventSink: EventChannel.EventSink? = null
+        @Volatile
+        private var callGuardEventSink: EventChannel.EventSink? = null
 
         fun emitLiveSmsEvent(payload: Map<String, Any?>) {
             mainHandler.post {
                 liveSmsEventSink?.success(payload)
             }
         }
+
+        fun emitCallGuardEvent(payload: Map<String, Any?>) {
+            mainHandler.post {
+                callGuardEventSink?.success(payload)
+            }
+        }
     }
 
+    private val imageScanExecutor = Executors.newSingleThreadExecutor()
     private var initialSharedText: String? = null
     private var initialSmsTarget: String? = null
     private var sharedTextEventSink: EventChannel.EventSink? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingRoleResult: MethodChannel.Result? = null
+    private var pendingMediaProjectionResult: MethodChannel.Result? = null
+    private var pendingPickImageResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -113,6 +135,14 @@ class MainActivity : FlutterActivity() {
                         result.success(deleteSmsMessage(messageId))
                     }
                     "sendSms" -> handleSendSms(call, result)
+                    "getCallGuardStatus" -> result.success(buildCallGuardStatusMap())
+                    "requestOverlayPermission" -> handleRequestOverlayPermission(result)
+                    "startCallGuard" -> handleStartCallGuard(result)
+                    "stopCallGuard" -> {
+                        CallGuardService.stop(this)
+                        result.success(true)
+                    }
+                    "pickAndScanImage" -> handlePickAndScanImage(result)
                     else -> result.notImplemented()
                 }
             }
@@ -138,6 +168,27 @@ class MainActivity : FlutterActivity() {
                     liveSmsEventSink = null
                 }
             })
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, CALL_GUARD_EVENTS_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    callGuardEventSink = events
+                    if (CallGuardService.isRunning()) {
+                        CallGuardService.latestUpdate()?.let { latest ->
+                            mainHandler.post { events?.success(latest) }
+                        }
+                    }
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    callGuardEventSink = null
+                }
+            })
+    }
+
+    override fun onDestroy() {
+        imageScanExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun handleIncomingIntent(intent: Intent?, isColdStart: Boolean) {
@@ -329,10 +380,190 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_DEFAULT_SMS_ROLE) {
-            pendingRoleResult?.success(buildSmsStatusMap())
-            pendingRoleResult = null
+        when (requestCode) {
+            REQ_DEFAULT_SMS_ROLE -> {
+                pendingRoleResult?.success(buildSmsStatusMap())
+                pendingRoleResult = null
+            }
+            REQ_MEDIA_PROJECTION -> {
+                val pending = pendingMediaProjectionResult
+                pendingMediaProjectionResult = null
+                if (resultCode == RESULT_OK && data != null) {
+                    try {
+                        CallGuardService.start(this, resultCode, data)
+                        pending?.success(true)
+                    } catch (_: Exception) {
+                        pending?.success(false)
+                    }
+                } else {
+                    pending?.success(false)
+                }
+            }
+            REQ_PICK_IMAGE -> {
+                val pending = pendingPickImageResult
+                pendingPickImageResult = null
+                val imageUri = data?.data
+                if (resultCode != RESULT_OK || imageUri == null || pending == null) {
+                    pending?.success(null)
+                    return
+                }
+                scanPickedImageAsync(imageUri, pending)
+            }
         }
+    }
+
+    private fun canDrawOverlays(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Settings.canDrawOverlays(this)
+        } else {
+            true
+        }
+    }
+
+    private fun buildCallGuardStatusMap(): Map<String, Any> {
+        return mapOf(
+            "isRunning" to CallGuardService.isRunning(),
+            "hasOverlayPermission" to canDrawOverlays(),
+            "modelReady" to DeepfakeDetector.isModelAssetAvailable(this)
+        )
+    }
+
+    private fun handleRequestOverlayPermission(result: MethodChannel.Result) {
+        if (canDrawOverlays()) {
+            result.success(true)
+            return
+        }
+        try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+        } catch (_: Exception) {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+            }
+        }
+        result.success(false)
+    }
+
+    private fun handleStartCallGuard(result: MethodChannel.Result) {
+        if (CallGuardService.isRunning()) {
+            result.success(true)
+            return
+        }
+        try {
+            val projectionManager =
+                getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+            if (projectionManager == null) {
+                result.success(false)
+                return
+            }
+            pendingMediaProjectionResult?.success(false)
+            pendingMediaProjectionResult = result
+            @Suppress("DEPRECATION")
+            startActivityForResult(
+                projectionManager.createScreenCaptureIntent(),
+                REQ_MEDIA_PROJECTION
+            )
+        } catch (_: Exception) {
+            pendingMediaProjectionResult = null
+            result.success(false)
+        }
+    }
+
+    private fun handlePickAndScanImage(result: MethodChannel.Result) {
+        try {
+            val pickIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+            }
+            pendingPickImageResult?.success(null)
+            pendingPickImageResult = result
+            @Suppress("DEPRECATION")
+            startActivityForResult(pickIntent, REQ_PICK_IMAGE)
+        } catch (_: Exception) {
+            pendingPickImageResult = null
+            result.success(null)
+        }
+    }
+
+    private fun scanPickedImageAsync(uri: Uri, pendingResult: MethodChannel.Result) {
+        val appContext = applicationContext
+        try {
+            imageScanExecutor.execute {
+                var bitmap: Bitmap? = null
+                val scanResult: Map<String, Any>? = try {
+                    bitmap = decodeSampledBitmap(appContext, uri)
+                    if (bitmap != null) {
+                        DeepfakeDetector(appContext).use { detector ->
+                            detector.analyzeSingleBitmap(
+                                bitmap = bitmap,
+                                isRunning = CallGuardService.isRunning()
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    runCatching { bitmap?.recycle() }
+                }
+                mainHandler.post {
+                    runCatching { pendingResult.success(scanResult) }
+                }
+            }
+        } catch (_: Exception) {
+            mainHandler.post { runCatching { pendingResult.success(null) } }
+        }
+    }
+
+    private fun decodeSampledBitmap(context: Context, uri: Uri): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+        } ?: return null
+
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        var sampleSize = 1
+        while ((bounds.outWidth / sampleSize).toLong() * (bounds.outHeight / sampleSize).toLong() > MAX_DECODE_PIXELS) {
+            sampleSize *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+        } ?: return null
+
+        val rotationDegrees = try {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                when (
+                    ExifInterface(stream).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                ) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        } catch (_: Exception) {
+            0f
+        }
+
+        if (rotationDegrees == 0f) return raw
+
+        val matrix = Matrix().apply { postRotate(rotationDegrees) }
+        val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+        if (rotated !== raw) raw.recycle()
+        return rotated
     }
 
     private fun loadSmsThreads(): List<Map<String, Any?>> {

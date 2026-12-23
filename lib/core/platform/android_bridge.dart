@@ -6,6 +6,73 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 @immutable
+class CallGuardStatus {
+  const CallGuardStatus({
+    this.isRunning = false,
+    this.hasOverlayPermission = false,
+    this.modelReady = false,
+  });
+
+  final bool isRunning;
+  final bool hasOverlayPermission;
+  final bool modelReady;
+
+  factory CallGuardStatus.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const CallGuardStatus();
+    return CallGuardStatus(
+      isRunning: map['isRunning'] == true,
+      hasOverlayPermission: map['hasOverlayPermission'] == true,
+      modelReady: map['modelReady'] == true,
+    );
+  }
+}
+
+@immutable
+class CallGuardUpdate {
+  const CallGuardUpdate({
+    required this.isRunning,
+    required this.verdict,
+    required this.syntheticPercent,
+    required this.faceDeepfakePercent,
+    required this.aiVideoPercent,
+    required this.realPercent,
+    required this.faceDetected,
+    required this.latencyMs,
+    required this.framesAnalyzed,
+    required this.timestamp,
+  });
+
+  final bool isRunning;
+  /// One of: `idle`, `no_face`, `natural`, `caution`, `deepfake_alert`.
+  final String verdict;
+  final int syntheticPercent;
+  final int faceDeepfakePercent;
+  final int aiVideoPercent;
+  final int realPercent;
+  final bool faceDetected;
+  final int latencyMs;
+  final int framesAnalyzed;
+  final DateTime timestamp;
+
+  factory CallGuardUpdate.fromMap(Map<Object?, Object?> map) {
+    final ts = (map['timestamp'] as num?)?.toInt() ??
+        DateTime.now().millisecondsSinceEpoch;
+    return CallGuardUpdate(
+      isRunning: map['isRunning'] == true,
+      verdict: map['verdict'] as String? ?? 'idle',
+      syntheticPercent: (map['syntheticPercent'] as num?)?.toInt() ?? 0,
+      faceDeepfakePercent: (map['faceDeepfakePercent'] as num?)?.toInt() ?? 0,
+      aiVideoPercent: (map['aiVideoPercent'] as num?)?.toInt() ?? 0,
+      realPercent: (map['realPercent'] as num?)?.toInt() ?? 0,
+      faceDetected: map['faceDetected'] == true,
+      latencyMs: (map['latencyMs'] as num?)?.toInt() ?? 0,
+      framesAnalyzed: (map['framesAnalyzed'] as num?)?.toInt() ?? 0,
+      timestamp: DateTime.fromMillisecondsSinceEpoch(ts),
+    );
+  }
+}
+
+@immutable
 class SmsContact {
   const SmsContact({
     required this.name,
@@ -168,6 +235,7 @@ class AndroidBridge {
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
     EventChannel? smsEventChannel,
+    EventChannel? callGuardEventChannel,
     Future<Directory> Function()? tempDirProvider,
   })  : _methodChannel =
             methodChannel ?? const MethodChannel(bridgeChannelName),
@@ -175,12 +243,16 @@ class AndroidBridge {
             eventChannel ?? const EventChannel(sharedTextChannelName),
         _smsEventChannel =
             smsEventChannel ?? const EventChannel(smsEventsChannelName),
+        _callGuardEventChannel = callGuardEventChannel ??
+            const EventChannel(callGuardEventsChannelName),
         _tempDirProvider = tempDirProvider ?? getTemporaryDirectory;
 
   static const String bridgeChannelName = 'ph.pixel6.hinto_muna/bridge';
   static const String sharedTextChannelName =
       'ph.pixel6.hinto_muna/shared_text';
   static const String smsEventsChannelName = 'ph.pixel6.hinto_muna/sms_events';
+  static const String callGuardEventsChannelName =
+      'ph.pixel6.hinto_muna/call_guard_events';
   static const String _warningCardsSubdir = 'warning_cards';
   static const int _maxCachedCards = 5;
   static const int _maxPhoneLength = 32;
@@ -188,12 +260,15 @@ class AndroidBridge {
   final MethodChannel _methodChannel;
   final EventChannel _eventChannel;
   final EventChannel _smsEventChannel;
+  final EventChannel _callGuardEventChannel;
   final Future<Directory> Function() _tempDirProvider;
 
   StreamController<String>? _sharedTextController;
   StreamSubscription<dynamic>? _platformSubscription;
   StreamController<LiveSmsAlert>? _smsEventController;
   StreamSubscription<dynamic>? _smsPlatformSubscription;
+  StreamController<CallGuardUpdate>? _callGuardController;
+  StreamSubscription<dynamic>? _callGuardPlatformSubscription;
   bool _disposed = false;
 
   Stream<String> get incomingSharedTextStream {
@@ -212,6 +287,105 @@ class AndroidBridge {
       onCancel: _stopListeningToSms,
     );
     return _smsEventController!.stream;
+  }
+
+  Stream<CallGuardUpdate> get callGuardEventStream {
+    if (_disposed) return const Stream<CallGuardUpdate>.empty();
+    _callGuardController ??= StreamController<CallGuardUpdate>.broadcast(
+      onListen: _startListeningToCallGuard,
+      onCancel: _stopListeningToCallGuard,
+    );
+    return _callGuardController!.stream;
+  }
+
+  void _startListeningToCallGuard() {
+    if (_disposed || _callGuardPlatformSubscription != null) return;
+    try {
+      _callGuardPlatformSubscription =
+          _callGuardEventChannel.receiveBroadcastStream().listen(
+        (dynamic event) {
+          if (_disposed) return;
+          if (event is Map<Object?, Object?>) {
+            _callGuardController?.add(CallGuardUpdate.fromMap(event));
+          }
+        },
+        onError: (Object _, StackTrace _) {},
+      );
+    } on MissingPluginException {
+      // Safe fallback in tests.
+    } on PlatformException {
+      // Safe fallback.
+    }
+  }
+
+  void _stopListeningToCallGuard() {
+    final sub = _callGuardPlatformSubscription;
+    _callGuardPlatformSubscription = null;
+    if (sub != null) unawaited(sub.cancel().catchError((Object _) {}));
+  }
+
+  Future<CallGuardStatus> getCallGuardStatus() async {
+    if (_disposed) return const CallGuardStatus();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('getCallGuardStatus');
+      return CallGuardStatus.fromMap(map);
+    } on MissingPluginException {
+      return const CallGuardStatus();
+    } on PlatformException {
+      return const CallGuardStatus();
+    }
+  }
+
+  Future<bool> requestOverlayPermission() async {
+    if (_disposed) return false;
+    try {
+      final ok =
+          await _methodChannel.invokeMethod<bool>('requestOverlayPermission');
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> startCallGuard() async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('startCallGuard');
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> stopCallGuard() async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('stopCallGuard');
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<CallGuardUpdate?> pickAndScanImage() async {
+    if (_disposed) return null;
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('pickAndScanImage');
+      if (map == null) return null;
+      return CallGuardUpdate.fromMap(map);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
   }
 
   void _startListeningToPlatform() {
@@ -554,12 +728,16 @@ class AndroidBridge {
     _disposed = true;
     _stopListeningToPlatform();
     _stopListeningToSms();
+    _stopListeningToCallGuard();
     final c1 = _sharedTextController;
     _sharedTextController = null;
     if (c1 != null && !c1.isClosed) unawaited(c1.close());
     final c2 = _smsEventController;
     _smsEventController = null;
     if (c2 != null && !c2.isClosed) unawaited(c2.close());
+    final c3 = _callGuardController;
+    _callGuardController = null;
+    if (c3 != null && !c3.isClosed) unawaited(c3.close());
   }
 
   String _buildUniquePngFileName(String rawName) {

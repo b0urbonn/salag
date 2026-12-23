@@ -8,6 +8,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Optional offline runtime permission strictly for local contact names & autocomplete -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- On-device Video Call Deepfake Guard (MediaProjection screen scan + optional floating pill) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <uses-feature
         android:name="android.hardware.telephony"
@@ -95,6 +99,12 @@
                 <data android:scheme="mmsto" />
             </intent-filter>
         </service>
+
+        <!-- On-device Video Call Deepfake Guard foreground MediaProjection service -->
+        <service
+            android:name=".CallGuardService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
