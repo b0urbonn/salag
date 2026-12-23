@@ -524,7 +524,7 @@ void main() {
     expect(find.text('42 ms'), findsOneWidget);
 
     // Pop back to main shell -> center orb shows deepfake alert state
-    await tester.tap(find.text('Back'));
+    await tester.tap(find.bySemanticsLabel('Back'));
     await _settleFrames(tester);
     expect(find.byType(CallGuardScreen), findsNothing);
     expect(
@@ -952,7 +952,7 @@ void main() {
       isNull,
       reason: 'Overflow on CallGuardScreen (live telemetry)',
     );
-    await tester.tap(find.text('Back'));
+    await tester.tap(find.bySemanticsLabel('Back'));
     await _settleFrames(tester, ms: 250);
 
     // Also open SmsThreadScreen under 200% scaling

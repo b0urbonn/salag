@@ -275,7 +275,7 @@ class _CallGuardScreenState extends State<CallGuardScreen>
             ),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 48),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 640),
@@ -329,11 +329,11 @@ class _CallGuardScreenState extends State<CallGuardScreen>
                         StaggeredBlurReveal(
                           index: 3,
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
                             child: Text(
                               isTaglish
-                                  ? 'Pinapagana ng ScrollShield Stage-1 FP16 (EfficientNetV2 + SRM) nang lokal sa device mo.'
-                                  : 'Powered by ScrollShield Stage-1 FP16 (EfficientNetV2 + SRM) running locally on-device.',
+                                  ? 'Tumatakbo nang lokal sa phone mo. Hindi nagre-record o nag-a-upload ng video. Laging i-verify ang kausap sa live check.'
+                                  : 'Runs locally on your device. Video frames are never recorded or uploaded. Always verify unusual callers with a live check.',
                               textAlign: TextAlign.center,
                               style: AppTypography.meta.copyWith(
                                 fontSize: 12.5,
@@ -371,59 +371,48 @@ class _CallGuardTopBar extends StatelessWidget {
     final palette = context.palette;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 16, 6),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: Row(
             children: [
-              SpringButton(
-                onPressed: () => Navigator.of(context).maybePop(),
-                haptic: hapticsEnabled,
-                borderRadius: AppRadius.borderPill,
-                semanticLabel: backLabel,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: 48,
-                    minWidth: 48,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
+              Tooltip(
+                message: backLabel,
+                child: SpringButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  haptic: hapticsEnabled,
+                  borderRadius: AppRadius.borderPill,
+                  semanticLabel: backLabel,
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: palette.line,
+                        width: palette.cardBorderWidth,
+                      ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        PixelIcon(
-                          'arrow-right',
-                          size: 18,
-                          color: palette.ink,
-                          flipX: true,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          backLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.label.copyWith(
-                            fontSize: 14.5,
-                            color: palette.ink,
-                          ),
-                        ),
-                      ],
+                    alignment: Alignment.center,
+                    child: PixelIcon(
+                      'arrow-right',
+                      size: 18,
+                      color: palette.ink,
+                      flipX: true,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTypography.title.copyWith(
-                    fontSize: 17,
+                  style: AppTypography.h2.copyWith(
+                    fontSize: 20,
                     color: palette.ink,
                   ),
                 ),

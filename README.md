@@ -1,11 +1,12 @@
 # Hinto Muna
 
-Open-source Android SMS client and Philippine scam text checker. Built in Flutter and Kotlin to inspect suspicious messages locally on-device with zero `INTERNET` permission, no accounts, no ads, and no telemetry.
+Open-source Android SMS client, Philippine scam text checker, and live video-call deepfake guard. Built in Flutter and Kotlin to inspect suspicious messages and live video calls locally on-device with zero `INTERNET` permission, no accounts, no ads, and no telemetry.
 
 ## Features
 
 - **Messages**: Full Android SMS inbox that works as your Default SMS App (`ROLE_SMS`) or side-by-side as an incoming SMS listener. Includes live local scam alerts, two-way texting, local contact name lookup, conversation search, unread and scam-alert filters, and message or thread deletion.
 - **Check**: Paste suspicious text or forward it from the Android share sheet (`ACTION_SEND`) for a weighted breakdown of Philippine scam red flags in English or Taglish. Includes **Link X-Ray** to separate misleading subdomains from the actual registrable domain, copy non-clickable defanged domains, and optionally hand off a URL to VirusTotal in your external browser.
+- **Video Call Guard**: One-tap on-device deepfake detection during Messenger, WhatsApp, Viber, or Zoom video calls. Uses Android's native `MediaProjection` single-app/screen picker, bundled ML Kit Face Detection (`1.55x` face crop), and an uncompressed on-device TFLite FP16 temporal model (`scrollshield_stage1_detector_fp16.tflite`) with a draggable floating live HUD pill and one-shot screenshot/photo scanner.
 - **Emergency Rescue Kit**: Actionable checklists for four urgent scenarios (shared OTP/MPIN, clicked phishing link, sent money, or leaked ID/personal details), paired with Philippine agency hotlines (CICC 1326, PNP-ACG, NBI, NTC, GCash, Maya) and copyable incident report templates.
 - **Learn**: Offline directory of verified Philippine banks, e-wallets, couriers, telcos, and government agencies, common scam breakdowns, four golden rules, and an interactive **Spotter** quiz ("Real or Scam?").
 - **Warning Card**: Locally rendered `1080x1350` PNG warning card that strips raw message text, sender numbers, and contact names before sharing to family group chats via scoped `FileProvider`.
@@ -22,6 +23,9 @@ Hinto Muna never requests `android.permission.INTERNET`. All message scanning, r
 | `android.permission.RECEIVE_MMS` | For Default SMS role | Required by Android `ROLE_SMS` to register as a Default SMS App for incoming MMS WAP push broadcasts. |
 | `android.permission.POST_NOTIFICATIONS` | Android 13+ alerts | Displays incoming SMS notifications and scam warning banners. |
 | `android.permission.READ_CONTACTS` | Optional | Resolves phone numbers to local contact names in conversations, notifications, and New Message autocomplete. All SMS features still work if denied. |
+| `android.permission.FOREGROUND_SERVICE` & `FOREGROUND_SERVICE_MEDIA_PROJECTION` | For Video Call Guard | Runs the Android 14/15 foreground screen-capture service only while the user actively enables Video Call Guard. Frames are processed in-memory and never recorded or uploaded. |
+| `android.permission.SYSTEM_ALERT_WINDOW` | Optional (Call Guard) | Displays the draggable floating deepfake status pill over video call apps while Video Call Guard is active. |
+| `android.permission.ACCESS_NETWORK_STATE` | Transitive (ML Kit) | Added transitively by bundled `mlkit:face-detection`; grants no network access because `android.permission.INTERNET` is stripped in release builds. |
 
 ### Zero `INTERNET` Permission Guarantee
 
@@ -64,23 +68,27 @@ hinto-muna/
 │   └── rules/
 │       └── scam_rules_ph.json        # Bundled PH scam rules, 40 official domains, shorteners, suspicious TLDs
 ├── lib/
-│   ├── app.dart                      # App shell, 5-tab navigation, Share and sms: intent routing
+│   ├── app.dart                      # App shell, floating notched 4+1 dock, Share and sms: intent routing
 │   ├── core/
 │   │   ├── card/                     # Zero-PII PNG Warning Card renderer
 │   │   ├── data/                     # PH official directory, scam guides, rescue checklists, Spotter quiz data
 │   │   ├── l10n/                     # English and Taglish localization strings
 │   │   ├── models/                   # Immutable analysis, rule, and settings models
-│   │   ├── platform/                 # Android MethodChannel and EventChannel bridge
+│   │   ├── platform/                 # Android MethodChannel and EventChannel bridge (SMS + Call Guard)
 │   │   ├── rules/                    # Dart rule engine (scam_analyzer, url_inspector, link_xray, rule_config)
 │   │   └── storage/                  # Local SharedPreferences history and settings persistence
-│   ├── screens/                      # Check, Messages, New Message, SMS Thread, Result, History, Learn, Spotter, Emergency Rescue, Onboarding, Settings
+│   ├── screens/                      # Check, Messages, New Message, SMS Thread, Call Guard, Result, History, Learn, Spotter, Emergency Rescue, Onboarding, Settings
 │   ├── theme/                        # Design tokens and theme palettes
-│   └── widgets/                      # Link X-Ray card, risk meter, Bantay mascot, shared UI components
+│   └── widgets/                      # Concentric-notched dock, Link X-Ray card, risk meter, Bantay mascot, shared UI components
 ├── android/app/src/
 │   ├── main/
-│   │   ├── AndroidManifest.xml       # SMS/MMS/notification/contacts permissions and ROLE_SMS declarations
+│   │   ├── AndroidManifest.xml       # SMS/MMS/notification/contacts/MediaProjection/overlay permissions
+│   │   ├── assets/models/
+│   │   │   └── scrollshield_stage1_detector_fp16.tflite # Uncompressed on-device TFLite FP16 deepfake detector
 │   │   └── kotlin/ph/pixel6/hinto_muna/
-│   │       ├── MainActivity.kt       # Platform bridge, Telephony/Contacts queries, FileProvider sharing
+│   │       ├── MainActivity.kt       # Platform bridge, Telephony/Contacts queries, MediaProjection & FileProvider sharing
+│   │       ├── CallGuardService.kt   # Android 14/15 mediaProjection foreground service & draggable floating HUD pill
+│   │       ├── DeepfakeDetector.kt   # TFLite XNNPACK + ML Kit face-crop rolling temporal deepfake detector
 │   │       ├── SmsReceiver.kt        # Incoming SMS_DELIVER / SMS_RECEIVED receiver and notifications
 │   │       ├── OfflineScamEvaluator.kt # Native Kotlin mirror of PH scam rules for background SMS alerts
 │   │       └── MmsAndHeadlessServices.kt # ROLE_SMS MMS receiver and quick-reply service
