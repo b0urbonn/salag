@@ -246,6 +246,7 @@ class _ResultScreenState extends State<ResultScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 640),
                   child: SizedBox(
+                    width: double.infinity,
                     height: 48,
                     child: Stack(
                       alignment: Alignment.center,
