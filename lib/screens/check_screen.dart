@@ -8,6 +8,7 @@ import '../core/models/scam_models.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/bantay_mascot.dart';
 import '../widgets/big_text_toggle_pill.dart';
+import '../widgets/floating_pill_nav.dart';
 import '../widgets/pixel_icon.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
@@ -114,7 +115,12 @@ class _CheckScreenState extends State<CheckScreen> {
 
           return SingleChildScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 112),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              10,
+              20,
+              FloatingPillNav.bottomClearance(context),
+            ),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
@@ -528,11 +534,11 @@ class _CheckTopBar extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const HintoLogo(size: 24),
+              const SalagLogo(size: 24),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  'Hinto Muna',
+                  'Salag',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.title.copyWith(

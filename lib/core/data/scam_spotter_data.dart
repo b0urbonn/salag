@@ -203,14 +203,14 @@ class RescueAndTrainerData {
         ? 'Suspicious Link/Domain: [Paste defanged link here]'
         : 'Suspicious Link/Domain: $suspiciousDomain';
     return '''
-HINTO MUNA — CYBERCRIME REPORT SUMMARY
+SALAG — CYBERCRIME REPORT SUMMARY
 Date: $date
 Incident Type: ${scenario.reportCategory}
 Sender Number/Name: [Enter scammer number or handle]
 $linkLine
 Amount Lost (if any): PHP [Enter amount or 0]
 Transaction Ref No.: [Enter ref number if any]
-Notes: Received suspicious SMS/chat and flagged via Hinto Muna offline checker. Screenshots attached.
+Notes: Received suspicious SMS/chat and flagged via Salag offline checker. Screenshots attached.
 
 Submit to: CICC Hotline 1326 / PNP-ACG (02) 8414-1560 / NTC kontrascam@ntc.gov.ph
 '''.trim();

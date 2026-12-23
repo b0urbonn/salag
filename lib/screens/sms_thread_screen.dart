@@ -304,8 +304,8 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
           SnackBar(
             content: Text(
               isTl
-                  ? 'Gawing Default SMS App muna ang Hinto Muna para makabura.'
-                  : 'Set Hinto Muna as Default SMS App to delete conversations.',
+                  ? 'Gawing Default SMS App muna ang Salag para makabura.'
+                  : 'Set Salag as Default SMS App to delete conversations.',
             ),
           ),
         );
@@ -349,8 +349,8 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
           SnackBar(
             content: Text(
               isTl
-                  ? 'Gawing Default SMS App muna ang Hinto Muna para makabura.'
-                  : 'Set Hinto Muna as Default SMS App to delete messages.',
+                  ? 'Gawing Default SMS App muna ang Salag para makabura.'
+                  : 'Set Salag as Default SMS App to delete messages.',
             ),
           ),
         );
@@ -411,7 +411,7 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
                 ),
                 _SheetActionRow(
                   iconName: 'shield-check',
-                  label: isTl ? 'Suriin sa Hinto Muna' : 'Scan with Hinto Muna',
+                  label: isTl ? 'Suriin sa Salag' : 'Scan with Salag',
                   color: sheetPalette.brand,
                   onTap: () => Navigator.of(sheetCtx).pop(_MessageAction.scan),
                 ),

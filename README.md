@@ -1,19 +1,25 @@
-# Hinto Muna
+# Salag
+
+> **Deflect scams before they land.**
+> *Salagin ang scam bago mag-click, bago magbayad.*
 
 Open-source Android SMS client, Philippine scam text checker, and live video-call deepfake guard. Built in Flutter and Kotlin to inspect suspicious messages and live video calls locally on-device with zero `INTERNET` permission, no accounts, no ads, and no telemetry.
+
+*(Note: Salag preserves its legacy Android `applicationId` `ph.pixel6.hinto_muna` so existing installs upgrade seamlessly without uninstall conflicts.)*
 
 ## Features
 
 - **Messages**: Full Android SMS inbox that works as your Default SMS App (`ROLE_SMS`) or side-by-side as an incoming SMS listener. Includes live local scam alerts, two-way texting, local contact name lookup, conversation search, unread and scam-alert filters, and message or thread deletion.
 - **Check**: Paste suspicious text or forward it from the Android share sheet (`ACTION_SEND`) for a weighted breakdown of Philippine scam red flags in English or Taglish. Includes **Link X-Ray** to separate misleading subdomains from the actual registrable domain, copy non-clickable defanged domains, and optionally hand off a URL to VirusTotal in your external browser.
-- **Video Call Guard**: One-tap on-device deepfake detection during Messenger, WhatsApp, Viber, or Zoom video calls. Uses Android's native `MediaProjection` single-app/screen picker, bundled ML Kit Face Detection (`1.55x` face crop), and an uncompressed on-device TFLite FP16 temporal model (`scrollshield_stage1_detector_fp16.tflite`) with a draggable floating live HUD pill and one-shot screenshot/photo scanner.
+- **Video Call Guard**: One-tap on-device deepfake detection during Messenger, WhatsApp, Viber, or Zoom video calls. Uses Android's native `MediaProjection` single-app/screen picker, bundled ML Kit Face Detection (`1.55x` face crop), and an uncompressed on-device TFLite FP16 temporal model (`scrollshield_stage1_detector_fp16.tflite`) with a draggable floating live HUD pill, annotated face-region inspection, and one-shot screenshot/photo scanner.
+- **Unified History**: Chronological local history combining both text scam checks and Video Call / Photo deepfake scans on-device with quick filtering and one-tap deletion.
 - **Emergency Rescue Kit**: Actionable checklists for four urgent scenarios (shared OTP/MPIN, clicked phishing link, sent money, or leaked ID/personal details), paired with Philippine agency hotlines (CICC 1326, PNP-ACG, NBI, NTC, GCash, Maya) and copyable incident report templates.
 - **Learn**: Offline directory of verified Philippine banks, e-wallets, couriers, telcos, and government agencies, common scam breakdowns, four golden rules, and an interactive **Spotter** quiz ("Real or Scam?").
 - **Warning Card**: Locally rendered `1080x1350` PNG warning card that strips raw message text, sender numbers, and contact names before sharing to family group chats via scoped `FileProvider`.
 
 ## Permissions & Privacy
 
-Hinto Muna never requests `android.permission.INTERNET`. All message scanning, rule scoring, Link X-Ray dissection, and Warning Card rendering run locally on your phone.
+Salag never requests `android.permission.INTERNET`. All message scanning, rule scoring, Link X-Ray dissection, deepfake detection, and Warning Card rendering run locally on your phone.
 
 | Permission | Required | Purpose |
 | :--- | :--- | :--- |
@@ -61,9 +67,9 @@ flutter build apk --release --split-per-abi
 ## Architecture
 
 ```text
-hinto-muna/
+salag/ (repository directory: hinto-muna)
 ├── assets/
-│   ├── brand/                        # App icon and adaptive launcher vectors
+│   ├── brand/                        # Salag geometric mark, squircle, and Android adaptive vectors
 │   ├── icons/                        # Local SVG icon set
 │   └── rules/
 │       └── scam_rules_ph.json        # Bundled PH scam rules, 40 official domains, shorteners, suspicious TLDs
@@ -73,13 +79,13 @@ hinto-muna/
 │   │   ├── card/                     # Zero-PII PNG Warning Card renderer
 │   │   ├── data/                     # PH official directory, scam guides, rescue checklists, Spotter quiz data
 │   │   ├── l10n/                     # English and Taglish localization strings
-│   │   ├── models/                   # Immutable analysis, rule, and settings models
+│   │   ├── models/                   # Immutable analysis, rule, call-guard history, and settings models
 │   │   ├── platform/                 # Android MethodChannel and EventChannel bridge (SMS + Call Guard)
 │   │   ├── rules/                    # Dart rule engine (scam_analyzer, url_inspector, link_xray, rule_config)
 │   │   └── storage/                  # Local SharedPreferences history and settings persistence
 │   ├── screens/                      # Check, Messages, New Message, SMS Thread, Call Guard, Result, History, Learn, Spotter, Emergency Rescue, Onboarding, Settings
 │   ├── theme/                        # Design tokens and theme palettes
-│   └── widgets/                      # Concentric-notched dock, Link X-Ray card, risk meter, Bantay mascot, shared UI components
+│   └── widgets/                      # Concentric-notched dock, FaceRegionOverlay, Link X-Ray card, risk meter, Bantay mascot, shared UI components
 ├── android/app/src/
 │   ├── main/
 │   │   ├── AndroidManifest.xml       # SMS/MMS/notification/contacts/MediaProjection/overlay permissions
@@ -98,7 +104,7 @@ hinto-muna/
     ├── rules_engine_test.dart        # PH scam detection, allowlist, and false-positive guard tests
     ├── storage_and_card_test.dart    # Local persistence and Warning Card PII isolation tests
     ├── twists_test.dart              # Link X-Ray, Emergency Rescue, and Spotter tests
-    └── widget_test.dart              # UI flow, Messages tab, and 200% font-scale tests
+    └── widget_test.dart              # UI flow, Messages tab, Call Guard, Unified History, and 200% font-scale tests
 ```
 
 ## Contributing & Security

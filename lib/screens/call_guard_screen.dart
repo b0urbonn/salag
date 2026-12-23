@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../core/models/scam_models.dart';
 import '../core/platform/android_bridge.dart';
 import '../theme/app_tokens.dart';
+import '../widgets/face_region_overlay.dart';
 import '../widgets/pixel_icon.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
@@ -14,8 +15,9 @@ import '../widgets/surface_card.dart';
 
 /// Dedicated on-device Video Call Deepfake Guard screen.
 /// Starts Android MediaProjection capture + floating live HUD pill in 1 tap,
-/// streams live `CallGuardUpdate` telemetry, supports one-shot screenshot/photo
-/// scans, and provides live caller verification prompts.
+/// streams live `CallGuardUpdate` telemetry with annotated face-region overlay,
+/// supports one-shot screenshot/photo scans, shows recent call & photo scans,
+/// and provides live caller verification prompts.
 class CallGuardScreen extends StatefulWidget {
   const CallGuardScreen({
     super.key,
@@ -24,6 +26,10 @@ class CallGuardScreen extends StatefulWidget {
     this.initialStatus,
     this.initialUpdate,
     this.onRunningStateChanged,
+    this.callGuardHistory = const [],
+    this.onOpenHistory,
+    this.onPhotoScanCompleted,
+    this.onDeleteCallGuardEntry,
   });
 
   final AppSettings settings;
@@ -31,6 +37,10 @@ class CallGuardScreen extends StatefulWidget {
   final CallGuardStatus? initialStatus;
   final CallGuardUpdate? initialUpdate;
   final ValueChanged<bool>? onRunningStateChanged;
+  final List<CallGuardHistoryEntry> callGuardHistory;
+  final VoidCallback? onOpenHistory;
+  final ValueChanged<CallGuardUpdate>? onPhotoScanCompleted;
+  final ValueChanged<CallGuardHistoryEntry>? onDeleteCallGuardEntry;
 
   @override
   State<CallGuardScreen> createState() => _CallGuardScreenState();
@@ -197,6 +207,7 @@ class _CallGuardScreenState extends State<CallGuardScreen>
         _latestUpdate = result;
         _isOneShotResult = !_isRunning;
       });
+      widget.onPhotoScanCompleted?.call(result);
     } finally {
       if (mounted) {
         setState(() => _isScanningImage = false);
@@ -246,6 +257,21 @@ class _CallGuardScreenState extends State<CallGuardScreen>
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  void _openEntryDetail(CallGuardHistoryEntry entry) {
+    if (widget.settings.hapticsEnabled) {
+      HapticFeedback.selectionClick();
+    }
+    unawaited(
+      showCallGuardEntryDetailSheet(
+        context: context,
+        entry: entry,
+        isTaglish: _isTaglish,
+        hapticsEnabled: widget.settings.hapticsEnabled,
+        onDelete: widget.onDeleteCallGuardEntry,
+      ),
+    );
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -262,6 +288,8 @@ class _CallGuardScreenState extends State<CallGuardScreen>
     final showTelemetry =
         _isRunning || (_isOneShotResult && _latestUpdate != null);
     final textScale = MediaQuery.textScalerOf(context).scale(16) / 16.0;
+    final recentScans =
+        widget.callGuardHistory.take(3).toList(growable: false);
 
     return Scaffold(
       backgroundColor: palette.canvas,
@@ -272,6 +300,8 @@ class _CallGuardScreenState extends State<CallGuardScreen>
               backLabel: isTaglish ? 'Bumalik' : 'Back',
               title: isTaglish ? 'Bantay sa Video Call' : 'Video Call Guard',
               hapticsEnabled: haptics,
+              hasHistory: widget.callGuardHistory.isNotEmpty,
+              onOpenHistory: widget.onOpenHistory,
             ),
             Expanded(
               child: SingleChildScrollView(
@@ -314,20 +344,35 @@ class _CallGuardScreenState extends State<CallGuardScreen>
                             onAllow: _handleRequestOverlayPermission,
                           ),
                         ),
+
+                        // 3. Compact Recent Call & Photo Scans preview
+                        if (recentScans.isNotEmpty) ...[
+                          const SizedBox(height: 22),
+                          StaggeredBlurReveal(
+                            index: 2,
+                            child: _RecentCallScansSection(
+                              entries: recentScans,
+                              isTaglish: isTaglish,
+                              hapticsEnabled: haptics,
+                              onSeeAll: widget.onOpenHistory,
+                              onTapEntry: _openEntryDetail,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 22),
 
-                        // 3. Live Caller Verification Prompts
+                        // 4. Live Caller Verification Prompts
                         StaggeredBlurReveal(
-                          index: 2,
+                          index: recentScans.isNotEmpty ? 3 : 2,
                           child: _LiveCallerPromptsSection(
                             isTaglish: isTaglish,
                           ),
                         ),
                         const SizedBox(height: 20),
 
-                        // 4. Honest Quiet Footer Caption
+                        // 5. Honest Quiet Footer Caption
                         StaggeredBlurReveal(
-                          index: 3,
+                          index: recentScans.isNotEmpty ? 4 : 3,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 6),
                             child: Text(
@@ -360,11 +405,15 @@ class _CallGuardTopBar extends StatelessWidget {
     required this.backLabel,
     required this.title,
     required this.hapticsEnabled,
+    required this.hasHistory,
+    this.onOpenHistory,
   });
 
   final String backLabel;
   final String title;
   final bool hapticsEnabled;
+  final bool hasHistory;
+  final VoidCallback? onOpenHistory;
 
   @override
   Widget build(BuildContext context) {
@@ -417,85 +466,63 @@ class _CallGuardTopBar extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onOpenHistory != null) ...[
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: 'History',
+                  child: SpringButton(
+                    onPressed: onOpenHistory,
+                    haptic: hapticsEnabled,
+                    borderRadius: AppRadius.borderPill,
+                    semanticLabel: 'History',
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: palette.line,
+                          width: palette.cardBorderWidth,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          PixelIcon(
+                            'clock',
+                            size: 18,
+                            color: palette.ink,
+                          ),
+                          if (hasHistory)
+                            Positioned(
+                              right: -3,
+                              top: -3,
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: palette.brand,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: palette.surface,
+                                    width: 1.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
       ),
     );
-  }
-}
-
-class _VerdictVisual {
-  const _VerdictVisual({
-    required this.label,
-    required this.guidance,
-    required this.accent,
-    required this.tint,
-    required this.border,
-    required this.iconName,
-    required this.hasReading,
-  });
-
-  final String label;
-  final String guidance;
-  final Color accent;
-  final Color tint;
-  final Color border;
-  final String iconName;
-  final bool hasReading;
-
-  static _VerdictVisual resolve({
-    required CallGuardUpdate? update,
-    required AppPalette palette,
-    required bool isTaglish,
-  }) {
-    final verdict = update?.verdict ?? 'no_face';
-    return switch (verdict) {
-      'deepfake_alert' => _VerdictVisual(
-          label: isTaglish ? 'Senyales ng Deepfake' : 'Deepfake Signs',
-          guidance: isTaglish
-              ? 'May nakitang senyales ng pekeng mukha. Subukan ang live test sa ibaba.'
-              : 'Synthetic facial patterns detected. Try a live caller test below.',
-          accent: palette.riskHigh,
-          tint: palette.riskHighTint,
-          border: palette.riskHighBorder,
-          iconName: 'shield-alert',
-          hasReading: true,
-        ),
-      'caution' => _VerdictVisual(
-          label: isTaglish ? 'I-verify ang Kausap' : 'Check Caller',
-          guidance: isTaglish
-              ? 'May halo-halong senyales. Puwedeng dahil sa ilaw o filter — i-verify muna.'
-              : 'Mixed visual signals. Lighting or filters can affect scores — verify live.',
-          accent: palette.riskMedium,
-          tint: palette.riskMediumTint,
-          border: palette.riskMediumBorder,
-          iconName: 'alert-triangle',
-          hasReading: true,
-        ),
-      'natural' => _VerdictVisual(
-          label: 'Natural',
-          guidance: isTaglish
-              ? 'Mukhang natural ang galaw ng mukha at texture sa video.'
-              : 'Face motion and skin texture look consistent with a live camera.',
-          accent: palette.riskLow,
-          tint: palette.riskLowTint,
-          border: palette.riskLowBorder,
-          iconName: 'shield-check',
-          hasReading: true,
-        ),
-      _ => _VerdictVisual(
-          label: isTaglish ? 'Naghahanap ng mukha...' : 'Looking for face...',
-          guidance: isTaglish
-              ? 'Panatilihing kita ang mukha ng kausap sa screen para masuri.'
-              : 'Keep the caller’s face visible on screen to evaluate frames.',
-          accent: palette.brand,
-          tint: palette.brandTint,
-          border: palette.brandBorder,
-          iconName: 'scan-face',
-          hasReading: false,
-        ),
-    };
   }
 }
 
@@ -534,19 +561,19 @@ class _MonitorHeroCard extends StatelessWidget {
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final onDangerInk = palette.isDark ? palette.canvas : palette.surface;
     final visual = showTelemetry
-        ? _VerdictVisual.resolve(
-            update: update,
+        ? CallGuardVerdictMeta.resolve(
+            verdict: update?.verdict ?? 'no_face',
             palette: palette,
             isTaglish: isTaglish,
+            isLiveRunning: isRunning,
           )
         : null;
 
     final int syntheticPercent = (update?.syntheticPercent ?? 0).clamp(0, 100);
-    final int filledSegments = (visual == null ||
-            !visual.hasReading ||
-            syntheticPercent == 0)
-        ? 0
-        : (syntheticPercent / 10).ceil().clamp(1, 10);
+    final int filledSegments =
+        (visual == null || !visual.hasReading || syntheticPercent == 0)
+            ? 0
+            : (syntheticPercent / 10).ceil().clamp(1, 10);
 
     return SurfaceCard(
       radius: 22,
@@ -673,7 +700,27 @@ class _MonitorHeroCard extends StatelessWidget {
                   ),
               ],
             ),
+            const SizedBox(height: 12),
+
+            // Annotated Face-Box & Capture Region Overlay
+            FaceRegionOverlay(
+              verdict: update?.verdict ?? 'no_face',
+              faceDetected: update?.faceDetected ?? false,
+              syntheticPercent: syntheticPercent,
+              faceBox: update?.faceBox,
+              cropBox: update?.cropBox,
+              imageWidth: update?.imageWidth ?? 0,
+              imageHeight: update?.imageHeight ?? 0,
+              regionLabel: update?.regionLabel ?? '',
+              captureScope: update?.captureScope ??
+                  (isRunning ? '' : 'Photo / Screenshot'),
+              previewImagePath: update?.previewImagePath,
+              isLive: isRunning,
+              isTaglish: isTaglish,
+              maxHeight: 196,
+            ),
             const SizedBox(height: 14),
+
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -744,7 +791,7 @@ class _MonitorHeroCard extends StatelessWidget {
             Semantics(
               label: visual.hasReading
                   ? 'Synthetic risk $syntheticPercent percent'
-                  : 'Looking for face',
+                  : visual.label,
               child: Row(
                 children: List.generate(10, (index) {
                   final isFilled = index < filledSegments;
@@ -843,6 +890,194 @@ class _MonitorHeroCard extends StatelessWidget {
             onPressed: isScanningImage ? null : onPickAndScanImage,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _RecentCallScansSection extends StatelessWidget {
+  const _RecentCallScansSection({
+    required this.entries,
+    required this.isTaglish,
+    required this.hapticsEnabled,
+    required this.onTapEntry,
+    this.onSeeAll,
+  });
+
+  final List<CallGuardHistoryEntry> entries;
+  final bool isTaglish;
+  final bool hapticsEnabled;
+  final ValueChanged<CallGuardHistoryEntry> onTapEntry;
+  final VoidCallback? onSeeAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                (isTaglish
+                        ? 'MGA HULING CALL AT PHOTO SCAN'
+                        : 'RECENT CALL & PHOTO SCANS')
+                    .toUpperCase(),
+                style: AppTypography.eyebrow.copyWith(color: palette.muted),
+              ),
+            ),
+            if (onSeeAll != null)
+              SpringButton(
+                onPressed: onSeeAll,
+                haptic: hapticsEnabled,
+                borderRadius: AppRadius.borderPill,
+                semanticLabel: isTaglish ? 'Tingnan lahat' : 'See all',
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        isTaglish ? 'Tingnan lahat' : 'See all',
+                        style: AppTypography.label.copyWith(
+                          fontSize: 13.5,
+                          color: palette.brand,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      PixelIcon(
+                        'chevron-right',
+                        size: 15,
+                        color: palette.brand,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SurfaceCard(
+          padding: EdgeInsets.zero,
+          radius: AppRadius.lg,
+          child: ClipRRect(
+            borderRadius: AppRadius.borderLg,
+            child: Column(
+              children: [
+                for (var i = 0; i < entries.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      indent: 72,
+                      color: palette.line,
+                    ),
+                  _RecentCallScanRow(
+                    entry: entries[i],
+                    isTaglish: isTaglish,
+                    onTap: () => onTapEntry(entries[i]),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RecentCallScanRow extends StatelessWidget {
+  const _RecentCallScanRow({
+    required this.entry,
+    required this.isTaglish,
+    required this.onTap,
+  });
+
+  final CallGuardHistoryEntry entry;
+  final bool isTaglish;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final meta = CallGuardVerdictMeta.resolve(
+      verdict: entry.verdict,
+      palette: palette,
+      isTaglish: isTaglish,
+      isLiveRunning: false,
+    );
+    final subtitleText = entry.regionLabel.isNotEmpty
+        ? entry.regionLabel
+        : (entry.captureScope.isNotEmpty ? entry.captureScope : meta.label);
+    final badgeText = meta.hasReading
+        ? '${entry.syntheticPercent.clamp(0, 100)}%'
+        : meta.shortBadge;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              FaceRegionThumbnail(entry: entry, size: 46),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      formatCallGuardSourceTitle(entry, isTaglish: isTaglish),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.label.copyWith(
+                        fontSize: 14,
+                        color: palette.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitleText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.meta.copyWith(
+                        fontSize: 12.5,
+                        color: palette.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: meta.tint,
+                  borderRadius: AppRadius.borderPill,
+                ),
+                child: Text(
+                  badgeText,
+                  style: AppTypography.monoSmall.copyWith(
+                    color: meta.accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              PixelIcon(
+                'chevron-right',
+                size: 15,
+                color: palette.muted,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

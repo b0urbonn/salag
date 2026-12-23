@@ -19,7 +19,7 @@ class WarningCardRenderer {
   static const ui.Color _bulletCardBorder = ui.Color(0xFFE6ECE8);
   static const ui.Color _pillBg = ui.Color(0xFFEBF0ED);
   static const ui.Color _pillBorder = ui.Color(0xFFD5DFD9);
-  static const ui.Color _brandTeal = ui.Color(0xFF0B6E5C);
+  static const ui.Color _brandTeal = ui.Color(0xFF0A6B52);
   static const ui.Color _ink = ui.Color(0xFF101613);
   static const ui.Color _bodyInk = ui.Color(0xFF1A241F);
   static const ui.Color _mutedInk = ui.Color(0xFF55615A);
@@ -87,9 +87,9 @@ class WarningCardRenderer {
     const contentWidth = width - 208.0; // 872px
     const contentRight = contentLeft + contentWidth;
 
-    // 3. Top brand bar: Shield+Pause mark + "HINTO MUNA" + "OFFLINE SCAM CHECK" pill.
+    // 3. Top brand bar: Salag deflection mark + "SALAG" + "OFFLINE SCAM CHECK" pill.
     const topBarTop = 94.0;
-    _drawShieldPauseMark(
+    _drawSalagMark(
       canvas,
       origin: const ui.Offset(contentLeft, topBarTop),
       size: 56,
@@ -97,7 +97,7 @@ class WarningCardRenderer {
     );
 
     final brandParagraph = _buildParagraph(
-      text: 'HINTO MUNA',
+      text: 'SALAG',
       fontFamily: 'InterTight',
       fontSize: 25,
       fontWeight: ui.FontWeight.w800,
@@ -671,8 +671,8 @@ class WarningCardRenderer {
     return noticeTop;
   }
 
-  /// Hand-drawn Hinto Muna Shield + Pause mark matching `assets/brand/hinto_muna_mark.svg`.
-  void _drawShieldPauseMark(
+  /// Hand-drawn Salag geometric deflection emblem matching `assets/brand/salag_mark.svg`.
+  void _drawSalagMark(
     ui.Canvas canvas, {
     required ui.Offset origin,
     required double size,
@@ -684,27 +684,36 @@ class WarningCardRenderer {
     canvas.scale(scale, scale);
 
     final path = ui.Path()
-      ..fillType = ui.PathFillType.evenOdd
-      // Outer shield silhouette
-      ..moveTo(256, 68)
-      ..lineTo(412, 126)
-      ..cubicTo(420, 129, 424, 137, 424, 146)
-      ..lineTo(424, 248)
-      ..cubicTo(424, 342, 356, 410, 264, 446)
-      ..cubicTo(259, 448, 253, 448, 248, 446)
-      ..cubicTo(156, 410, 88, 342, 88, 248)
-      ..lineTo(88, 146)
-      ..cubicTo(88, 137, 92, 129, 100, 126)
-      ..lineTo(256, 68)
+      // Upper deflection blade
+      ..moveTo(416, 152)
+      ..lineTo(256, 60)
+      ..lineTo(96, 152)
+      ..lineTo(96, 248)
+      ..lineTo(164, 287)
+      ..lineTo(196, 232)
+      ..lineTo(160, 211)
+      ..lineTo(160, 189)
+      ..lineTo(256, 134)
+      ..lineTo(384, 208)
       ..close()
-      // Left pause cutout bar
-      ..addRRect(
-        ui.RRect.fromLTRBR(192, 176, 240, 314, const ui.Radius.circular(16)),
-      )
-      // Right pause cutout bar
-      ..addRRect(
-        ui.RRect.fromLTRBR(272, 176, 320, 314, const ui.Radius.circular(16)),
-      );
+      // Lower shelter blade
+      ..moveTo(96, 360)
+      ..lineTo(256, 452)
+      ..lineTo(416, 360)
+      ..lineTo(416, 264)
+      ..lineTo(348, 225)
+      ..lineTo(316, 280)
+      ..lineTo(352, 301)
+      ..lineTo(352, 323)
+      ..lineTo(256, 378)
+      ..lineTo(128, 304)
+      ..close()
+      // Central vigilance eye core
+      ..moveTo(256, 228)
+      ..lineTo(304, 256)
+      ..lineTo(256, 284)
+      ..lineTo(208, 256)
+      ..close();
 
     canvas.drawPath(path, ui.Paint()..color = color);
     canvas.restore();

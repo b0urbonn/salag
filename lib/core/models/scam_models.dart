@@ -250,9 +250,9 @@ class WarningCardPayload {
     }
 
     final headline = switch (result.riskLevel) {
-      RiskLevel.high => 'Hinto Muna: May red flags ang text na ito',
-      RiskLevel.medium => 'Hinto Muna: May kahina-hinala sa text na ito',
-      RiskLevel.low => 'Hinto Muna: Paalala bago mag-click o magbayad',
+      RiskLevel.high => 'Salag: May red flags ang text na ito',
+      RiskLevel.medium => 'Salag: May kahina-hinala sa text na ito',
+      RiskLevel.low => 'Salag: Paalala bago mag-click o magbayad',
     };
 
     final bullets = topLabels.isNotEmpty
@@ -272,7 +272,7 @@ class WarningCardPayload {
       secondaryAction:
           'I-verify muna sa opisyal na app o hotline bago mag-reply o magbayad.',
       footerNotice:
-          'Walang personal data sa card na ito · Checked offline gamit ang Hinto Muna',
+          'Walang personal data sa card na ito · Checked offline gamit ang Salag',
     );
   }
 }
@@ -457,6 +457,182 @@ class AppSettings {
       quizBestStreak: (json['quizBestStreak'] as num?)?.toInt() ?? 0,
       quizTotalAnswered: (json['quizTotalAnswered'] as num?)?.toInt() ?? 0,
       quizTotalCorrect: (json['quizTotalCorrect'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// Immutable normalized rectangle (`0.0..1.0` relative to source image dimensions)
+/// used for annotated face bounding boxes (`faceBox`) and 1.55x analysis ROIs (`cropBox`).
+@immutable
+class NormalizedRectBox {
+  const NormalizedRectBox({
+    required this.left,
+    required this.top,
+    required this.right,
+    required this.bottom,
+  });
+
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
+
+  double get width => (right - left).clamp(0.0, 1.0);
+  double get height => (bottom - top).clamp(0.0, 1.0);
+  double get centerX => ((left + right) / 2).clamp(0.0, 1.0);
+  double get centerY => ((top + bottom) / 2).clamp(0.0, 1.0);
+  double get areaRatio => (width * height).clamp(0.0, 1.0);
+  bool get isValid => width > 0.001 && height > 0.001;
+
+  Map<String, dynamic> toJson() => {
+        'left': left,
+        'top': top,
+        'right': right,
+        'bottom': bottom,
+      };
+
+  factory NormalizedRectBox.fromJson(Map<String, dynamic> json) {
+    return fromMap(json) ??
+        const NormalizedRectBox(left: 0, top: 0, right: 0, bottom: 0);
+  }
+
+  static NormalizedRectBox? fromMap(Object? raw) {
+    if (raw is! Map) return null;
+    final left = (raw['left'] as num?)?.toDouble();
+    final top = (raw['top'] as num?)?.toDouble();
+    final right = (raw['right'] as num?)?.toDouble();
+    final bottom = (raw['bottom'] as num?)?.toDouble();
+    if (left == null || top == null || right == null || bottom == null) {
+      return null;
+    }
+    if (!left.isFinite || !top.isFinite || !right.isFinite || !bottom.isFinite) {
+      return null;
+    }
+    final cl = left.clamp(0.0, 1.0);
+    final ct = top.clamp(0.0, 1.0);
+    final cr = right.clamp(0.0, 1.0);
+    final cb = bottom.clamp(0.0, 1.0);
+    if (cr <= cl || cb <= ct) return null;
+    return NormalizedRectBox(left: cl, top: ct, right: cr, bottom: cb);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NormalizedRectBox &&
+          other.left == left &&
+          other.top == top &&
+          other.right == right &&
+          other.bottom == bottom;
+
+  @override
+  int get hashCode => Object.hash(left, top, right, bottom);
+}
+
+/// Persisted on-device history entry for a Video Call Guard live session or
+/// one-shot Photo / Screenshot deepfake scan.
+@immutable
+class CallGuardHistoryEntry {
+  const CallGuardHistoryEntry({
+    required this.id,
+    required this.source,
+    required this.verdict,
+    required this.syntheticPercent,
+    required this.faceDeepfakePercent,
+    required this.aiVideoPercent,
+    required this.realPercent,
+    required this.faceDetected,
+    required this.framesAnalyzed,
+    this.durationSeconds = 0,
+    required this.latencyMs,
+    required this.timestamp,
+    this.faceBox,
+    this.cropBox,
+    this.imageWidth = 0,
+    this.imageHeight = 0,
+    this.regionLabel = '',
+    this.captureScope = '',
+    this.previewImagePath,
+  });
+
+  final String id;
+
+  /// Either `'live_call'` or `'photo_scan'`.
+  final String source;
+
+  /// One of: `idle`, `no_face`, `natural`, `caution`, `deepfake_alert`.
+  final String verdict;
+  final int syntheticPercent;
+  final int faceDeepfakePercent;
+  final int aiVideoPercent;
+  final int realPercent;
+  final bool faceDetected;
+  final int framesAnalyzed;
+  final int durationSeconds;
+  final int latencyMs;
+  final DateTime timestamp;
+  final NormalizedRectBox? faceBox;
+  final NormalizedRectBox? cropBox;
+  final int imageWidth;
+  final int imageHeight;
+  final String regionLabel;
+  final String captureScope;
+  final String? previewImagePath;
+
+  bool get isLiveCall => source == 'live_call';
+  bool get isPhotoScan => source == 'photo_scan';
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'source': source,
+        'verdict': verdict,
+        'syntheticPercent': syntheticPercent,
+        'faceDeepfakePercent': faceDeepfakePercent,
+        'aiVideoPercent': aiVideoPercent,
+        'realPercent': realPercent,
+        'faceDetected': faceDetected,
+        'framesAnalyzed': framesAnalyzed,
+        'durationSeconds': durationSeconds,
+        'latencyMs': latencyMs,
+        'timestamp': timestamp.toIso8601String(),
+        'faceBox': faceBox?.toJson(),
+        'cropBox': cropBox?.toJson(),
+        'imageWidth': imageWidth,
+        'imageHeight': imageHeight,
+        'regionLabel': regionLabel,
+        'captureScope': captureScope,
+        'previewImagePath': previewImagePath,
+      };
+
+  factory CallGuardHistoryEntry.fromJson(Map<String, dynamic> json) {
+    final rawPreview = (json['previewImagePath'] as String?)?.trim();
+    final rawSource = (json['source'] as String?)?.trim();
+    final source =
+        (rawSource == 'live_call' || rawSource == 'photo_scan')
+            ? rawSource!
+            : 'photo_scan';
+    return CallGuardHistoryEntry(
+      id: json['id'] as String? ?? '',
+      source: source,
+      verdict: json['verdict'] as String? ?? 'no_face',
+      syntheticPercent: (json['syntheticPercent'] as num?)?.toInt() ?? 0,
+      faceDeepfakePercent: (json['faceDeepfakePercent'] as num?)?.toInt() ?? 0,
+      aiVideoPercent: (json['aiVideoPercent'] as num?)?.toInt() ?? 0,
+      realPercent: (json['realPercent'] as num?)?.toInt() ?? 0,
+      faceDetected: json['faceDetected'] == true,
+      framesAnalyzed: (json['framesAnalyzed'] as num?)?.toInt() ?? 0,
+      durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 0,
+      latencyMs: (json['latencyMs'] as num?)?.toInt() ?? 0,
+      timestamp: DateTime.tryParse(json['timestamp'] as String? ?? '') ??
+          DateTime.now(),
+      faceBox: NormalizedRectBox.fromMap(json['faceBox']),
+      cropBox: NormalizedRectBox.fromMap(json['cropBox']),
+      imageWidth: (json['imageWidth'] as num?)?.toInt() ?? 0,
+      imageHeight: (json['imageHeight'] as num?)?.toInt() ?? 0,
+      regionLabel: (json['regionLabel'] as String? ?? '').trim(),
+      captureScope: (json['captureScope'] as String? ?? '').trim(),
+      previewImagePath:
+          (rawPreview == null || rawPreview.isEmpty) ? null : rawPreview,
     );
   }
 }

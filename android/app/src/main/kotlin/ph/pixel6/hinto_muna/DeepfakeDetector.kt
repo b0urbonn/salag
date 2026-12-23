@@ -52,6 +52,7 @@ class DeepfakeDetector(context: Context) : Closeable {
         private const val SCENE_CUT_STRIDE = 97 * CHANNELS
 
         private const val UI_SCROLL_SKIP_THRESHOLD = 0.62f
+        private const val SINGLE_IMAGE_UI_SCROLL_SKIP_THRESHOLD = 0.85f
         private const val DEEPFAKE_ALERT_THRESHOLD = 0.58f
         private const val CAUTION_THRESHOLD = 0.36f
         private const val FACE_DETECT_TIMEOUT_MS = 2500L
@@ -68,6 +69,28 @@ class DeepfakeDetector(context: Context) : Closeable {
             }
         }
     }
+
+    private data class NormalizedBox(
+        val left: Double,
+        val top: Double,
+        val right: Double,
+        val bottom: Double,
+    ) {
+        fun toMap(): Map<String, Double> = mapOf(
+            "left" to left,
+            "top" to top,
+            "right" to right,
+            "bottom" to bottom
+        )
+    }
+
+    private data class FrameExtraction(
+        val faceDetected: Boolean,
+        val faceBox: NormalizedBox?,
+        val cropBox: NormalizedBox,
+        val imageWidth: Int,
+        val imageHeight: Int,
+    )
 
     private val lock = Any()
     @Volatile
@@ -141,12 +164,15 @@ class DeepfakeDetector(context: Context) : Closeable {
      * temporal ring buffer, scene-cut reset, and EMA smoothing (`alpha = 0.62`).
      * Caller remains responsible for recycling [bitmap].
      */
-    fun analyzeVideoFrame(bitmap: Bitmap): Map<String, Any> {
+    fun analyzeVideoFrame(
+        bitmap: Bitmap,
+        captureScope: String = "Full screen"
+    ): Map<String, Any?> {
         synchronized(lock) {
             check(!closed) { "DeepfakeDetector has been closed." }
             val startMs = SystemClock.elapsedRealtime()
 
-            val faceDetected = extractNormalizedFrame(
+            val extraction = extractNormalizedFrame(
                 source = bitmap,
                 outFloats = frameScratch,
                 stripChrome = true,
@@ -224,8 +250,10 @@ class DeepfakeDetector(context: Context) : Closeable {
 
             return buildResultMap(
                 isRunning = true,
+                isSingleImage = false,
                 probs = probs,
-                faceDetected = faceDetected,
+                extraction = extraction,
+                captureScope = captureScope,
                 latencyMs = latencyMs,
                 framesCount = framesAnalyzed
             )
@@ -237,18 +265,18 @@ class DeepfakeDetector(context: Context) : Closeable {
      * Fills all 4 temporal slots with the single image without mutating the live rolling buffer.
      * Caller remains responsible for recycling [bitmap].
      */
-    fun analyzeSingleBitmap(bitmap: Bitmap, isRunning: Boolean = false): Map<String, Any> {
+    fun analyzeSingleBitmap(bitmap: Bitmap, isRunning: Boolean = false): Map<String, Any?> {
         synchronized(lock) {
             check(!closed) { "DeepfakeDetector has been closed." }
             val startMs = SystemClock.elapsedRealtime()
 
             val isTallScreenshot = bitmap.height > (bitmap.width * 1.35f)
             val singleFrame = FloatArray(FRAME_FLOATS)
-            val faceDetected = extractNormalizedFrame(
+            val extraction = extractNormalizedFrame(
                 source = bitmap,
                 outFloats = singleFrame,
                 stripChrome = isTallScreenshot,
-                retryFullFrameOnNoFace = isTallScreenshot
+                retryFullFrameOnNoFace = true
             )
 
             singleFloatView.clear()
@@ -262,8 +290,10 @@ class DeepfakeDetector(context: Context) : Closeable {
 
             return buildResultMap(
                 isRunning = isRunning,
+                isSingleImage = true,
                 probs = probs,
-                faceDetected = faceDetected,
+                extraction = extraction,
+                captureScope = "Photo / Screenshot",
                 latencyMs = latencyMs,
                 framesCount = 1
             )
@@ -299,52 +329,82 @@ class DeepfakeDetector(context: Context) : Closeable {
      * 1.55x square around the largest detected face (or centered square viewport fallback),
      * scales to 192x192, and fills [outFloats] with normalized `[0.0f .. 1.0f]` RGB.
      *
-     * Returns `true` if a face was detected, `false` otherwise.
+     * Returns [FrameExtraction] with normalized `faceBox` and `cropBox` in the original
+     * uncropped [source] coordinate system (`0.0..1.0`).
      */
     private fun extractNormalizedFrame(
         source: Bitmap,
         outFloats: FloatArray,
         stripChrome: Boolean,
         retryFullFrameOnNoFace: Boolean
-    ): Boolean {
+    ): FrameExtraction {
         val srcW = source.width
         val srcH = source.height
         if (srcW <= 0 || srcH <= 0) {
             outFloats.fill(0f)
-            return false
+            return FrameExtraction(
+                faceDetected = false,
+                faceBox = null,
+                cropBox = NormalizedBox(0.0, 0.0, 1.0, 1.0),
+                imageWidth = srcW.coerceAtLeast(0),
+                imageHeight = srcH.coerceAtLeast(0)
+            )
         }
 
+        var topOffset = 0
         val chromeCropped: Bitmap = if (stripChrome && srcH >= 20) {
             val topCrop = (srcH * TOP_CHROME_FRACTION).roundToInt().coerceIn(0, srcH - 2)
             val bottomCrop = (srcH * BOTTOM_CHROME_FRACTION).roundToInt().coerceIn(0, srcH - topCrop - 1)
             val usableH = (srcH - topCrop - bottomCrop).coerceAtLeast(1)
+            topOffset = topCrop
             Bitmap.createBitmap(source, 0, topCrop, srcW, usableH)
         } else {
             source
         }
 
         var cropSource: Bitmap = chromeCropped
+        var activeTopOffset = topOffset
         var largestFace: Rect? = detectLargestFace(chromeCropped)
         if (largestFace == null && retryFullFrameOnNoFace && chromeCropped !== source) {
             val fullFace = detectLargestFace(source)
             if (fullFace != null) {
                 largestFace = fullFace
                 cropSource = source
+                activeTopOffset = 0
             }
         }
 
         val faceDetected = largestFace != null
+        var faceBox: NormalizedBox? = null
+        var cropBox = NormalizedBox(0.0, 0.0, 1.0, 1.0)
         var squareCrop: Bitmap? = null
         var scaled192: Bitmap? = null
         try {
             val w = cropSource.width
             val h = cropSource.height
             val (cropLeft, cropTop, side) = if (largestFace != null) {
+                val faceLeftPx = largestFace.left.coerceIn(0, w - 1)
+                val faceTopPx = largestFace.top.coerceIn(0, h - 1)
+                val faceRightPx = largestFace.right.coerceIn(faceLeftPx + 1, w)
+                val faceBottomPx = largestFace.bottom.coerceIn(faceTopPx + 1, h)
+                faceBox = NormalizedBox(
+                    left = (faceLeftPx.toDouble() / srcW.toDouble()).coerceIn(0.0, 1.0),
+                    top = ((faceTopPx + activeTopOffset).toDouble() / srcH.toDouble()).coerceIn(0.0, 1.0),
+                    right = (faceRightPx.toDouble() / srcW.toDouble()).coerceIn(0.0, 1.0),
+                    bottom = ((faceBottomPx + activeTopOffset).toDouble() / srcH.toDouble()).coerceIn(0.0, 1.0)
+                )
                 computeFaceSquareCrop(w, h, largestFace)
             } else {
                 val s = minOf(w, h).coerceAtLeast(1)
                 Triple(((w - s) / 2).coerceIn(0, w - s), ((h - s) / 2).coerceIn(0, h - s), s)
             }
+
+            cropBox = NormalizedBox(
+                left = (cropLeft.toDouble() / srcW.toDouble()).coerceIn(0.0, 1.0),
+                top = ((cropTop + activeTopOffset).toDouble() / srcH.toDouble()).coerceIn(0.0, 1.0),
+                right = ((cropLeft + side).toDouble() / srcW.toDouble()).coerceIn(0.0, 1.0),
+                bottom = ((cropTop + side + activeTopOffset).toDouble() / srcH.toDouble()).coerceIn(0.0, 1.0)
+            )
 
             squareCrop = if (cropLeft == 0 && cropTop == 0 && side == w && side == h) {
                 cropSource
@@ -378,7 +438,13 @@ class DeepfakeDetector(context: Context) : Closeable {
             }
         }
 
-        return faceDetected
+        return FrameExtraction(
+            faceDetected = faceDetected,
+            faceBox = faceBox,
+            cropBox = cropBox,
+            imageWidth = srcW,
+            imageHeight = srcH
+        )
     }
 
     private fun detectLargestFace(bitmap: Bitmap): Rect? {
@@ -419,25 +485,77 @@ class DeepfakeDetector(context: Context) : Closeable {
         return Triple(cropLeft, cropTop, side)
     }
 
+    private fun buildRegionLabel(
+        faceDetected: Boolean,
+        faceBox: NormalizedBox?,
+        isSingleImage: Boolean,
+        isRunning: Boolean
+    ): String {
+        if (!faceDetected || faceBox == null) {
+            return if (isSingleImage || !isRunning) {
+                "No face found in image"
+            } else {
+                "Scanning screen · No face yet"
+            }
+        }
+
+        val cx = ((faceBox.left + faceBox.right) * 0.5).coerceIn(0.0, 1.0)
+        val cy = ((faceBox.top + faceBox.bottom) * 0.5).coerceIn(0.0, 1.0)
+        val faceAreaFraction = ((faceBox.right - faceBox.left) * (faceBox.bottom - faceBox.top))
+            .coerceIn(0.0, 1.0)
+        val coveragePct = (faceAreaFraction * 100.0).roundToInt().coerceIn(1, 100)
+
+        val vertical = when {
+            cy < 0.38 -> "Upper"
+            cy > 0.62 -> "Lower"
+            else -> "Middle"
+        }
+        val horizontal = when {
+            cx < 0.36 -> "left"
+            cx > 0.64 -> "right"
+            else -> "center"
+        }
+        val location = if (vertical == "Middle" && horizontal == "center") {
+            "Center"
+        } else {
+            "$vertical-$horizontal"
+        }
+        return "$location · ${coveragePct}% of frame"
+    }
+
     private fun buildResultMap(
         isRunning: Boolean,
+        isSingleImage: Boolean,
         probs: FloatArray,
-        faceDetected: Boolean,
+        extraction: FrameExtraction,
+        captureScope: String,
         latencyMs: Int,
         framesCount: Int
-    ): Map<String, Any> {
+    ): Map<String, Any?> {
         val realProb = probs[0]
         val aiVideoProb = probs[1]
         val faceDeepfakeProb = probs[2]
         val uiScrollProb = probs[3]
         val syntheticScore = (aiVideoProb + faceDeepfakeProb).coerceIn(0f, 1f)
+        val uiScrollSkipThreshold = if (isSingleImage) {
+            SINGLE_IMAGE_UI_SCROLL_SKIP_THRESHOLD
+        } else {
+            UI_SCROLL_SKIP_THRESHOLD
+        }
 
         val verdict = when {
-            !faceDetected || uiScrollProb >= UI_SCROLL_SKIP_THRESHOLD -> "no_face"
+            !extraction.faceDetected || uiScrollProb >= uiScrollSkipThreshold -> "no_face"
             syntheticScore >= DEEPFAKE_ALERT_THRESHOLD -> "deepfake_alert"
             syntheticScore >= CAUTION_THRESHOLD -> "caution"
             else -> "natural"
         }
+
+        val regionLabel = buildRegionLabel(
+            faceDetected = extraction.faceDetected,
+            faceBox = extraction.faceBox,
+            isSingleImage = isSingleImage,
+            isRunning = isRunning
+        )
 
         return mapOf(
             "isRunning" to isRunning,
@@ -446,10 +564,17 @@ class DeepfakeDetector(context: Context) : Closeable {
             "faceDeepfakePercent" to (faceDeepfakeProb * 100f).roundToInt().coerceIn(0, 100),
             "aiVideoPercent" to (aiVideoProb * 100f).roundToInt().coerceIn(0, 100),
             "realPercent" to (realProb * 100f).roundToInt().coerceIn(0, 100),
-            "faceDetected" to faceDetected,
+            "faceDetected" to extraction.faceDetected,
             "latencyMs" to latencyMs,
             "framesAnalyzed" to framesCount,
-            "timestamp" to System.currentTimeMillis()
+            "timestamp" to System.currentTimeMillis(),
+            "faceBox" to extraction.faceBox?.toMap(),
+            "cropBox" to extraction.cropBox.toMap(),
+            "imageWidth" to extraction.imageWidth,
+            "imageHeight" to extraction.imageHeight,
+            "regionLabel" to regionLabel,
+            "captureScope" to captureScope,
+            "sessionEnded" to false
         )
     }
 

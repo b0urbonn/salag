@@ -17,6 +17,7 @@ import 'package:hinto_muna/screens/call_guard_screen.dart';
 import 'package:hinto_muna/screens/history_screen.dart';
 import 'package:hinto_muna/screens/sms_thread_screen.dart';
 import 'package:hinto_muna/widgets/bantay_mascot.dart';
+import 'package:hinto_muna/widgets/face_region_overlay.dart';
 import 'package:hinto_muna/widgets/floating_pill_nav.dart';
 
 class _FakeAndroidBridge extends AndroidBridge {
@@ -59,6 +60,8 @@ class _FakeAndroidBridge extends AndroidBridge {
   int stopCallGuardCalls = 0;
   int overlayRequestCalls = 0;
   int pickAndScanCalls = 0;
+  final List<String> deletedCallGuardPreviews = [];
+  int clearCallGuardPreviewsCalls = 0;
 
   void emitWarmShare(String text) {
     _shareController.add(text);
@@ -123,6 +126,18 @@ class _FakeAndroidBridge extends AndroidBridge {
   Future<CallGuardUpdate?> pickAndScanImage() async {
     pickAndScanCalls++;
     return oneShotScanResult;
+  }
+
+  @override
+  Future<bool> deleteCallGuardPreview(String path) async {
+    deletedCallGuardPreviews.add(path);
+    return true;
+  }
+
+  @override
+  Future<bool> clearCallGuardPreviews() async {
+    clearCallGuardPreviewsCalls++;
+    return true;
   }
 
   @override
@@ -205,7 +220,7 @@ class _FakeAndroidBridge extends AndroidBridge {
   Future<bool> shareWarningCardPng({
     required Uint8List pngBytes,
     required String captionText,
-    String fileName = 'hinto_muna_warning_card.png',
+    String fileName = 'salag_warning_card.png',
   }) async {
     lastSharedPngBytes = pngBytes;
     lastSharedCaption = captionText;
@@ -279,7 +294,7 @@ void main() {
 
     // Step 0: Open-canvas welcome in natural English
     expect(find.byType(BantayMascot), findsOneWidget);
-    expect(find.textContaining('Pause before'), findsOneWidget);
+    expect(find.textContaining('Deflect scams'), findsOneWidget);
     expect(find.text('Skip'), findsOneWidget);
 
     // Step 1: Make it comfortable -> pick Dark theme
@@ -289,7 +304,7 @@ void main() {
     await tester.tap(find.text('Dark'));
     await _settleFrames(tester, ms: 300);
 
-    // Step 2: Try a live scan -> tap Scan Sample Text -> Start Using Hinto Muna
+    // Step 2: Try a live scan -> tap Scan Sample Text -> Start Using Salag
     await tester.tap(find.text('Continue'));
     await _settleFrames(tester, ms: 450);
     expect(find.text('Try a live scan'), findsOneWidget);
@@ -297,10 +312,10 @@ void main() {
     await _settleFrames(tester, ms: 650);
     expect(find.textContaining('HIGH RISK'), findsOneWidget);
 
-    await tester.tap(find.text('Start Using Hinto Muna'));
+    await tester.tap(find.text('Start Using Salag'));
     await _settleFrames(tester);
 
-    expect(find.text('Pause before you click.'), findsOneWidget);
+    expect(find.text('Deflect scams before they land.'), findsOneWidget);
     final saved = await store.loadSettings();
     expect(saved.onboardingCompleted, isTrue);
     expect(saved.themeId, AppThemeId.gabi);
@@ -329,7 +344,7 @@ void main() {
     await _settleFrames(tester);
 
     // Check screen + 4 flanking tabs + center Call Guard orb + top-bar History clock
-    expect(find.text('Hinto Muna'), findsOneWidget);
+    expect(find.text('Salag'), findsOneWidget);
     expect(find.text('Fake GCash'), findsOneWidget);
     expect(_navTab('Check'), findsOneWidget);
     expect(_navTab('Messages'), findsOneWidget);
@@ -458,6 +473,22 @@ void main() {
         latencyMs: 56,
         framesAnalyzed: 1,
         timestamp: DateTime.now(),
+        faceBox: const NormalizedRectBox(
+          left: 0.28,
+          top: 0.18,
+          right: 0.68,
+          bottom: 0.56,
+        ),
+        cropBox: const NormalizedRectBox(
+          left: 0.16,
+          top: 0.08,
+          right: 0.80,
+          bottom: 0.66,
+        ),
+        imageWidth: 720,
+        imageHeight: 1280,
+        regionLabel: 'Upper-center · 24% of frame',
+        captureScope: 'Photo / Screenshot',
       ),
     );
     addTearDown(bridge.dispose);
@@ -486,6 +517,7 @@ void main() {
     expect(find.text('Hand-Wave Test'), findsOneWidget);
     expect(find.text('Side-Profile Test'), findsOneWidget);
     expect(find.text('Secret Question'), findsOneWidget);
+    expect(find.byTooltip('History'), findsOneWidget);
 
     // Allow overlay permission -> flips to Enabled
     await tester.tap(find.text('Allow'));
@@ -500,7 +532,7 @@ void main() {
     expect(find.text('Stop Call Guard'), findsOneWidget);
     expect(find.text('Looking for face...'), findsOneWidget);
 
-    // Stream live Deepfake Signs (78%) telemetry update
+    // Stream live Deepfake Signs (78%) telemetry update with annotated face region
     bridge.emitCallGuardUpdate(
       CallGuardUpdate(
         isRunning: true,
@@ -513,10 +545,30 @@ void main() {
         latencyMs: 42,
         framesAnalyzed: 12,
         timestamp: DateTime.now(),
+        faceBox: const NormalizedRectBox(
+          left: 0.24,
+          top: 0.20,
+          right: 0.72,
+          bottom: 0.64,
+        ),
+        cropBox: const NormalizedRectBox(
+          left: 0.12,
+          top: 0.10,
+          right: 0.84,
+          bottom: 0.74,
+        ),
+        imageWidth: 360,
+        imageHeight: 720,
+        regionLabel: 'Center · 28% of frame',
+        captureScope: 'Single app (360×720)',
       ),
     );
     await _settleFrames(tester, ms: 300);
 
+    expect(find.byType(FaceRegionOverlay), findsOneWidget);
+    expect(find.text('FACE · 78%'), findsOneWidget);
+    expect(find.text('Center · 28% of frame'), findsOneWidget);
+    expect(find.text('Single app (360×720)'), findsOneWidget);
     expect(find.text('Deepfake Signs'), findsOneWidget);
     expect(find.text('78%'), findsOneWidget);
     expect(find.text('64%'), findsOneWidget);
@@ -538,16 +590,257 @@ void main() {
     expect(find.text('Deepfake Signs'), findsOneWidget);
     expect(find.text('78%'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Stop Call Guard'));
+    await _settleFrames(tester, ms: 200);
     await tester.tap(find.text('Stop Call Guard'));
-    await _settleFrames(tester, ms: 250);
+    await _settleFrames(tester, ms: 350);
     expect(bridge.stopCallGuardCalls, 1);
     expect(find.text('Start Call Guard'), findsOneWidget);
+    // Live session automatically saved into Recent Call & Photo Scans
+    expect(find.text('RECENT CALL & PHOTO SCANS'), findsOneWidget);
+    expect(find.textContaining('Live Call Guard'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Scan a Screenshot or Photo'));
+    await _settleFrames(tester, ms: 200);
+    await tester.tap(find.text('Scan a Screenshot or Photo'));
+    await _settleFrames(tester, ms: 350);
+    expect(bridge.pickAndScanCalls, 1);
+    expect(find.byType(FaceRegionOverlay), findsOneWidget);
+    expect(find.text('FACE · 49%'), findsOneWidget);
+    expect(find.text('Upper-center · 24% of frame'), findsAtLeastNWidgets(1));
+    expect(find.text('Photo / Screenshot'), findsOneWidget);
+    expect(find.text('Check Caller'), findsOneWidget);
+    expect(find.text('49%'), findsAtLeastNWidgets(1));
+    expect(find.text('Photo Deepfake Scan'), findsOneWidget);
+  });
+
+  testWidgets(
+      'CallGuardScreen static photo scan with no face shows "No face detected" instead of "Looking for face..."',
+      (tester) async {
+    final analyzer = await _loadRealAnalyzer();
+    final store = LocalStore();
+    await store.saveSettings(
+      const AppSettings(onboardingCompleted: true, scanAnimationEnabled: false),
+    );
+    final bridge = _FakeAndroidBridge(
+      oneShotScanResult: CallGuardUpdate(
+        isRunning: false,
+        verdict: 'no_face',
+        syntheticPercent: 0,
+        faceDeepfakePercent: 0,
+        aiVideoPercent: 0,
+        realPercent: 0,
+        faceDetected: false,
+        latencyMs: 28,
+        framesAnalyzed: 1,
+        timestamp: DateTime.now(),
+        imageWidth: 720,
+        imageHeight: 1280,
+        regionLabel: 'No face found in image',
+        captureScope: 'Photo / Screenshot',
+      ),
+    );
+    addTearDown(bridge.dispose);
+
+    await tester.pumpWidget(
+      HintoMunaApp(
+        analyzer: analyzer,
+        store: store,
+        androidBridge: bridge,
+        warningCardRenderer: const _FastCardRenderer(),
+        skipOnboarding: true,
+      ),
+    );
+    await _settleFrames(tester);
+
+    await tester.tap(find.bySemanticsLabel('Call Guard'));
+    await _settleFrames(tester);
 
     await tester.tap(find.text('Scan a Screenshot or Photo'));
+    await _settleFrames(tester, ms: 300);
+
+    expect(find.byType(FaceRegionOverlay), findsOneWidget);
+    expect(find.text('No face detected'), findsAtLeastNWidgets(1));
+    expect(
+      find.textContaining('This detector checks faces for deepfake signs.'),
+      findsOneWidget,
+    );
+    expect(find.text('Looking for face...'), findsNothing);
+    expect(find.text('No face found in image'), findsAtLeastNWidgets(1));
+  });
+
+  testWidgets(
+      'Unified History merges text scans + Call Guard live & photo scans, filters cleanly, opens detail sheet, and deletes previews',
+      (tester) async {
+    final analyzer = await _loadRealAnalyzer();
+    final store = LocalStore();
+    await store.saveSettings(
+      const AppSettings(onboardingCompleted: true, scanAnimationEnabled: false),
+    );
+    final bridge = _FakeAndroidBridge(
+      oneShotScanResult: CallGuardUpdate(
+        isRunning: false,
+        verdict: 'deepfake_alert',
+        syntheticPercent: 83,
+        faceDeepfakePercent: 71,
+        aiVideoPercent: 12,
+        realPercent: 17,
+        faceDetected: true,
+        latencyMs: 51,
+        framesAnalyzed: 1,
+        timestamp: DateTime.now(),
+        faceBox: const NormalizedRectBox(
+          left: 0.25,
+          top: 0.2,
+          right: 0.7,
+          bottom: 0.65,
+        ),
+        cropBox: const NormalizedRectBox(
+          left: 0.14,
+          top: 0.1,
+          right: 0.81,
+          bottom: 0.75,
+        ),
+        imageWidth: 720,
+        imageHeight: 1280,
+        regionLabel: 'Upper-center · 26% of frame',
+        captureScope: 'Photo / Screenshot',
+        previewImagePath: '/app_private/call_guard_previews/cg_photo_99.jpg',
+      ),
+    );
+    addTearDown(bridge.dispose);
+
+    await tester.pumpWidget(
+      HintoMunaApp(
+        analyzer: analyzer,
+        store: store,
+        androidBridge: bridge,
+        warningCardRenderer: const _FastCardRenderer(),
+        skipOnboarding: true,
+      ),
+    );
+    await _settleFrames(tester);
+
+    // 1. Run a text scan (Fake GCash) -> returns to Check
+    await tester.scrollUntilVisible(
+      find.text('Fake GCash'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Fake GCash'));
+    await _settleFrames(tester);
+    await tester.tap(find.text('Back'));
+    await _settleFrames(tester);
+
+    // 2. Open Call Guard -> run live session + stop, then run photo scan
+    await tester.tap(find.bySemanticsLabel('Call Guard'));
+    await _settleFrames(tester);
+
+    await tester.tap(find.text('Start Call Guard'));
+    await _settleFrames(tester, ms: 200);
+    bridge.emitCallGuardUpdate(
+      CallGuardUpdate(
+        isRunning: true,
+        verdict: 'natural',
+        syntheticPercent: 9,
+        faceDeepfakePercent: 5,
+        aiVideoPercent: 4,
+        realPercent: 91,
+        faceDetected: true,
+        latencyMs: 36,
+        framesAnalyzed: 24,
+        timestamp: DateTime.now(),
+        faceBox: const NormalizedRectBox(
+          left: 0.3,
+          top: 0.22,
+          right: 0.68,
+          bottom: 0.60,
+        ),
+        cropBox: const NormalizedRectBox(
+          left: 0.2,
+          top: 0.12,
+          right: 0.78,
+          bottom: 0.70,
+        ),
+        imageWidth: 360,
+        imageHeight: 720,
+        regionLabel: 'Center · 21% of frame',
+        captureScope: 'Full screen (360×720)',
+        previewImagePath: '/app_private/call_guard_previews/cg_live_1.jpg',
+      ),
+    );
+    await _settleFrames(tester, ms: 200);
+    await tester.ensureVisible(find.text('Stop Call Guard'));
+    await _settleFrames(tester, ms: 150);
+    await tester.tap(find.text('Stop Call Guard'));
     await _settleFrames(tester, ms: 250);
-    expect(bridge.pickAndScanCalls, 1);
-    expect(find.text('Check Caller'), findsOneWidget);
-    expect(find.text('49%'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Scan a Screenshot or Photo'));
+    await _settleFrames(tester, ms: 150);
+    await tester.tap(find.text('Scan a Screenshot or Photo'));
+    await _settleFrames(tester, ms: 250);
+
+    // 3. Open Unified History directly from CallGuardScreen top-bar clock button
+    await tester.tap(find.byTooltip('History'));
+    await _settleFrames(tester);
+
+    expect(find.byType(HistoryScreen), findsOneWidget);
+    expect(find.text('All'), findsOneWidget);
+    expect(find.text('Texts'), findsOneWidget);
+    expect(find.text('Call & Photo'), findsOneWidget);
+
+    // All tab shows both Text check and Call/Photo scans together
+    expect(find.text('Photo Deepfake Scan'), findsOneWidget);
+    expect(find.text('Upper-center · 26% of frame'), findsOneWidget);
+    expect(find.textContaining('Live Call Guard'), findsOneWidget);
+    expect(find.textContaining('gcash-verify.xyz'), findsOneWidget);
+
+    // Filter -> Texts only
+    await tester.tap(find.text('Texts'));
+    await _settleFrames(tester, ms: 200);
+    expect(find.textContaining('gcash-verify.xyz'), findsOneWidget);
+    expect(find.text('Photo Deepfake Scan'), findsNothing);
+
+    // Filter -> Call & Photo only
+    await tester.tap(find.text('Call & Photo'));
+    await _settleFrames(tester, ms: 200);
+    expect(find.text('Photo Deepfake Scan'), findsOneWidget);
+    expect(find.textContaining('Live Call Guard'), findsOneWidget);
+    expect(find.textContaining('gcash-verify.xyz'), findsNothing);
+
+    // Tap Photo Deepfake Scan -> opens detail sheet with FaceRegionOverlay + Delete
+    await tester.tap(find.text('Photo Deepfake Scan'));
+    await _settleFrames(tester, ms: 350);
+    expect(find.byType(FaceRegionOverlay), findsOneWidget);
+    expect(find.text('FACE · 83%'), findsOneWidget);
+    expect(find.text('71%'), findsOneWidget);
+    expect(find.text('51 ms'), findsOneWidget);
+
+    // Delete single photo scan from detail sheet -> invokes deleteCallGuardPreview
+    await tester.ensureVisible(find.text('Delete'));
+    await _settleFrames(tester, ms: 150);
+    await tester.tap(find.text('Delete'));
+    await _settleFrames(tester, ms: 300);
+    await tester.tap(find.text('Delete').last);
+    await _settleFrames(tester, ms: 350);
+
+    expect(
+      bridge.deletedCallGuardPreviews,
+      contains('/app_private/call_guard_previews/cg_photo_99.jpg'),
+    );
+    expect(find.text('Photo Deepfake Scan'), findsNothing);
+    expect((await store.loadCallGuardHistory()).length, 1);
+
+    // Clear all -> empties both text & call/photo history + invokes clearCallGuardPreviews
+    await tester.tap(find.text('Clear all'));
+    await _settleFrames(tester, ms: 250);
+    await tester.tap(find.text('Clear all').last);
+    await _settleFrames(tester, ms: 350);
+
+    expect(find.text('No checks yet'), findsOneWidget);
+    expect(await store.loadHistory(), isEmpty);
+    expect(await store.loadCallGuardHistory(), isEmpty);
+    expect(bridge.clearCallGuardPreviewsCalls, 1);
   });
 
   testWidgets(
@@ -640,13 +933,20 @@ void main() {
     );
     await _settleFrames(tester);
 
-    // 1. Open standalone Messages tab
+    // 1. Open standalone Messages tab & verify Start chat FAB clears FloatingPillNav
     await tester.tap(_navTab('Messages'));
     await _settleFrames(tester);
 
     expect(find.text('GCash Promo'), findsOneWidget);
     expect(find.text('SCAM'), findsOneWidget);
     expect(find.text('BDO Unibank'), findsOneWidget);
+    final fabRect = tester.getRect(find.byType(FloatingActionButton));
+    final navRect = tester.getRect(find.byType(FloatingPillNav));
+    expect(
+      fabRect.bottom,
+      lessThan(navRect.top),
+      reason: 'Start chat FAB must sit cleanly above FloatingPillNav dock',
+    );
 
     // 2. Verify History screen is 100% separate (ZERO SMS messages in History)
     await tester.tap(_navTab('Check'));
@@ -715,7 +1015,7 @@ void main() {
     await tester.longPress(find.text('Hello po, kamusta kayo?'));
     await _settleFrames(tester, ms: 350);
     expect(find.text('Copy text'), findsOneWidget);
-    expect(find.text('Scan with Hinto Muna'), findsOneWidget);
+    expect(find.text('Scan with Salag'), findsOneWidget);
     expect(find.text('Delete message'), findsOneWidget);
 
     await tester.tap(find.text('Delete message'));
@@ -838,6 +1138,43 @@ void main() {
         scanAnimationEnabled: false,
       ),
     );
+    await store.saveCheck(
+      analyzer.analyze(
+        'GCash Alert: verify at gcash-verify.xyz and send OTP now!',
+        source: 'paste',
+      ),
+    );
+    await store.saveCallGuardScan(
+      CallGuardHistoryEntry(
+        id: 'cg-scale-1',
+        source: 'photo_scan',
+        verdict: 'deepfake_alert',
+        syntheticPercent: 78,
+        faceDeepfakePercent: 64,
+        aiVideoPercent: 14,
+        realPercent: 22,
+        faceDetected: true,
+        framesAnalyzed: 1,
+        latencyMs: 42,
+        timestamp: DateTime.now(),
+        faceBox: const NormalizedRectBox(
+          left: 0.25,
+          top: 0.18,
+          right: 0.72,
+          bottom: 0.62,
+        ),
+        cropBox: const NormalizedRectBox(
+          left: 0.14,
+          top: 0.08,
+          right: 0.83,
+          bottom: 0.72,
+        ),
+        imageWidth: 720,
+        imageHeight: 1280,
+        regionLabel: 'Upper-center · 24% of frame',
+        captureScope: 'Photo / Screenshot',
+      ),
+    );
 
     final now = DateTime.now();
     const scamAddr = '+639171112222';
@@ -912,15 +1249,31 @@ void main() {
       );
     }
 
-    // Open HistoryScreen via top-bar clock button under 200% scaling
+    // Open Unified HistoryScreen via top-bar clock button under 200% scaling
     await tester.tap(find.byTooltip('History'));
     await _settleFrames(tester, ms: 250);
     expect(find.byType(HistoryScreen), findsOneWidget);
+    expect(find.text('Photo Deepfake Scan'), findsOneWidget);
     expect(tester.takeException(), isNull, reason: 'Overflow on HistoryScreen');
+
+    // Open Call Guard detail sheet under 200% scaling
+    await tester.tap(find.text('Photo Deepfake Scan'));
+    await _settleFrames(tester, ms: 250);
+    expect(find.byType(FaceRegionOverlay), findsOneWidget);
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'Overflow on Call Guard detail sheet',
+    );
+    await tester.ensureVisible(find.text('Close'));
+    await _settleFrames(tester, ms: 150);
+    await tester.tap(find.text('Close'));
+    await _settleFrames(tester, ms: 250);
+
     await tester.tap(find.text('Back'));
     await _settleFrames(tester, ms: 250);
 
-    // Open CallGuardScreen via center orb under 200% scaling (idle + live alert)
+    // Open CallGuardScreen via center orb under 200% scaling (idle + live alert with FaceRegionOverlay)
     await tester.tap(find.bySemanticsLabel('Call Guard'));
     await _settleFrames(tester, ms: 250);
     expect(find.byType(CallGuardScreen), findsOneWidget);
@@ -942,11 +1295,28 @@ void main() {
         latencyMs: 42,
         framesAnalyzed: 9,
         timestamp: DateTime.now(),
+        faceBox: const NormalizedRectBox(
+          left: 0.24,
+          top: 0.18,
+          right: 0.72,
+          bottom: 0.62,
+        ),
+        cropBox: const NormalizedRectBox(
+          left: 0.12,
+          top: 0.08,
+          right: 0.84,
+          bottom: 0.72,
+        ),
+        imageWidth: 360,
+        imageHeight: 720,
+        regionLabel: 'Upper-center · 24% of frame',
+        captureScope: 'Single app (360×720)',
       ),
     );
     await _settleFrames(tester, ms: 250);
+    expect(find.byType(FaceRegionOverlay), findsOneWidget);
     expect(find.text('Deepfake Signs'), findsOneWidget);
-    expect(find.text('78%'), findsOneWidget);
+    expect(find.text('78%'), findsAtLeastNWidgets(1));
     expect(
       tester.takeException(),
       isNull,

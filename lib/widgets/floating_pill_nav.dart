@@ -54,6 +54,18 @@ class FloatingPillNav extends StatelessWidget {
   static const double _indicatorInset = 5.0;
   static const double _centerSlotWidth = 82.0;
 
+  /// Total vertical space occupied by the floating notched pill dock plus the
+  /// device's bottom safe-area inset (`bottomInset + 96.0`).
+  static double dockReservedHeight(BuildContext context) {
+    return MediaQuery.paddingOf(context).bottom + _bottomGap + _dockHeight;
+  }
+
+  /// Scrollable bottom padding so content clears the floating notched pill
+  /// dock comfortably without colliding (`bottomInset + 120.0` by default).
+  static double bottomClearance(BuildContext context, {double extra = 24.0}) {
+    return dockReservedHeight(context) + extra;
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;

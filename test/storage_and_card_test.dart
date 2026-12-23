@@ -233,11 +233,108 @@ void main() {
       // Wrong top-level JSON types also fail gracefully.
       SharedPreferences.setMockInitialValues(<String, Object>{
         LocalStore.historyKey: '{"unexpected": true}',
+        LocalStore.callGuardHistoryKey: '{"unexpected": true}',
         LocalStore.settingsKey: '[1, 2, 3]',
       });
 
       expect(await store.loadHistory(), isEmpty);
+      expect(await store.loadCallGuardHistory(), isEmpty);
       expect((await store.loadSettings()).bigTextMode, isFalse);
+    });
+
+    test('persists, caps (100), deletes, and clears CallGuardHistoryEntry cleanly',
+        () async {
+      final store = LocalStore();
+
+      final photoEntry = CallGuardHistoryEntry(
+        id: 'cg-photo-1',
+        source: 'photo_scan',
+        verdict: 'caution',
+        syntheticPercent: 49,
+        faceDeepfakePercent: 31,
+        aiVideoPercent: 18,
+        realPercent: 51,
+        faceDetected: true,
+        framesAnalyzed: 1,
+        durationSeconds: 0,
+        latencyMs: 56,
+        timestamp: DateTime(2026, 12, 23, 10, 0),
+        faceBox: const NormalizedRectBox(
+          left: 0.25,
+          top: 0.18,
+          right: 0.65,
+          bottom: 0.58,
+        ),
+        cropBox: const NormalizedRectBox(
+          left: 0.14,
+          top: 0.08,
+          right: 0.76,
+          bottom: 0.68,
+        ),
+        imageWidth: 720,
+        imageHeight: 1280,
+        regionLabel: 'Upper-center · 24% of frame',
+        captureScope: 'Photo / Screenshot',
+        previewImagePath: '/data/local/cg_photo_1.jpg',
+      );
+      final liveEntry = CallGuardHistoryEntry(
+        id: 'cg-live-1',
+        source: 'live_call',
+        verdict: 'deepfake_alert',
+        syntheticPercent: 78,
+        faceDeepfakePercent: 64,
+        aiVideoPercent: 14,
+        realPercent: 22,
+        faceDetected: true,
+        framesAnalyzed: 38,
+        durationSeconds: 42,
+        latencyMs: 41,
+        timestamp: DateTime(2026, 12, 23, 11, 0),
+        regionLabel: 'Center · 28% of frame',
+        captureScope: 'Single app (360×720)',
+      );
+
+      await store.saveCallGuardScan(photoEntry);
+      final saved = await store.saveCallGuardScan(liveEntry);
+      expect(saved.map((e) => e.id).toList(), ['cg-live-1', 'cg-photo-1']);
+
+      final reloaded = await store.loadCallGuardHistory();
+      expect(reloaded.length, 2);
+      expect(reloaded.first.durationSeconds, 42);
+      expect(reloaded.first.framesAnalyzed, 38);
+      expect(reloaded.last.faceBox, photoEntry.faceBox);
+      expect(reloaded.last.cropBox, photoEntry.cropBox);
+      expect(reloaded.last.regionLabel, 'Upper-center · 24% of frame');
+      expect(reloaded.last.previewImagePath, '/data/local/cg_photo_1.jpg');
+
+      final afterDelete = await store.deleteCallGuardScan('cg-live-1');
+      expect(afterDelete.map((e) => e.id).toList(), ['cg-photo-1']);
+
+      await store.clearCallGuardHistory();
+      expect(await store.loadCallGuardHistory(), isEmpty);
+
+      // Verify 100-item cap
+      for (var i = 1; i <= 108; i++) {
+        await store.saveCallGuardScan(
+          CallGuardHistoryEntry(
+            id: 'cg-cap-$i',
+            source: 'photo_scan',
+            verdict: 'natural',
+            syntheticPercent: 6,
+            faceDeepfakePercent: 4,
+            aiVideoPercent: 2,
+            realPercent: 94,
+            faceDetected: true,
+            framesAnalyzed: 1,
+            latencyMs: 32,
+            timestamp: DateTime(2026, 12, 23, 0, i),
+          ),
+        );
+      }
+      final capped = await store.loadCallGuardHistory();
+      expect(capped.length, LocalStore.maxCallGuardHistoryItems);
+      expect(capped.first.id, 'cg-cap-108');
+      expect(capped.last.id, 'cg-cap-9');
     });
   });
 
@@ -249,7 +346,7 @@ void main() {
         RiskLevel.high: const WarningCardPayload(
           riskLevel: RiskLevel.high,
           score: 88,
-          headline: 'Hinto Muna: May red flags ang text na ito',
+          headline: 'Salag: May red flags ang text na ito',
           riskBadgeLabel: 'Mataas ang red flags',
           redFlagBullets: [
             'Humihingi ng OTP, MPIN, o password',
@@ -262,12 +359,12 @@ void main() {
           secondaryAction:
               'I-verify muna sa opisyal na app o hotline bago mag-reply o magbayad.',
           footerNotice:
-              'Walang personal data sa card na ito · Checked offline gamit ang Hinto Muna',
+              'Walang personal data sa card na ito · Checked offline gamit ang Salag',
         ),
         RiskLevel.medium: const WarningCardPayload(
           riskLevel: RiskLevel.medium,
           score: 36,
-          headline: 'Hinto Muna: May kahina-hinala sa text na ito',
+          headline: 'Salag: May kahina-hinala sa text na ito',
           riskBadgeLabel: 'May kahina-hinala',
           redFlagBullets: [
             'May shortened link na nagtatago ng totoong website',
@@ -278,12 +375,12 @@ void main() {
           secondaryAction:
               'I-verify muna sa opisyal na app o hotline bago mag-reply o magbayad.',
           footerNotice:
-              'Walang personal data sa card na ito · Checked offline gamit ang Hinto Muna',
+              'Walang personal data sa card na ito · Checked offline gamit ang Salag',
         ),
         RiskLevel.low: const WarningCardPayload(
           riskLevel: RiskLevel.low,
           score: 0,
-          headline: 'Hinto Muna: Paalala bago mag-click o magbayad',
+          headline: 'Salag: Paalala bago mag-click o magbayad',
           riskBadgeLabel: 'Walang obvious na red flag',
           redFlagBullets: [
             'Walang obvious na red flag sa offline rules',
@@ -294,7 +391,7 @@ void main() {
           secondaryAction:
               'I-verify muna sa opisyal na app o hotline bago mag-reply o magbayad.',
           footerNotice:
-              'Walang personal data sa card na ito · Checked offline gamit ang Hinto Muna',
+              'Walang personal data sa card na ito · Checked offline gamit ang Salag',
         ),
       };
 
@@ -482,6 +579,43 @@ void main() {
           .where((e) => e is File && e.path.endsWith('.png'))
           .toList();
       expect(remaining.length, lessThanOrEqualTo(5));
+
+      // Call Guard preview cleanup methods & extended CallGuardUpdate.fromMap parsing
+      expect(await bridge.deleteCallGuardPreview('/tmp/cg_1.jpg'), isTrue);
+      expect(recordedCalls.last.method, 'deleteCallGuardPreview');
+      expect((recordedCalls.last.arguments as Map)['path'], '/tmp/cg_1.jpg');
+
+      expect(await bridge.clearCallGuardPreviews(), isTrue);
+      expect(recordedCalls.last.method, 'clearCallGuardPreviews');
+
+      final parsed = CallGuardUpdate.fromMap(<Object?, Object?>{
+        'isRunning': true,
+        'verdict': 'deepfake_alert',
+        'syntheticPercent': 81,
+        'faceDeepfakePercent': 68,
+        'aiVideoPercent': 13,
+        'realPercent': 19,
+        'faceDetected': true,
+        'latencyMs': 39,
+        'framesAnalyzed': 14,
+        'timestamp': 1766470000000,
+        'faceBox': {'left': 0.2, 'top': 0.15, 'right': 0.7, 'bottom': 0.65},
+        'cropBox': {'left': 0.1, 'top': 0.05, 'right': 0.8, 'bottom': 0.75},
+        'imageWidth': 360,
+        'imageHeight': 720,
+        'regionLabel': 'Upper-center · 25% of frame',
+        'captureScope': 'Single app (360×720)',
+        'previewImagePath': '/data/cg_live.jpg',
+        'sessionEnded': false,
+      });
+      expect(parsed.faceBox?.left, 0.2);
+      expect(parsed.cropBox?.right, 0.8);
+      expect(parsed.imageWidth, 360);
+      expect(parsed.imageHeight, 720);
+      expect(parsed.regionLabel, 'Upper-center · 25% of frame');
+      expect(parsed.captureScope, 'Single app (360×720)');
+      expect(parsed.previewImagePath, '/data/cg_live.jpg');
+      expect(parsed.sessionEnded, isFalse);
     });
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -25,9 +26,9 @@ import 'widgets/floating_pill_nav.dart';
 import 'widgets/pixel_icon.dart';
 import 'widgets/scan_radar_overlay.dart';
 
-/// Root Hinto Muna application with 4+1 concentric-notched dock navigation
+/// Root Salag application with 4+1 concentric-notched dock navigation
 /// (`Check`, `Messages`, center `Call Guard` orb, `Learn`, `Settings`),
-/// quick `History` route from `CheckScreen`, live 4-theme engine,
+/// unified `History` route (Text + Call/Photo scans), live 4-theme engine,
 /// English/Taglish live switching, offline persistence, Big-Text scaling,
 /// Bantay radar pulse, Android share-sheet intake, and `sms:` deep-link routing.
 class HintoMunaApp extends StatefulWidget {
@@ -77,9 +78,20 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   List<AnalysisResult> _history = const [];
   final ValueNotifier<List<AnalysisResult>> _historyNotifier =
       ValueNotifier<List<AnalysisResult>>(const []);
+  List<CallGuardHistoryEntry> _callGuardHistory = const [];
+  final ValueNotifier<List<CallGuardHistoryEntry>> _callGuardHistoryNotifier =
+      ValueNotifier<List<CallGuardHistoryEntry>>(const []);
   AppSettings _settings = const AppSettings();
   final ValueNotifier<AppSettings> _settingsNotifier =
       ValueNotifier<AppSettings>(const AppSettings());
+
+  // Live Call Guard session tracker for automatic Unified History persistence.
+  bool _liveSessionActive = false;
+  bool _liveSessionSaved = false;
+  DateTime? _liveSessionStart;
+  int _liveSessionMaxFrames = 0;
+  CallGuardUpdate? _liveSessionPeakUpdate;
+  String? _liveSessionLatestPreviewPath;
 
   @override
   void initState() {
@@ -131,6 +143,12 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   Future<void> _refreshCallGuardStatus() async {
     final status = await _bridge.getCallGuardStatus();
     if (!mounted) return;
+    final wasRunning = _callGuardStatus.isRunning;
+    if (status.isRunning && !_liveSessionActive) {
+      _beginLiveSessionIfNeeded();
+    } else if (wasRunning && !status.isRunning) {
+      _finalizeLiveSessionIfNeeded();
+    }
     setState(() {
       _callGuardStatus = status;
       if (!status.isRunning) {
@@ -139,8 +157,120 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     });
   }
 
+  void _beginLiveSessionIfNeeded({DateTime? startTime}) {
+    if (_liveSessionActive) return;
+    _liveSessionActive = true;
+    _liveSessionSaved = false;
+    _liveSessionStart = startTime ?? DateTime.now();
+    _liveSessionMaxFrames = 0;
+    _liveSessionPeakUpdate = null;
+    _liveSessionLatestPreviewPath = null;
+  }
+
+  void _recordLiveCallFrame(CallGuardUpdate update) {
+    _beginLiveSessionIfNeeded(startTime: update.timestamp);
+    if (update.framesAnalyzed > _liveSessionMaxFrames) {
+      _liveSessionMaxFrames = update.framesAnalyzed;
+    }
+    if (update.previewImagePath != null &&
+        update.previewImagePath!.isNotEmpty) {
+      _liveSessionLatestPreviewPath = update.previewImagePath;
+    }
+    final currentPeak = _liveSessionPeakUpdate;
+    if (currentPeak == null) {
+      _liveSessionPeakUpdate = update;
+    } else if (update.faceDetected && !currentPeak.faceDetected) {
+      _liveSessionPeakUpdate = update;
+    } else if (update.faceDetected &&
+        currentPeak.faceDetected &&
+        update.syntheticPercent >= currentPeak.syntheticPercent) {
+      _liveSessionPeakUpdate = update;
+    } else if (!currentPeak.faceDetected &&
+        update.framesAnalyzed >= currentPeak.framesAnalyzed) {
+      _liveSessionPeakUpdate = update;
+    }
+  }
+
+  void _finalizeLiveSessionIfNeeded({CallGuardUpdate? finalUpdate}) {
+    if (_liveSessionSaved) {
+      _resetLiveSessionTracking();
+      return;
+    }
+    if (!_liveSessionActive && finalUpdate?.sessionEnded != true) {
+      return;
+    }
+
+    final frames = math.max(
+      _liveSessionMaxFrames,
+      finalUpdate?.framesAnalyzed ?? 0,
+    );
+    final durationSeconds = _liveSessionStart != null
+        ? DateTime.now().difference(_liveSessionStart!).inSeconds.clamp(0, 86400)
+        : 0;
+    final rep = _liveSessionPeakUpdate ?? finalUpdate;
+    final previewPath =
+        (finalUpdate?.previewImagePath?.isNotEmpty == true
+            ? finalUpdate!.previewImagePath
+            : null) ??
+        _liveSessionPeakUpdate?.previewImagePath ??
+        _liveSessionLatestPreviewPath;
+
+    if (frames > 0 || durationSeconds >= 2) {
+      _liveSessionSaved = true;
+      final verdict = (rep != null && rep.verdict != 'idle')
+          ? rep.verdict
+          : 'no_face';
+      final entry = CallGuardHistoryEntry(
+        id: 'cg_live_${DateTime.now().microsecondsSinceEpoch}',
+        source: 'live_call',
+        verdict: verdict,
+        syntheticPercent: rep?.syntheticPercent ?? 0,
+        faceDeepfakePercent: rep?.faceDeepfakePercent ?? 0,
+        aiVideoPercent: rep?.aiVideoPercent ?? 0,
+        realPercent: rep?.realPercent ?? 0,
+        faceDetected: rep?.faceDetected ?? false,
+        framesAnalyzed: frames,
+        durationSeconds: durationSeconds,
+        latencyMs: rep?.latencyMs ?? 0,
+        timestamp: DateTime.now(),
+        faceBox: rep?.faceBox,
+        cropBox: rep?.cropBox,
+        imageWidth: rep?.imageWidth ?? 0,
+        imageHeight: rep?.imageHeight ?? 0,
+        regionLabel: (rep != null && rep.regionLabel.isNotEmpty)
+            ? rep.regionLabel
+            : ((rep?.faceDetected ?? false)
+                ? 'Face detected'
+                : 'No face detected during call'),
+        captureScope: (rep != null && rep.captureScope.isNotEmpty)
+            ? rep.captureScope
+            : (finalUpdate?.captureScope ?? ''),
+        previewImagePath: previewPath,
+      );
+      unawaited(_saveCallGuardEntry(entry));
+    }
+
+    _resetLiveSessionTracking();
+  }
+
+  void _resetLiveSessionTracking() {
+    _liveSessionActive = false;
+    _liveSessionStart = null;
+    _liveSessionMaxFrames = 0;
+    _liveSessionPeakUpdate = null;
+    _liveSessionLatestPreviewPath = null;
+  }
+
   void _handleCallGuardUpdate(CallGuardUpdate update) {
     if (!mounted) return;
+    final wasRunning = _callGuardStatus.isRunning;
+
+    if (update.isRunning) {
+      _recordLiveCallFrame(update);
+    } else if (update.sessionEnded || wasRunning) {
+      _finalizeLiveSessionIfNeeded(finalUpdate: update);
+    }
+
     setState(() {
       _lastCallGuardUpdate =
           (!update.isRunning && update.verdict == 'idle') ? null : update;
@@ -150,6 +280,44 @@ class _HintoMunaAppState extends State<HintoMunaApp>
         modelReady: _callGuardStatus.modelReady,
       );
     });
+  }
+
+  void _handlePhotoScanCompleted(CallGuardUpdate result) {
+    final entry = CallGuardHistoryEntry(
+      id: 'cg_photo_${DateTime.now().microsecondsSinceEpoch}',
+      source: 'photo_scan',
+      verdict: result.verdict == 'idle' ? 'no_face' : result.verdict,
+      syntheticPercent: result.syntheticPercent,
+      faceDeepfakePercent: result.faceDeepfakePercent,
+      aiVideoPercent: result.aiVideoPercent,
+      realPercent: result.realPercent,
+      faceDetected: result.faceDetected,
+      framesAnalyzed: result.framesAnalyzed > 0 ? result.framesAnalyzed : 1,
+      durationSeconds: 0,
+      latencyMs: result.latencyMs,
+      timestamp: result.timestamp,
+      faceBox: result.faceBox,
+      cropBox: result.cropBox,
+      imageWidth: result.imageWidth,
+      imageHeight: result.imageHeight,
+      regionLabel: result.regionLabel.isNotEmpty
+          ? result.regionLabel
+          : (result.faceDetected
+              ? 'Face detected'
+              : 'No face found in image'),
+      captureScope: result.captureScope.isNotEmpty
+          ? result.captureScope
+          : 'Photo / Screenshot',
+      previewImagePath: result.previewImagePath,
+    );
+    unawaited(_saveCallGuardEntry(entry));
+  }
+
+  Future<void> _saveCallGuardEntry(CallGuardHistoryEntry entry) async {
+    final updated = await _store.saveCallGuardScan(entry);
+    if (!mounted) return;
+    _callGuardHistoryNotifier.value = updated;
+    setState(() => _callGuardHistory = updated);
   }
 
   Future<void> _checkPendingSmsTarget() async {
@@ -164,6 +332,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     final results = await Future.wait<Object?>([
       _analyzerFuture!,
       _store.loadHistory(),
+      _store.loadCallGuardHistory(),
       _store.loadSettings(),
       _bridge.consumeInitialSharedText(),
       _bridge.consumeInitialSmsTarget(),
@@ -173,10 +342,11 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     if (!mounted) return;
     final loadedAnalyzer = results[0] as ScamAnalyzer;
     final loadedHistory = results[1] as List<AnalysisResult>;
-    final loadedSettings = results[2] as AppSettings;
-    final initialShared = results[3] as String?;
-    final initialSmsTarget = results[4] as String?;
-    final initialCallGuardStatus = results[5] as CallGuardStatus;
+    final loadedCallGuardHistory = results[2] as List<CallGuardHistoryEntry>;
+    final loadedSettings = results[3] as AppSettings;
+    final initialShared = results[4] as String?;
+    final initialSmsTarget = results[5] as String?;
+    final initialCallGuardStatus = results[6] as CallGuardStatus;
     final hasInitialShared =
         initialShared != null && initialShared.trim().isNotEmpty;
     final hasInitialSmsTarget = !hasInitialShared &&
@@ -191,11 +361,16 @@ class _HintoMunaAppState extends State<HintoMunaApp>
 
     _settingsNotifier.value = loadedSettings;
     _historyNotifier.value = loadedHistory;
+    _callGuardHistoryNotifier.value = loadedCallGuardHistory;
     _syncSystemUiOverlay(loadedSettings.themeId);
+    if (initialCallGuardStatus.isRunning) {
+      _beginLiveSessionIfNeeded();
+    }
 
     setState(() {
       _analyzer = loadedAnalyzer;
       _history = loadedHistory;
+      _callGuardHistory = loadedCallGuardHistory;
       _settings = loadedSettings;
       _callGuardStatus = initialCallGuardStatus;
       _settingsLoaded = true;
@@ -549,7 +724,9 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     );
   }
 
-  void _openHistoryScreen() {
+  void _openHistoryScreen({
+    HistoryFilter initialFilter = HistoryFilter.all,
+  }) {
     final navigator = _navigatorKey.currentState;
     if (navigator == null) return;
 
@@ -564,18 +741,27 @@ class _HintoMunaAppState extends State<HintoMunaApp>
               return ValueListenableBuilder<List<AnalysisResult>>(
                 valueListenable: _historyNotifier,
                 builder: (context, liveHistory, _) {
-                  return HistoryScreen(
-                    history: liveHistory,
-                    settings: liveSettings,
-                    showBackButton: true,
-                    onOpenResult: _pushResultScreen,
-                    onDeleteHistoryItem: _deleteHistoryItem,
-                    onClearHistory: _clearHistory,
-                    onGoToCheckTab: () {
-                      navigator.popUntil((route) => route.isFirst);
-                      if (mounted) {
-                        setState(() => _tabIndex = 0);
-                      }
+                  return ValueListenableBuilder<List<CallGuardHistoryEntry>>(
+                    valueListenable: _callGuardHistoryNotifier,
+                    builder: (context, liveCallHistory, _) {
+                      return HistoryScreen(
+                        history: liveHistory,
+                        callGuardHistory: liveCallHistory,
+                        settings: liveSettings,
+                        showBackButton: true,
+                        initialFilter: initialFilter,
+                        onOpenResult: _pushResultScreen,
+                        onDeleteHistoryItem: _deleteHistoryItem,
+                        onDeleteCallGuardItem: _deleteCallGuardHistoryItem,
+                        onClearHistory: _clearAllHistory,
+                        onClearAllHistory: _clearAllHistory,
+                        onGoToCheckTab: () {
+                          navigator.popUntil((route) => route.isFirst);
+                          if (mounted) {
+                            setState(() => _tabIndex = 0);
+                          }
+                        },
+                      );
                     },
                   );
                 },
@@ -617,24 +803,38 @@ class _HintoMunaAppState extends State<HintoMunaApp>
               return ValueListenableBuilder<AppSettings>(
                 valueListenable: _settingsNotifier,
                 builder: (context, liveSettings, _) {
-                  return CallGuardScreen(
-                    settings: liveSettings,
-                    androidBridge: _bridge,
-                    initialStatus: _callGuardStatus,
-                    initialUpdate: _lastCallGuardUpdate,
-                    onRunningStateChanged: (running) {
-                      if (!mounted) return;
-                      setState(() {
-                        _callGuardStatus = CallGuardStatus(
-                          isRunning: running,
-                          hasOverlayPermission:
-                              _callGuardStatus.hasOverlayPermission,
-                          modelReady: _callGuardStatus.modelReady,
-                        );
-                        if (!running) {
-                          _lastCallGuardUpdate = null;
-                        }
-                      });
+                  return ValueListenableBuilder<List<CallGuardHistoryEntry>>(
+                    valueListenable: _callGuardHistoryNotifier,
+                    builder: (context, liveCallHistory, _) {
+                      return CallGuardScreen(
+                        settings: liveSettings,
+                        androidBridge: _bridge,
+                        initialStatus: _callGuardStatus,
+                        initialUpdate: _lastCallGuardUpdate,
+                        callGuardHistory: liveCallHistory,
+                        onOpenHistory: () => _openHistoryScreen(),
+                        onPhotoScanCompleted: _handlePhotoScanCompleted,
+                        onDeleteCallGuardEntry: _deleteCallGuardHistoryItem,
+                        onRunningStateChanged: (running) {
+                          if (!mounted) return;
+                          if (running) {
+                            _beginLiveSessionIfNeeded();
+                          } else {
+                            _finalizeLiveSessionIfNeeded();
+                          }
+                          setState(() {
+                            _callGuardStatus = CallGuardStatus(
+                              isRunning: running,
+                              hasOverlayPermission:
+                                  _callGuardStatus.hasOverlayPermission,
+                              modelReady: _callGuardStatus.modelReady,
+                            );
+                            if (!running) {
+                              _lastCallGuardUpdate = null;
+                            }
+                          });
+                        },
+                      );
                     },
                   );
                 },
@@ -712,11 +912,30 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     setState(() => _history = next);
   }
 
-  Future<void> _clearHistory() async {
-    await _store.clearHistory();
+  Future<void> _deleteCallGuardHistoryItem(CallGuardHistoryEntry entry) async {
+    final next = await _store.deleteCallGuardScan(entry.id);
+    final previewPath = entry.previewImagePath;
+    if (previewPath != null && previewPath.isNotEmpty) {
+      unawaited(_bridge.deleteCallGuardPreview(previewPath));
+    }
+    if (!mounted) return;
+    _callGuardHistoryNotifier.value = next;
+    setState(() => _callGuardHistory = next);
+  }
+
+  Future<void> _clearAllHistory() async {
+    await Future.wait([
+      _store.clearHistory(),
+      _store.clearCallGuardHistory(),
+    ]);
+    unawaited(_bridge.clearCallGuardPreviews());
     if (!mounted) return;
     _historyNotifier.value = const [];
-    setState(() => _history = const []);
+    _callGuardHistoryNotifier.value = const [];
+    setState(() {
+      _history = const [];
+      _callGuardHistory = const [];
+    });
   }
 
   @override
@@ -727,6 +946,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     _callGuardSubscription?.cancel();
     _checkController.dispose();
     _historyNotifier.dispose();
+    _callGuardHistoryNotifier.dispose();
     _settingsNotifier.dispose();
     if (_ownsBridge) {
       _bridge.dispose();
@@ -737,7 +957,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Hinto Muna',
+      title: 'Salag',
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
       theme: AppTheme.forId(_settings.themeId),
@@ -789,7 +1009,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                     setState(() => _senderImpersonationConfirmed = value),
                 settings: _settings,
                 recentHistory: _history,
-                historyCount: _history.length,
+                historyCount: _history.length + _callGuardHistory.length,
                 onToggleBigText: _toggleBigTextMode,
                 onAnalyze: _analyzeCurrentInput,
                 onRunSample: _runSampleScam,
@@ -820,8 +1040,9 @@ class _HintoMunaAppState extends State<HintoMunaApp>
               settingsScreen: SettingsScreen(
                 settings: _settings,
                 history: _history,
+                callGuardHistory: _callGuardHistory,
                 onUpdateSettings: _updateSettings,
-                onClearHistory: _clearHistory,
+                onClearHistory: _clearAllHistory,
                 onReplayOnboarding: _replayOnboarding,
                 androidBridge: _bridge,
               ),
@@ -851,7 +1072,7 @@ class _StartupHold extends StatelessWidget {
     return Scaffold(
       backgroundColor: palette.canvas,
       body: const Center(
-        child: HintoLogo(size: 52),
+        child: SalagLogo(size: 52),
       ),
     );
   }

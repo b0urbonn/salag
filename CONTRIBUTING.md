@@ -1,4 +1,4 @@
-# Contributing to Hinto Muna
+# Contributing to Salag
 
 Contributions from Philippine developers, researchers, and everyday users are welcome—especially updated local scam patterns, verified official domains, false-positive fixes, and Taglish clarity improvements.
 
@@ -8,7 +8,8 @@ Before opening a pull request, keep these invariants intact:
 
 1. **Zero `INTERNET` permission.** Never add `android.permission.INTERNET`, analytics libraries, crash reporters, ad SDKs, remote config fetchers, or cloud backends. Keep `tools:node="remove"` on `android.permission.INTERNET` in `android/app/src/release/AndroidManifest.xml`.
 2. **Zero real personal data in commits or issues.** Never include real phone numbers, OTPs, account numbers, names, or unredacted personal SMS screenshots in test fixtures, examples, or issue descriptions. Always anonymize samples first.
-3. **Honest second-opinion framing.** Copy and UI states must never claim a message is "100% safe" or "guaranteed legitimate."
+3. **Honest second-opinion framing.** Copy and UI states must never claim a message or video call is "100% safe" or "guaranteed legitimate."
+4. **Upgrade-safe package ID.** Keep `applicationId` (`ph.pixel6.hinto_muna`) and Kotlin package (`ph.pixel6.hinto_muna`) unchanged so existing Android installs upgrade cleanly without uninstall conflicts.
 
 ## Reporting a New PH Scam Pattern (No Code Needed)
 
@@ -16,7 +17,7 @@ If you encountered a new SMS or chat scam in the Philippines and do not want to 
 
 ## Updating Scam Patterns & Official Domains
 
-Hinto Muna's detection rules live in `assets/rules/scam_rules_ph.json` and are evaluated in two places:
+Salag's detection rules live in `assets/rules/scam_rules_ph.json` and are evaluated in two places:
 
 - **In-app Dart engine:** `lib/core/rules/scam_analyzer.dart`, `lib/core/rules/url_inspector.dart`, and `lib/core/rules/link_xray.dart`
 - **Background Android SMS evaluator:** `android/app/src/main/kotlin/ph/pixel6/hinto_muna/OfflineScamEvaluator.kt`
@@ -88,3 +89,7 @@ aapt2 dump permissions build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 - Keep pull requests scoped to one logical change (for example, a new scam pattern family, a UI bug fix, or an Android SMS fix).
 - Describe what changed, why it is needed, and how you tested it.
 - For rule changes, include the before/after score and triggered flags for your test samples.
+
+---
+
+Created by **Raphael Dale Ogbac** · [b0urbonn.github.io](https://b0urbonn.github.io) · `infotech.dale03@gmail.com`

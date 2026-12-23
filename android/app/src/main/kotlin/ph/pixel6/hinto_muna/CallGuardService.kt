@@ -65,6 +65,9 @@ class CallGuardService : Service() {
 
         private const val CAPTURE_INTERVAL_MS = 950L
         private const val CAPTURE_MAX_LONG_EDGE = 720
+        private const val LIVE_PREVIEW_JPEG_QUALITY = 80
+        private const val SINGLE_APP_DIMENSION_TOLERANCE_PX = 12
+        private const val SINGLE_APP_RATIO_TOLERANCE = 0.03f
 
         private const val COLOR_PILL_BG = 0xE6111614.toInt()
         private const val COLOR_TEXT_PRIMARY = 0xFFF8FAFC.toInt()
@@ -83,14 +86,14 @@ class CallGuardService : Service() {
         private var active = false
 
         @Volatile
-        private var lastLiveUpdate: Map<String, Any>? = null
+        private var lastLiveUpdate: Map<String, Any?>? = null
 
         @Volatile
         private var instance: WeakReference<CallGuardService>? = null
 
         fun isRunning(): Boolean = active
 
-        fun latestUpdate(): Map<String, Any>? = lastLiveUpdate
+        fun latestUpdate(): Map<String, Any?>? = lastLiveUpdate
 
         fun start(context: Context, resultCode: Int, resultData: Intent) {
             val intent = Intent(context, CallGuardService::class.java)
@@ -119,8 +122,27 @@ class CallGuardService : Service() {
     private var imageReader: ImageReader? = null
     private var detector: DeepfakeDetector? = null
 
+    @Volatile
     private var captureWidth = 0
+    @Volatile
     private var captureHeight = 0
+    @Volatile
+    private var fullScreenCaptureWidth = 0
+    @Volatile
+    private var fullScreenCaptureHeight = 0
+    @Volatile
+    private var isSingleAppCapture = false
+    @Volatile
+    private var sessionStarted = false
+    @Volatile
+    private var sessionId = 0L
+    @Volatile
+    private var sessionPreviewPath: String? = null
+    @Volatile
+    private var peakSyntheticPercent = -1
+    @Volatile
+    private var sessionFramesAnalyzed = 0
+
     private var densityDpi = 0
     private var lastFrameAtMs = 0L
     private var lastNotificationText = ""
@@ -181,6 +203,13 @@ class CallGuardService : Service() {
 
             val (rawW, rawH) = resolveScreenSize()
             val (scaledW, scaledH) = scaleToMaxLongEdge(rawW, rawH, CAPTURE_MAX_LONG_EDGE)
+            fullScreenCaptureWidth = scaledW
+            fullScreenCaptureHeight = scaledH
+            isSingleAppCapture = false
+            sessionId = System.currentTimeMillis()
+            sessionPreviewPath = null
+            peakSyntheticPercent = -1
+            sessionFramesAnalyzed = 0
 
             // Android 14+ requires registerCallback() BEFORE createVirtualDisplay()
             val callback = object : MediaProjection.Callback() {
@@ -198,9 +227,27 @@ class CallGuardService : Service() {
 
                 override fun onCapturedContentResize(width: Int, height: Int) {
                     if (width > 0 && height > 0) {
+                        val (screenW, screenH) = resolveScreenSize()
+                        val (fsW, fsH) = scaleToMaxLongEdge(screenW, screenH, CAPTURE_MAX_LONG_EDGE)
                         val (nextW, nextH) = scaleToMaxLongEdge(width, height, CAPTURE_MAX_LONG_EDGE)
+                        val matchesPortrait =
+                            abs(nextW - fsW) <= SINGLE_APP_DIMENSION_TOLERANCE_PX &&
+                                abs(nextH - fsH) <= SINGLE_APP_DIMENSION_TOLERANCE_PX
+                        val matchesRotated =
+                            abs(nextW - fsH) <= SINGLE_APP_DIMENSION_TOLERANCE_PX &&
+                                abs(nextH - fsW) <= SINGLE_APP_DIMENSION_TOLERANCE_PX
+                        val nextRatio = nextW.toFloat() / nextH.toFloat().coerceAtLeast(1f)
+                        val fsRatio = fsW.toFloat() / fsH.toFloat().coerceAtLeast(1f)
+                        val swappedRatio = fsH.toFloat() / fsW.toFloat().coerceAtLeast(1f)
+                        val distinctRatio =
+                            abs(nextRatio - fsRatio) > SINGLE_APP_RATIO_TOLERANCE &&
+                                abs(nextRatio - swappedRatio) > SINGLE_APP_RATIO_TOLERANCE
+                        val distinctWindow = (!matchesPortrait && !matchesRotated) || distinctRatio
                         workerHandler.post {
                             if (!stopping) {
+                                fullScreenCaptureWidth = fsW
+                                fullScreenCaptureHeight = fsH
+                                isSingleAppCapture = distinctWindow
                                 configureCapture(nextW, nextH)
                             }
                         }
@@ -211,7 +258,13 @@ class CallGuardService : Service() {
             mediaProjection.registerCallback(callback, workerHandler)
 
             active = true
-            val initialUpdate = buildIdleOrInitialMap(isRunning = true, verdict = "no_face")
+            sessionStarted = true
+            val initialUpdate = buildIdleOrInitialMap(
+                isRunning = true,
+                verdict = "no_face",
+                sessionEnded = false,
+                previewImagePath = null
+            )
             lastLiveUpdate = initialUpdate
             MainActivity.emitCallGuardEvent(initialUpdate)
 
@@ -272,7 +325,15 @@ class CallGuardService : Service() {
 
         workerThread.quitSafely()
 
-        MainActivity.emitCallGuardEvent(buildIdleOrInitialMap(isRunning = false, verdict = "idle"))
+        MainActivity.emitCallGuardEvent(
+            buildIdleOrInitialMap(
+                isRunning = false,
+                verdict = "idle",
+                sessionEnded = sessionStarted,
+                previewImagePath = sessionPreviewPath,
+                framesAnalyzed = sessionFramesAnalyzed
+            )
+        )
         super.onDestroy()
     }
 
@@ -353,14 +414,47 @@ class CallGuardService : Service() {
             frameBitmap = imageToBitmap(image) ?: return
             lastFrameAtMs = now
 
-            val update = activeDetector.analyzeVideoFrame(frameBitmap)
+            val scope = currentCaptureScope()
+            val rawUpdate = activeDetector.analyzeVideoFrame(frameBitmap, captureScope = scope)
             if (stopping) return
 
-            lastLiveUpdate = update
-            MainActivity.emitCallGuardEvent(update)
+            val faceDetected = rawUpdate["faceDetected"] == true
+            val syntheticPct = (rawUpdate["syntheticPercent"] as? Number)?.toInt() ?: 0
+            val framesAnalyzed = (rawUpdate["framesAnalyzed"] as? Number)?.toInt() ?: 0
+            sessionFramesAnalyzed = framesAnalyzed
+
+            if (faceDetected && (sessionPreviewPath == null || syntheticPct > peakSyntheticPercent)) {
+                val savedPath = MainActivity.saveCallGuardPreviewJpeg(
+                    context = applicationContext,
+                    bitmap = frameBitmap,
+                    fileName = "cg_live_${sessionId}.jpg",
+                    maxLongEdge = CAPTURE_MAX_LONG_EDGE,
+                    quality = LIVE_PREVIEW_JPEG_QUALITY
+                )
+                if (savedPath != null) {
+                    sessionPreviewPath = savedPath
+                    peakSyntheticPercent = syntheticPct
+                }
+            }
+
+            val update = rawUpdate.toMutableMap().apply {
+                put("captureScope", scope)
+                put("previewImagePath", sessionPreviewPath)
+                put("sessionEnded", false)
+            }
+
+            val emitted = synchronized(lifecycleLock) {
+                if (stopping) {
+                    false
+                } else {
+                    lastLiveUpdate = update
+                    MainActivity.emitCallGuardEvent(update)
+                    true
+                }
+            }
+            if (!emitted) return
 
             val verdict = update["verdict"] as? String ?: "no_face"
-            val syntheticPct = (update["syntheticPercent"] as? Number)?.toInt() ?: 0
             val realPct = (update["realPercent"] as? Number)?.toInt() ?: 0
             val labelText = formatStatusLabel(verdict, syntheticPct, realPct)
 
@@ -513,7 +607,7 @@ class CallGuardService : Service() {
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 background = closeBg
-                contentDescription = "Stop Video Call Guard"
+                contentDescription = "Stop Salag Call Guard"
                 layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
                     marginStart = dp(8)
                 }
@@ -662,7 +756,7 @@ class CallGuardService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Video Call Guard",
+            "Salag Call Guard",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
             description = "Shows live on-device deepfake protection status during video calls."
@@ -720,7 +814,7 @@ class CallGuardService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_splash_mark)
-            .setContentTitle("Video Call Guard active")
+            .setContentTitle("Salag Call Guard active")
             .setContentText(statusText)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -742,7 +836,22 @@ class CallGuardService : Service() {
         }
     }
 
-    private fun buildIdleOrInitialMap(isRunning: Boolean, verdict: String): Map<String, Any> {
+    private fun currentCaptureScope(): String {
+        val w = if (captureWidth > 0) captureWidth else fullScreenCaptureWidth
+        val h = if (captureHeight > 0) captureHeight else fullScreenCaptureHeight
+        val dims = if (w > 0 && h > 0) " (${w}×${h})" else ""
+        return if (isSingleAppCapture) "Single app$dims" else "Full screen$dims"
+    }
+
+    private fun buildIdleOrInitialMap(
+        isRunning: Boolean,
+        verdict: String,
+        sessionEnded: Boolean = false,
+        previewImagePath: String? = null,
+        framesAnalyzed: Int = 0
+    ): Map<String, Any?> {
+        val w = if (captureWidth > 0) captureWidth else fullScreenCaptureWidth
+        val h = if (captureHeight > 0) captureHeight else fullScreenCaptureHeight
         return mapOf(
             "isRunning" to isRunning,
             "verdict" to verdict,
@@ -752,8 +861,16 @@ class CallGuardService : Service() {
             "realPercent" to 0,
             "faceDetected" to false,
             "latencyMs" to 0,
-            "framesAnalyzed" to 0,
-            "timestamp" to System.currentTimeMillis()
+            "framesAnalyzed" to framesAnalyzed,
+            "timestamp" to System.currentTimeMillis(),
+            "faceBox" to null,
+            "cropBox" to null,
+            "imageWidth" to w,
+            "imageHeight" to h,
+            "regionLabel" to if (isRunning) "Scanning screen · No face yet" else "",
+            "captureScope" to currentCaptureScope(),
+            "previewImagePath" to previewImagePath,
+            "sessionEnded" to sessionEnded
         )
     }
 

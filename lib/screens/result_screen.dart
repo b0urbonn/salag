@@ -117,7 +117,7 @@ class _ResultScreenState extends State<ResultScreen> {
       }
 
       final caption =
-          '${payload.headline} — ${payload.primaryWarning} (Checked with Hinto Muna)';
+          '${payload.headline} — ${payload.primaryWarning} (Checked with Salag)';
       final shared = await widget.androidBridge.shareWarningCardPng(
         pngBytes: bytes,
         captionText: caption,
@@ -175,13 +175,13 @@ class _ResultScreenState extends State<ResultScreen> {
     final bullets =
         payload.redFlagBullets.take(3).map((b) => '• $b').join('\n');
     if (strings.isTaglish) {
-      return 'PAALALA SA PAMILYA (Hinto Muna):\n'
+      return 'PAALALA SA PAMILYA (Salag):\n'
           'May kumakalat na kahina-hinalang text (${payload.riskBadgeLabel}).\n'
           '$bullets\n'
           '${payload.primaryWarning}\n'
           'I-verify muna sa official app o hotline bago mag-click o magpadala ng pera.';
     }
-    return 'FAMILY SAFETY ALERT (Hinto Muna):\n'
+    return 'FAMILY SAFETY ALERT (Salag):\n'
         'Watch out for a suspicious text going around (${strings.riskTitle(payload.riskLevel)}).\n'
         '$bullets\n'
         'Do not tap links, share OTPs, or send money without verifying directly on the official app or calling first.';

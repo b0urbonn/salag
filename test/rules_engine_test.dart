@@ -482,6 +482,8 @@ void main() {
       expect(result.riskLevel, RiskLevel.high);
 
       final card = WarningCardPayload.fromResult(result);
+      expect(card.headline, startsWith('Salag:'));
+      expect(card.footerNotice, contains('Salag'));
       final combinedCardText = [
         card.headline,
         card.riskBadgeLabel,

@@ -55,7 +55,7 @@ class SmsReceiver : BroadcastReceiver() {
                 "SMS Messages",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Incoming SMS notifications when Hinto Muna is set as your default SMS app."
+                description = "Incoming SMS notifications when Salag is set as your default SMS app."
             }
 
             manager.createNotificationChannel(alertChannel)
@@ -114,7 +114,7 @@ class SmsReceiver : BroadcastReceiver() {
         }
 
         val isDefaultSms = isDefaultSmsApp(context)
-        // When Hinto Muna IS the default SMS app, Android delivers BOTH SMS_DELIVER
+        // When Salag IS the default SMS app, Android delivers BOTH SMS_DELIVER
         // and SMS_RECEIVED. Process strictly SMS_DELIVER to avoid duplicate inserts/alerts.
         if (isDefaultSms && action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
             return
@@ -255,7 +255,7 @@ class SmsReceiver : BroadcastReceiver() {
         val summary = if (result.topReasons.isNotEmpty()) {
             "${result.topReasons.joinToString(" · ")} — Tap to inspect offline."
         } else {
-            "Hinto Muna flagged this message offline. Tap to inspect."
+            "Salag flagged this message offline. Tap to inspect."
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_SCAM_ALERTS)

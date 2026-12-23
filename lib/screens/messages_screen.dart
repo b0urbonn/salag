@@ -10,6 +10,7 @@ import '../core/rules/scam_analyzer.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/bantay_mascot.dart';
 import '../widgets/confirm_modal.dart';
+import '../widgets/floating_pill_nav.dart';
 import '../widgets/pixel_icon.dart';
 import '../widgets/spring_button.dart';
 import 'new_message_screen.dart';
@@ -238,8 +239,8 @@ class _MessagesScreenState extends State<MessagesScreen>
           SnackBar(
             content: Text(
               isTl
-                  ? 'Gawing Default SMS App muna ang Hinto Muna para makabura ng SMS.'
-                  : 'Set Hinto Muna as Default SMS App to delete SMS conversations.',
+                  ? 'Gawing Default SMS App muna ang Salag para makabura ng SMS.'
+                  : 'Set Salag as Default SMS App to delete SMS conversations.',
             ),
           ),
         );
@@ -398,21 +399,26 @@ class _MessagesScreenState extends State<MessagesScreen>
     return Scaffold(
       backgroundColor: palette.canvas,
       floatingActionButton: _status.hasSmsPermissions
-          ? FloatingActionButton.extended(
-              heroTag: 'compose_sms_fab',
-              onPressed: _openNewMessage,
-              backgroundColor: palette.ctaFill,
-              foregroundColor: palette.ctaInk,
-              elevation: 3,
-              shape: const StadiumBorder(),
-              icon: PixelIcon(
-                'message-square',
-                size: 19,
-                color: palette.ctaInk,
+          ? Padding(
+              padding: EdgeInsets.only(
+                bottom: FloatingPillNav.dockReservedHeight(context) + 6,
               ),
-              label: Text(
-                isTl ? 'Bagong SMS' : 'Start chat',
-                style: AppTypography.label.copyWith(color: palette.ctaInk),
+              child: FloatingActionButton.extended(
+                heroTag: 'compose_sms_fab',
+                onPressed: _openNewMessage,
+                backgroundColor: palette.ctaFill,
+                foregroundColor: palette.ctaInk,
+                elevation: 3,
+                shape: const StadiumBorder(),
+                icon: PixelIcon(
+                  'message-square',
+                  size: 19,
+                  color: palette.ctaInk,
+                ),
+                label: Text(
+                  isTl ? 'Bagong SMS' : 'Start chat',
+                  style: AppTypography.label.copyWith(color: palette.ctaInk),
+                ),
               ),
             )
           : null,
@@ -463,7 +469,11 @@ class _MessagesScreenState extends State<MessagesScreen>
                 )
               else
                 _buildThreadsSliver(palette, isTl),
-              const SliverToBoxAdapter(child: SizedBox(height: 96)),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: FloatingPillNav.bottomClearance(context, extra: 84),
+                ),
+              ),
             ],
           ),
         ),

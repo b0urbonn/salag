@@ -17,11 +17,17 @@ class AppStrings {
   String get tabLearn => isTaglish ? 'Matuto' : 'Learn';
   String get tabSettings => 'Settings';
 
+  // Brand identity
+  String get brandName => 'Salag';
+  String get brandTagline => isTaglish
+      ? 'Salagin ang scam bago mag-click, bago magbayad.'
+      : 'Deflect scams before they land.';
+
   // Check Screen
   String get checkHeroTitle =>
-      isTaglish ? 'Hinto muna.' : 'Pause before you click.';
+      isTaglish ? 'Salagin ang scam.' : 'Deflect scams before they land.';
   String get checkHeroSubtitle => isTaglish
-      ? 'I-paste o i-share ang kahina-hinalang text para makita ang red flags.'
+      ? 'Salagin ang scam bago mag-click, bago magbayad.'
       : 'Paste or share a suspicious text to inspect red flags.';
   String get pasteHint => isTaglish
       ? 'I-paste dito ang kahina-hinalang text o chat...'
@@ -200,11 +206,12 @@ class AppStrings {
   String get skip => isTaglish ? 'Laktawan' : 'Skip';
   String get next => isTaglish ? 'Susunod' : 'Continue';
   String get getStarted => isTaglish ? 'Simulan' : 'Get Started';
-  String get onboard1Title =>
-      isTaglish ? 'Hinto muna.\nBago mag-click.' : 'Pause before\nyou click.';
+  String get onboard1Title => isTaglish
+      ? 'Salagin ang scam\nbago mag-click.'
+      : 'Deflect scams\nbefore they land.';
   String get onboard1Sub => isTaglish
-      ? 'Suriin ang kahina-hinalang text at bantayan ang SMS inbox direkta sa phone mo.'
-      : 'Check suspicious texts and guard your SMS inbox directly on your device.';
+      ? 'Salagin ang scam bago mag-click, bago magbayad — suriin ang SMS at video call direkta sa phone mo.'
+      : 'Check suspicious texts, guard your SMS inbox, and detect video-call deepfakes offline.';
   String get onboard2Title =>
       isTaglish ? 'Ayusin ayon sa gusto mo' : 'Make it comfortable';
   String get onboard2Sub => isTaglish
@@ -213,10 +220,10 @@ class AppStrings {
   String get onboard3Title =>
       isTaglish ? 'Subukan sa 1 tap' : 'Try a live scan';
   String get onboard3Sub => isTaglish
-      ? 'Ganito nahuhuli ng Hinto Muna ang pekeng GCash text sa isang tap.'
-      : 'See how Hinto Muna flags a fake GCash text in a single tap.';
+      ? 'Ganito nahuhuli ng Salag ang pekeng GCash text sa isang tap.'
+      : 'See how Salag flags a fake GCash text in a single tap.';
   String get onboardCatchCta =>
       isTaglish ? 'Suriin ang Sample' : 'Scan Sample Text';
   String get onboardFinishCta =>
-      isTaglish ? 'Gamitin ang Hinto Muna' : 'Start Using Hinto Muna';
+      isTaglish ? 'Gamitin ang Salag' : 'Start Using Salag';
 }

@@ -9,6 +9,7 @@ import '../core/models/scam_models.dart';
 import '../core/platform/android_bridge.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/bantay_mascot.dart';
+import '../widgets/floating_pill_nav.dart';
 import '../widgets/pixel_icon.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
@@ -147,7 +148,12 @@ class _LearnScreenState extends State<LearnScreen> {
     return SafeArea(
       bottom: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          14,
+          20,
+          FloatingPillNav.bottomClearance(context),
+        ),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),

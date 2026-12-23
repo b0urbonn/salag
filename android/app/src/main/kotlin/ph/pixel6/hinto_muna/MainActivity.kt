@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.media.projection.MediaProjectionManager
@@ -18,10 +19,12 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.ContactsContract
+import android.provider.MediaStore
 import android.provider.Settings
 import android.provider.Telephony
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
+import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -31,11 +34,15 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 class MainActivity : FlutterActivity() {
     companion object {
+        private const val TAG = "SalagMainActivity"
         private const val BRIDGE_CHANNEL = "ph.pixel6.hinto_muna/bridge"
         private const val SHARED_TEXT_CHANNEL = "ph.pixel6.hinto_muna/shared_text"
         private const val SMS_EVENTS_CHANNEL = "ph.pixel6.hinto_muna/sms_events"
@@ -45,6 +52,9 @@ class MainActivity : FlutterActivity() {
         private const val REQ_MEDIA_PROJECTION = 4103
         private const val REQ_PICK_IMAGE = 4104
         private const val MAX_DECODE_PIXELS = 1_500_000L
+        const val CALL_GUARD_PREVIEWS_DIR = "call_guard_previews"
+        private const val PREVIEW_MAX_LONG_EDGE = 720
+        private const val PHOTO_PREVIEW_JPEG_QUALITY = 84
 
         private val mainHandler = Handler(Looper.getMainLooper())
         @Volatile
@@ -61,6 +71,76 @@ class MainActivity : FlutterActivity() {
         fun emitCallGuardEvent(payload: Map<String, Any?>) {
             mainHandler.post {
                 callGuardEventSink?.success(payload)
+            }
+        }
+
+        fun saveCallGuardPreviewJpeg(
+            context: Context,
+            bitmap: Bitmap,
+            fileName: String,
+            maxLongEdge: Int = PREVIEW_MAX_LONG_EDGE,
+            quality: Int = PHOTO_PREVIEW_JPEG_QUALITY
+        ): String? {
+            val srcW = bitmap.width
+            val srcH = bitmap.height
+            if (srcW <= 0 || srcH <= 0) return null
+
+            var scaled: Bitmap? = null
+            var tempFile: File? = null
+            return try {
+                val dir = File(context.filesDir, CALL_GUARD_PREVIEWS_DIR)
+                if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory) {
+                    Log.e(TAG, "Unable to create call guard previews directory: ${dir.absolutePath}")
+                    return null
+                }
+                val targetFile = File(dir, fileName)
+                tempFile = File(dir, "$fileName.tmp")
+
+                val longEdge = maxOf(srcW, srcH)
+                val toCompress = if (longEdge > maxLongEdge) {
+                    val scale = maxLongEdge.toFloat() / longEdge.toFloat()
+                    val dstW = (srcW * scale).roundToInt().coerceAtLeast(1)
+                    val dstH = (srcH * scale).roundToInt().coerceAtLeast(1)
+                    Bitmap.createScaledBitmap(bitmap, dstW, dstH, true).also {
+                        if (it !== bitmap) scaled = it
+                    }
+                } else {
+                    bitmap
+                }
+
+                val compressed = FileOutputStream(tempFile).use { out ->
+                    val ok = toCompress.compress(
+                        Bitmap.CompressFormat.JPEG,
+                        quality.coerceIn(1, 100),
+                        out
+                    )
+                    out.flush()
+                    ok
+                }
+                if (!compressed) {
+                    Log.e(TAG, "Bitmap.compress(JPEG) returned false for $fileName")
+                    return null
+                }
+
+                if (tempFile.renameTo(targetFile)) {
+                    tempFile = null
+                    targetFile.absolutePath
+                } else {
+                    if (targetFile.exists()) targetFile.delete()
+                    if (tempFile.renameTo(targetFile)) {
+                        tempFile = null
+                        targetFile.absolutePath
+                    } else {
+                        Log.e(TAG, "Could not move preview JPEG into place: ${targetFile.absolutePath}")
+                        null
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to save call guard preview JPEG ($fileName)", e)
+                null
+            } finally {
+                runCatching { scaled?.recycle() }
+                runCatching { tempFile?.delete() }
             }
         }
     }
@@ -143,6 +223,8 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "pickAndScanImage" -> handlePickAndScanImage(result)
+                    "deleteCallGuardPreview" -> handleDeleteCallGuardPreview(call, result)
+                    "clearCallGuardPreviews" -> handleClearCallGuardPreviews(result)
                     else -> result.notImplemented()
                 }
             }
@@ -403,7 +485,11 @@ class MainActivity : FlutterActivity() {
                 val pending = pendingPickImageResult
                 pendingPickImageResult = null
                 val imageUri = data?.data
+                    ?: data?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
                 if (resultCode != RESULT_OK || imageUri == null || pending == null) {
+                    if (resultCode == RESULT_OK && imageUri == null) {
+                        Log.w(TAG, "REQ_PICK_IMAGE returned RESULT_OK without a readable image URI")
+                    }
                     pending?.success(null)
                     return
                 }
@@ -473,18 +559,89 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun handlePickAndScanImage(result: MethodChannel.Result) {
-        try {
-            val pickIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        val candidates = mutableListOf<Intent>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            candidates.add(
+                Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                    type = "image/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            )
+        }
+        candidates.add(
+            Intent(Intent.ACTION_GET_CONTENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            pendingPickImageResult?.success(null)
-            pendingPickImageResult = result
-            @Suppress("DEPRECATION")
-            startActivityForResult(pickIntent, REQ_PICK_IMAGE)
-        } catch (_: Exception) {
-            pendingPickImageResult = null
-            result.success(null)
+        )
+        candidates.add(
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        )
+
+        pendingPickImageResult?.success(null)
+        pendingPickImageResult = result
+        var lastError: Exception? = null
+        for (pickIntent in candidates) {
+            try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(pickIntent, REQ_PICK_IMAGE)
+                return
+            } catch (e: Exception) {
+                lastError = e
+                Log.w(TAG, "Image picker launch failed for action=${pickIntent.action}", e)
+            }
+        }
+        Log.e(TAG, "All image picker intents failed", lastError)
+        pendingPickImageResult = null
+        result.success(null)
+    }
+
+    private fun handleDeleteCallGuardPreview(call: MethodCall, result: MethodChannel.Result) {
+        val rawPath = call.argument<String>("path")?.trim()
+        if (rawPath.isNullOrEmpty()) {
+            result.success(false)
+            return
+        }
+        try {
+            val previewsDir = File(filesDir, CALL_GUARD_PREVIEWS_DIR).canonicalFile
+            val targetFile = File(rawPath).canonicalFile
+            if (!targetFile.path.startsWith(previewsDir.path + File.separator) || !targetFile.isFile) {
+                result.success(false)
+                return
+            }
+            result.success(targetFile.delete())
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to delete call guard preview at $rawPath", e)
+            result.success(false)
+        }
+    }
+
+    private fun handleClearCallGuardPreviews(result: MethodChannel.Result) {
+        try {
+            val previewsDir = File(filesDir, CALL_GUARD_PREVIEWS_DIR).canonicalFile
+            if (!previewsDir.exists()) {
+                result.success(true)
+                return
+            }
+            val prefix = previewsDir.path + File.separator
+            var allDeleted = true
+            previewsDir.listFiles()?.forEach { child ->
+                val canonicalChild = child.canonicalFile
+                if (canonicalChild.path.startsWith(prefix) && canonicalChild.isFile) {
+                    if (!canonicalChild.delete()) {
+                        allDeleted = false
+                    }
+                }
+            }
+            result.success(allDeleted)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to clear call guard previews", e)
+            result.success(false)
         }
     }
 
@@ -493,19 +650,35 @@ class MainActivity : FlutterActivity() {
         try {
             imageScanExecutor.execute {
                 var bitmap: Bitmap? = null
-                val scanResult: Map<String, Any>? = try {
+                val scanResult: Map<String, Any?>? = try {
                     bitmap = decodeSampledBitmap(appContext, uri)
                     if (bitmap != null) {
-                        DeepfakeDetector(appContext).use { detector ->
+                        val resultMap = DeepfakeDetector(appContext).use { detector ->
                             detector.analyzeSingleBitmap(
                                 bitmap = bitmap,
                                 isRunning = CallGuardService.isRunning()
                             )
                         }
+                        val previewPath = saveCallGuardPreviewJpeg(
+                            context = appContext,
+                            bitmap = bitmap,
+                            fileName = "cg_photo_${System.currentTimeMillis()}.jpg",
+                            maxLongEdge = PREVIEW_MAX_LONG_EDGE,
+                            quality = PHOTO_PREVIEW_JPEG_QUALITY
+                        )
+                        if (previewPath != null) {
+                            resultMap.toMutableMap().apply {
+                                put("previewImagePath", previewPath)
+                            }
+                        } else {
+                            resultMap
+                        }
                     } else {
+                        Log.e(TAG, "decodeSampledBitmap returned null for picked URI: $uri")
                         null
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    Log.e(TAG, "Photo deepfake scan failed for URI: $uri", e)
                     null
                 } finally {
                     runCatching { bitmap?.recycle() }
@@ -514,18 +687,62 @@ class MainActivity : FlutterActivity() {
                     runCatching { pendingResult.success(scanResult) }
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to enqueue picked image scan task", e)
             mainHandler.post { runCatching { pendingResult.success(null) } }
         }
     }
 
     private fun decodeSampledBitmap(context: Context, uri: Uri): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, bounds)
-        } ?: return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                val source = ImageDecoder.createSource(context.contentResolver, uri)
+                val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val w = info.size.width
+                    val h = info.size.height
+                    if (w > 0 && h > 0) {
+                        val pixels = w.toLong() * h.toLong()
+                        if (pixels > MAX_DECODE_PIXELS) {
+                            val scale = sqrt(MAX_DECODE_PIXELS.toDouble() / pixels.toDouble())
+                            val targetW = (w * scale).roundToInt().coerceAtLeast(1)
+                            val targetH = (h * scale).roundToInt().coerceAtLeast(1)
+                            decoder.setTargetSize(targetW, targetH)
+                        }
+                    }
+                }
+                return ensureArgb8888SoftwareBitmap(decoded)
+            } catch (e: Exception) {
+                Log.e(TAG, "ImageDecoder failed for $uri; falling back to BitmapFactory", e)
+            }
+        }
 
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        return try {
+            decodeWithBitmapFactory(context, uri)
+        } catch (e: Exception) {
+            Log.e(TAG, "BitmapFactory fallback failed for $uri", e)
+            null
+        }
+    }
+
+    private fun decodeWithBitmapFactory(context: Context, uri: Uri): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val boundsStream = context.contentResolver.openInputStream(uri)
+        if (boundsStream == null) {
+            Log.e(TAG, "openInputStream returned null for bounds decode: $uri")
+            return null
+        }
+        boundsStream.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+        }
+
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            Log.e(
+                TAG,
+                "BitmapFactory bounds decode returned invalid dimensions (${bounds.outWidth}x${bounds.outHeight}) for $uri"
+            )
+            return null
+        }
 
         var sampleSize = 1
         while ((bounds.outWidth / sampleSize).toLong() * (bounds.outHeight / sampleSize).toLong() > MAX_DECODE_PIXELS) {
@@ -536,9 +753,18 @@ class MainActivity : FlutterActivity() {
             inSampleSize = sampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
+        val decodeStream = context.contentResolver.openInputStream(uri)
+        if (decodeStream == null) {
+            Log.e(TAG, "openInputStream returned null for pixel decode: $uri")
+            return null
+        }
+        val raw = decodeStream.use { stream ->
             BitmapFactory.decodeStream(stream, null, decodeOpts)
-        } ?: return null
+        }
+        if (raw == null) {
+            Log.e(TAG, "BitmapFactory.decodeStream returned null for $uri")
+            return null
+        }
 
         val rotationDegrees = try {
             context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -554,16 +780,30 @@ class MainActivity : FlutterActivity() {
                     else -> 0f
                 }
             } ?: 0f
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "EXIF orientation read failed for $uri", e)
             0f
         }
 
-        if (rotationDegrees == 0f) return raw
+        val oriented = if (rotationDegrees == 0f) {
+            raw
+        } else {
+            val matrix = Matrix().apply { postRotate(rotationDegrees) }
+            val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+            if (rotated !== raw) raw.recycle()
+            rotated
+        }
+        return ensureArgb8888SoftwareBitmap(oriented)
+    }
 
-        val matrix = Matrix().apply { postRotate(rotationDegrees) }
-        val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
-        if (rotated !== raw) raw.recycle()
-        return rotated
+    private fun ensureArgb8888SoftwareBitmap(bitmap: Bitmap): Bitmap {
+        if (bitmap.config == Bitmap.Config.ARGB_8888) return bitmap
+        val copy = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        if (copy != null && copy !== bitmap) {
+            bitmap.recycle()
+            return copy
+        }
+        return bitmap
     }
 
     private fun loadSmsThreads(): List<Map<String, Any?>> {
@@ -918,11 +1158,11 @@ class MainActivity : FlutterActivity() {
                 if (caption.isNotBlank()) {
                     putExtra(Intent.EXTRA_TEXT, caption)
                 }
-                clipData = ClipData.newRawUri("Hinto Muna Warning Card", contentUri)
+                clipData = ClipData.newRawUri("Salag Warning Card", contentUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
-            val chooser = Intent.createChooser(shareIntent, "Share Hinto Muna Warning Card").apply {
+            val chooser = Intent.createChooser(shareIntent, "Share Salag Warning Card").apply {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             startActivity(chooser)

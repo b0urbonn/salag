@@ -46,11 +46,11 @@ class WarningCardPreview extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const HintoLogo(size: 20, color: Color(0xFF7FE3CC)),
+                    const SalagLogo(size: 20, color: Color(0xFF7FE3CC)),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        'HINTO MUNA CARD',
+                        'SALAG CARD',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.monoSmall.copyWith(

@@ -7,6 +7,7 @@ import '../core/models/scam_models.dart';
 import '../core/platform/android_bridge.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/confirm_modal.dart';
+import '../widgets/floating_pill_nav.dart';
 import '../widgets/pixel_icon.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
@@ -19,6 +20,7 @@ class SettingsScreen extends StatefulWidget {
     super.key,
     required this.settings,
     required this.history,
+    this.callGuardHistory = const [],
     required this.onUpdateSettings,
     required this.onClearHistory,
     required this.onReplayOnboarding,
@@ -27,6 +29,7 @@ class SettingsScreen extends StatefulWidget {
 
   final AppSettings settings;
   final List<AnalysisResult> history;
+  final List<CallGuardHistoryEntry> callGuardHistory;
   final ValueChanged<AppSettings> onUpdateSettings;
   final VoidCallback onClearHistory;
   final VoidCallback onReplayOnboarding;
@@ -37,7 +40,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  static const String _appVersion = 'v1.6.0';
+  static const String _appVersion = 'v2.0.0';
   static const String _rulesVersion = 'v1.0.0';
 
   SmsGuardStatus _smsStatus = const SmsGuardStatus();
@@ -121,9 +124,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _confirmClearHistory(AppStrings strings) async {
-    if (widget.history.isEmpty) return;
+    final count = widget.history.length + widget.callGuardHistory.length;
+    if (count == 0) return;
     _hapticLight();
-    final count = widget.history.length;
     final confirmed = await showConfirmModal(
       context: context,
       title: strings.isTaglish
@@ -178,7 +181,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final strings = AppStrings.of(widget.settings.language);
-    final historyCount = widget.history.length;
+    final historyCount = widget.history.length + widget.callGuardHistory.length;
     final hasHistory = historyCount > 0;
     final historyCountLabel = strings.isTaglish
         ? (hasHistory ? '$historyCount naka-save' : 'Wala')
@@ -187,7 +190,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return SafeArea(
       bottom: false,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          14,
+          16,
+          FloatingPillNav.bottomClearance(context),
+        ),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
@@ -229,8 +237,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       : 'Default SMS App',
                                   subtitle: _smsStatus.isDefaultSms
                                       ? (strings.isTaglish
-                                          ? 'Hinto Muna ang default SMS app mo'
-                                          : 'Hinto Muna handles your incoming SMS')
+                                          ? 'Salag ang default SMS app mo'
+                                          : 'Salag handles your incoming SMS')
                                       : (strings.isTaglish
                                           ? 'Opsyonal: gawing default SMS app'
                                           : 'Optional: replace your default Messages app'),
@@ -540,12 +548,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 _SettingsActionRow(
                                   leadingWidget: _IconBadgeFrame(
                                     backgroundColor: palette.brandTint,
-                                    child: HintoLogo(
+                                    child: SalagLogo(
                                       size: 17,
                                       color: palette.brand,
                                     ),
                                   ),
-                                  title: 'Hinto Muna',
+                                  title: 'Salag',
                                   trailing: Text(
                                     _appVersion,
                                     style: AppTypography.mono.copyWith(

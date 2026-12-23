@@ -8,7 +8,7 @@ If you discover a security vulnerability, privacy leak, permission regression, c
 
 Please include:
 
-- Hinto Muna version (from Settings or `pubspec.yaml`)
+- Salag version (from Settings or `pubspec.yaml`)
 - Android version and device model
 - Clear reproduction steps or a minimal proof of concept
 - For scam detection bypasses, an **anonymized** sample text (redact all real names, mobile numbers, OTPs, and account numbers)
@@ -17,7 +17,7 @@ For routine new Philippine scam messages that do not involve an application secu
 
 ## Privacy Architecture
 
-Hinto Muna is designed so message inspection cannot transmit SMS content off your device:
+Salag is designed so message and video-call inspection cannot transmit content off your device:
 
 - **No `INTERNET` permission:** `android/app/src/release/AndroidManifest.xml` explicitly removes `android.permission.INTERNET` via `tools:node="remove"` during Android manifest merging.
 - **No cloud backup of local history:** `android:allowBackup="false"` is set on `<application>` in `android/app/src/main/AndroidManifest.xml`.
@@ -26,7 +26,7 @@ Hinto Muna is designed so message inspection cannot transmit SMS content off you
 
 ## Independently Auditing the Release APK
 
-Anyone can verify that a compiled Hinto Muna release APK contains zero `INTERNET` permission using Android SDK `aapt2`:
+Anyone can verify that a compiled Salag release APK contains zero `INTERNET` permission using Android SDK `aapt2`:
 
 ```bash
 aapt2 dump permissions app-arm64-v8a-release.apk
@@ -47,8 +47,12 @@ The same check runs automatically on every push and pull request in `.github/wor
 
 ## Scope & Honest Disclaimer
 
-Hinto Muna is a **rule-based second opinion**, not a 100% guarantee of safety or legitimacy.
+Salag is an **on-device second opinion**, not a 100% guarantee of safety or legitimacy.
 
-- Novel phishing domains, hijacked legitimate accounts, social-engineering chats without known keywords, or scams sent via voice calls and images can score **Low Risk** (false negatives).
-- Legitimate messages containing shortened links or urgent wording can occasionally trigger warnings (false positives).
+- Novel phishing domains, hijacked legitimate accounts, social-engineering chats without known keywords, or subtle deepfake calls can score **Low Risk** or **Natural** (false negatives).
+- Legitimate messages containing shortened links or urgent wording, or low-light/compressed video frames, can occasionally trigger warnings (false positives).
 - Never rely solely on an automated score before sending money, sharing an OTP/MPIN, or entering credentials. Always verify directly inside the official bank, e-wallet, courier, or government app, or call a trusted number you already know.
+
+---
+
+Created by **Raphael Dale Ogbac** · [b0urbonn.github.io](https://b0urbonn.github.io) · `infotech.dale03@gmail.com`

@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../models/scam_models.dart';
+
 @immutable
 class CallGuardStatus {
   const CallGuardStatus({
@@ -40,6 +42,14 @@ class CallGuardUpdate {
     required this.latencyMs,
     required this.framesAnalyzed,
     required this.timestamp,
+    this.faceBox,
+    this.cropBox,
+    this.imageWidth = 0,
+    this.imageHeight = 0,
+    this.regionLabel = '',
+    this.captureScope = '',
+    this.previewImagePath,
+    this.sessionEnded = false,
   });
 
   final bool isRunning;
@@ -53,10 +63,19 @@ class CallGuardUpdate {
   final int latencyMs;
   final int framesAnalyzed;
   final DateTime timestamp;
+  final NormalizedRectBox? faceBox;
+  final NormalizedRectBox? cropBox;
+  final int imageWidth;
+  final int imageHeight;
+  final String regionLabel;
+  final String captureScope;
+  final String? previewImagePath;
+  final bool sessionEnded;
 
   factory CallGuardUpdate.fromMap(Map<Object?, Object?> map) {
     final ts = (map['timestamp'] as num?)?.toInt() ??
         DateTime.now().millisecondsSinceEpoch;
+    final rawPreview = (map['previewImagePath'] as String?)?.trim();
     return CallGuardUpdate(
       isRunning: map['isRunning'] == true,
       verdict: map['verdict'] as String? ?? 'idle',
@@ -68,6 +87,15 @@ class CallGuardUpdate {
       latencyMs: (map['latencyMs'] as num?)?.toInt() ?? 0,
       framesAnalyzed: (map['framesAnalyzed'] as num?)?.toInt() ?? 0,
       timestamp: DateTime.fromMillisecondsSinceEpoch(ts),
+      faceBox: NormalizedRectBox.fromMap(map['faceBox']),
+      cropBox: NormalizedRectBox.fromMap(map['cropBox']),
+      imageWidth: (map['imageWidth'] as num?)?.toInt() ?? 0,
+      imageHeight: (map['imageHeight'] as num?)?.toInt() ?? 0,
+      regionLabel: (map['regionLabel'] as String? ?? '').trim(),
+      captureScope: (map['captureScope'] as String? ?? '').trim(),
+      previewImagePath:
+          (rawPreview == null || rawPreview.isEmpty) ? null : rawPreview,
+      sessionEnded: map['sessionEnded'] == true,
     );
   }
 }
@@ -388,6 +416,35 @@ class AndroidBridge {
     }
   }
 
+  Future<bool> deleteCallGuardPreview(String path) async {
+    final trimmed = path.trim();
+    if (_disposed || trimmed.isEmpty) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>(
+        'deleteCallGuardPreview',
+        <String, Object?>{'path': trimmed},
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> clearCallGuardPreviews() async {
+    if (_disposed) return false;
+    try {
+      final ok =
+          await _methodChannel.invokeMethod<bool>('clearCallGuardPreviews');
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   void _startListeningToPlatform() {
     if (_disposed || _platformSubscription != null) return;
     try {
@@ -642,7 +699,7 @@ class AndroidBridge {
   Future<bool> shareWarningCardPng({
     required Uint8List pngBytes,
     required String captionText,
-    String fileName = 'hinto_muna_warning_card.png',
+    String fileName = 'salag_warning_card.png',
   }) async {
     if (_disposed || pngBytes.isEmpty) return false;
 
@@ -747,7 +804,7 @@ class AndroidBridge {
         ? safeChars.substring(0, safeChars.length - 4)
         : safeChars;
     final stem = stripped.isEmpty || stripped.replaceAll('_', '').isEmpty
-        ? 'hinto_muna_warning_card'
+        ? 'salag_warning_card'
         : stripped;
     return '${stem}_${DateTime.now().microsecondsSinceEpoch}.png';
   }
