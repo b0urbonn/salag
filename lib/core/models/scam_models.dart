@@ -319,6 +319,27 @@ class OfficialHotline {
   final String? officialWebsite;
 }
 
+enum AppLanguage {
+  english,
+  taglish;
+
+  String get label {
+    switch (this) {
+      case AppLanguage.english:
+        return 'English';
+      case AppLanguage.taglish:
+        return 'Taglish';
+    }
+  }
+
+  static AppLanguage fromName(String? value) {
+    return AppLanguage.values.firstWhere(
+      (l) => l.name == value,
+      orElse: () => AppLanguage.english,
+    );
+  }
+}
+
 enum AppThemeId {
   sage,
   manila,
@@ -328,26 +349,26 @@ enum AppThemeId {
   String get title {
     switch (this) {
       case AppThemeId.sage:
-        return 'Sage Guard';
+        return 'Light';
       case AppThemeId.manila:
-        return 'Manila Paper';
+        return 'Warm';
       case AppThemeId.gabi:
-        return 'Gabi Watch';
+        return 'Dark';
       case AppThemeId.araw:
-        return 'Araw Contrast';
+        return 'Contrast';
     }
   }
 
   String get subtitleTaglish {
     switch (this) {
       case AppThemeId.sage:
-        return 'Presko at kalmadong teal';
+        return 'Clean sage & safety teal';
       case AppThemeId.manila:
-        return 'Mainit at magaang sa mata';
+        return 'Warm paper & terracotta';
       case AppThemeId.gabi:
-        return 'Madilim para sa gabi';
+        return 'Sleek midnight dark mode';
       case AppThemeId.araw:
-        return 'Pinakamalinaw para sa senior';
+        return 'Extra crisp for seniors';
     }
   }
 
@@ -364,48 +385,60 @@ class AppSettings {
   const AppSettings({
     this.bigTextMode = false,
     this.themeId = AppThemeId.sage,
+    this.language = AppLanguage.english,
     this.onboardingCompleted = false,
     this.hapticsEnabled = true,
     this.scanAnimationEnabled = true,
+    this.showMascot = true,
   });
 
   final bool bigTextMode;
   final AppThemeId themeId;
+  final AppLanguage language;
   final bool onboardingCompleted;
   final bool hapticsEnabled;
   final bool scanAnimationEnabled;
+  final bool showMascot;
 
   AppSettings copyWith({
     bool? bigTextMode,
     AppThemeId? themeId,
+    AppLanguage? language,
     bool? onboardingCompleted,
     bool? hapticsEnabled,
     bool? scanAnimationEnabled,
+    bool? showMascot,
   }) {
     return AppSettings(
       bigTextMode: bigTextMode ?? this.bigTextMode,
       themeId: themeId ?? this.themeId,
+      language: language ?? this.language,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       scanAnimationEnabled: scanAnimationEnabled ?? this.scanAnimationEnabled,
+      showMascot: showMascot ?? this.showMascot,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'bigTextMode': bigTextMode,
         'themeId': themeId.name,
+        'language': language.name,
         'onboardingCompleted': onboardingCompleted,
         'hapticsEnabled': hapticsEnabled,
         'scanAnimationEnabled': scanAnimationEnabled,
+        'showMascot': showMascot,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     return AppSettings(
       bigTextMode: json['bigTextMode'] as bool? ?? false,
       themeId: AppThemeId.fromName(json['themeId'] as String?),
+      language: AppLanguage.fromName(json['language'] as String?),
       onboardingCompleted: json['onboardingCompleted'] as bool? ?? false,
       hapticsEnabled: json['hapticsEnabled'] as bool? ?? true,
       scanAnimationEnabled: json['scanAnimationEnabled'] as bool? ?? true,
+      showMascot: json['showMascot'] as bool? ?? true,
     );
   }
 }

@@ -3,44 +3,43 @@ import 'package:flutter/material.dart';
 
 import '../core/models/scam_models.dart';
 
-/// Core default color tokens for Hinto Muna (Sage Guard default).
+/// Core default color tokens (Clean Light Sage default).
 abstract final class AppColors {
-  static const Color canvas = Color(0xFFF3F5F3);
+  static const Color canvas = Color(0xFFF4F6F5);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color tint = Color(0xFFEBF0ED);
-  static const Color tintStrong = Color(0xFFDFE7E2);
-  static const Color line = Color(0xFFE3E8E3);
-  static const Color lineStrong = Color(0xFFCBD4CE);
+  static const Color tint = Color(0xFFECEFED);
+  static const Color tintStrong = Color(0xFFE0E6E3);
+  static const Color line = Color(0xFFE6EBE8);
+  static const Color lineStrong = Color(0xFFCFD8D3);
 
-  static const Color ink = Color(0xFF101613);
-  static const Color inkSoft = Color(0xFF2B3530);
-  static const Color muted = Color(0xFF55615A);
+  static const Color ink = Color(0xFF111614);
+  static const Color inkSoft = Color(0xFF2D3833);
+  static const Color muted = Color(0xFF5F6C65);
 
-  static const Color brand = Color(0xFF0B6E5C);
-  static const Color brandDark = Color(0xFF085446);
-  static const Color brandTint = Color(0xFFE2F3EF);
-  static const Color brandBorder = Color(0xFFBBE2D9);
+  static const Color brand = Color(0xFF0C7762);
+  static const Color brandDark = Color(0xFF085B4B);
+  static const Color brandTint = Color(0xFFE4F4F0);
+  static const Color brandBorder = Color(0xFFC1E4DB);
 
-  // Solid disabled state (never opacity-faded).
-  static const Color disabledFill = Color(0xFFDCE2DE);
-  static const Color disabledInk = Color(0xFF7E8A83);
+  static const Color disabledFill = Color(0xFFE2E6E4);
+  static const Color disabledInk = Color(0xFF8C9791);
 
-  // Semantic risk colors (used strictly on risk banners, badges, and gauges).
-  static const Color riskHigh = Color(0xFFC62828);
-  static const Color riskHighTint = Color(0xFFFDECEC);
-  static const Color riskHighBorder = Color(0xFFF6C5C5);
+  static const Color riskHigh = Color(0xFFD12F2F);
+  static const Color riskHighTint = Color(0xFFFEEEEE);
+  static const Color riskHighBorder = Color(0xFFF7C9C9);
 
-  static const Color riskMedium = Color(0xFFA15206);
-  static const Color riskMediumTint = Color(0xFFFEF4E4);
-  static const Color riskMediumBorder = Color(0xFFF5D8A8);
+  static const Color riskMedium = Color(0xFFB45B09);
+  static const Color riskMediumTint = Color(0xFFFEF5E6);
+  static const Color riskMediumBorder = Color(0xFFF6DBAE);
 
-  static const Color riskLow = Color(0xFF0B6E5C);
-  static const Color riskLowTint = Color(0xFFE2F3EF);
-  static const Color riskLowBorder = Color(0xFFBBE2D9);
+  static const Color riskLow = Color(0xFF0C7762);
+  static const Color riskLowTint = Color(0xFFE4F4F0);
+  static const Color riskLowBorder = Color(0xFFC1E4DB);
 }
 
-/// Live theme palette supporting 4 handcrafted Philippine-inspired editorial themes.
-/// Smoothly lerps via Flutter's [ThemeExtension] when switching themes live.
+/// Live 4-theme palette (Light, Warm, Dark, High-Contrast).
+/// Uses clean borderless elevation (canvas vs surface contrast) on normal themes
+/// and stronger structural hairlines on High Contrast.
 @immutable
 class AppPalette extends ThemeExtension<AppPalette> {
   const AppPalette({
@@ -74,6 +73,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.riskLowTint,
     required this.riskLowBorder,
     required this.cardBorderWidth,
+    required this.showDefaultCardBorder,
   });
 
   final AppThemeId id;
@@ -106,13 +106,14 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color riskLowTint;
   final Color riskLowBorder;
   final double cardBorderWidth;
+  final bool showDefaultCardBorder;
 
   List<BoxShadow> get cardShadows => isDark
       ? const [
           BoxShadow(
-            color: Color(0x40000000),
+            color: Color(0x33000000),
             blurRadius: 12,
-            offset: Offset(0, 4),
+            offset: Offset(0, 3),
           ),
         ]
       : AppShadows.card;
@@ -121,146 +122,150 @@ class AppPalette extends ThemeExtension<AppPalette> {
       ? const [
           BoxShadow(
             color: Color(0x66000000),
-            blurRadius: 28,
-            offset: Offset(0, 10),
+            blurRadius: 24,
+            offset: Offset(0, 8),
           ),
         ]
       : AppShadows.floating;
 
-  /// 1. Sage Guard — Cool Sage canvas + Deep Safety Teal.
+  /// 1. Light (Clean Alabaster Sage + Deep Safety Teal — borderless whisper cards)
   static const AppPalette sage = AppPalette(
     id: AppThemeId.sage,
     isDark: false,
-    canvas: Color(0xFFF3F5F3),
+    canvas: Color(0xFFF4F6F5),
     surface: Color(0xFFFFFFFF),
-    tint: Color(0xFFEBF0ED),
-    tintStrong: Color(0xFFDFE7E2),
-    line: Color(0xFFE3E8E3),
-    lineStrong: Color(0xFFCBD4CE),
-    ink: Color(0xFF101613),
-    inkSoft: Color(0xFF2B3530),
-    muted: Color(0xFF55615A),
-    brand: Color(0xFF0B6E5C),
-    brandDark: Color(0xFF085446),
-    brandLight: Color(0xFF1C967F),
-    brandTint: Color(0xFFE2F3EF),
-    brandBorder: Color(0xFFBBE2D9),
-    ctaFill: Color(0xFF101613),
+    tint: Color(0xFFECEFED),
+    tintStrong: Color(0xFFE0E6E3),
+    line: Color(0xFFE6EBE8),
+    lineStrong: Color(0xFFCFD8D3),
+    ink: Color(0xFF111614),
+    inkSoft: Color(0xFF2D3833),
+    muted: Color(0xFF5F6C65),
+    brand: Color(0xFF0C7762),
+    brandDark: Color(0xFF085B4B),
+    brandLight: Color(0xFF209E85),
+    brandTint: Color(0xFFE4F4F0),
+    brandBorder: Color(0xFFC1E4DB),
+    ctaFill: Color(0xFF111614),
     ctaInk: Color(0xFFFFFFFF),
-    disabledFill: Color(0xFFDCE2DE),
-    disabledInk: Color(0xFF7E8A83),
-    riskHigh: Color(0xFFC62828),
-    riskHighTint: Color(0xFFFDECEC),
-    riskHighBorder: Color(0xFFF6C5C5),
-    riskMedium: Color(0xFFA15206),
-    riskMediumTint: Color(0xFFFEF4E4),
-    riskMediumBorder: Color(0xFFF5D8A8),
-    riskLow: Color(0xFF0B6E5C),
-    riskLowTint: Color(0xFFE2F3EF),
-    riskLowBorder: Color(0xFFBBE2D9),
+    disabledFill: Color(0xFFE2E6E4),
+    disabledInk: Color(0xFF8C9791),
+    riskHigh: Color(0xFFD12F2F),
+    riskHighTint: Color(0xFFFEEEEE),
+    riskHighBorder: Color(0xFFF7C9C9),
+    riskMedium: Color(0xFFB45B09),
+    riskMediumTint: Color(0xFFFEF5E6),
+    riskMediumBorder: Color(0xFFF6DBAE),
+    riskLow: Color(0xFF0C7762),
+    riskLowTint: Color(0xFFE4F4F0),
+    riskLowBorder: Color(0xFFC1E4DB),
     cardBorderWidth: 1.0,
+    showDefaultCardBorder: false,
   );
 
-  /// 2. Manila Paper — Warm editorial cream canvas + Narra Terracotta hue.
+  /// 2. Warm (Editorial Cream Paper + Terracotta)
   static const AppPalette manila = AppPalette(
     id: AppThemeId.manila,
     isDark: false,
-    canvas: Color(0xFFFBF8F2),
+    canvas: Color(0xFFFAF7F2),
     surface: Color(0xFFFFFFFF),
-    tint: Color(0xFFF3EDE3),
-    tintStrong: Color(0xFFE9E0D1),
-    line: Color(0xFFE8E1D5),
-    lineStrong: Color(0xFFD6CBB9),
-    ink: Color(0xFF171310),
-    inkSoft: Color(0xFF362E28),
-    muted: Color(0xFF6A5F55),
-    brand: Color(0xFFC85228),
-    brandDark: Color(0xFF9F3D1A),
-    brandLight: Color(0xFFE5754C),
-    brandTint: Color(0xFFFEEFE8),
-    brandBorder: Color(0xFFF7CEBC),
-    ctaFill: Color(0xFF171310),
+    tint: Color(0xFFF2ECE3),
+    tintStrong: Color(0xFFE7DFD3),
+    line: Color(0xFFEBE4D9),
+    lineStrong: Color(0xFFD8CEBF),
+    ink: Color(0xFF181411),
+    inkSoft: Color(0xFF39312B),
+    muted: Color(0xFF6E6359),
+    brand: Color(0xFFCA5329),
+    brandDark: Color(0xFFA03D1B),
+    brandLight: Color(0xFFE4774F),
+    brandTint: Color(0xFFFDF0E9),
+    brandBorder: Color(0xFFF6D0BF),
+    ctaFill: Color(0xFF181411),
     ctaInk: Color(0xFFFFFFFF),
-    disabledFill: Color(0xFFE6DED2),
-    disabledInk: Color(0xFF8C8175),
-    riskHigh: Color(0xFFC22727),
-    riskHighTint: Color(0xFFFDECEC),
-    riskHighBorder: Color(0xFFF5C4C4),
-    riskMedium: Color(0xFFA65B00),
-    riskMediumTint: Color(0xFFFEF5E2),
-    riskMediumBorder: Color(0xFFF4D9A0),
-    riskLow: Color(0xFF177A52),
-    riskLowTint: Color(0xFFE5F6EE),
-    riskLowBorder: Color(0xFFB8E4CE),
+    disabledFill: Color(0xFFE7DFD4),
+    disabledInk: Color(0xFF8F8378),
+    riskHigh: Color(0xFFC82A2A),
+    riskHighTint: Color(0xFFFEEEEE),
+    riskHighBorder: Color(0xFFF6C6C6),
+    riskMedium: Color(0xFFAC5E00),
+    riskMediumTint: Color(0xFFFEF5E4),
+    riskMediumBorder: Color(0xFFF4DAA2),
+    riskLow: Color(0xFF167C54),
+    riskLowTint: Color(0xFFE6F6EE),
+    riskLowBorder: Color(0xFFBBE5D0),
     cardBorderWidth: 1.0,
+    showDefaultCardBorder: false,
   );
 
-  /// 3. Gabi Watch — Calibrated Midnight Pine OLED dark mode + Luminous Mint-Teal.
+  /// 3. Dark (Obsidian Pine OLED Dark + Crisp Emerald-Teal)
   static const AppPalette gabi = AppPalette(
     id: AppThemeId.gabi,
     isDark: true,
-    canvas: Color(0xFF0D1412),
-    surface: Color(0xFF151F1C),
-    tint: Color(0xFF1C2925),
-    tintStrong: Color(0xFF243530),
-    line: Color(0xFF263631),
-    lineStrong: Color(0xFF354A43),
-    ink: Color(0xFFF1F5F3),
+    canvas: Color(0xFF0B0F0E),
+    surface: Color(0xFF141B19),
+    tint: Color(0xFF1C2623),
+    tintStrong: Color(0xFF25322E),
+    line: Color(0xFF23302C),
+    lineStrong: Color(0xFF33453F),
+    ink: Color(0xFFF3F6F5),
     inkSoft: Color(0xFFD2DDD8),
-    muted: Color(0xFF96ABA2),
-    brand: Color(0xFF2EC49A),
-    brandDark: Color(0xFF5EE0BA),
+    muted: Color(0xFF8FA29A),
+    brand: Color(0xFF2CC89E),
+    brandDark: Color(0xFF63E3C0),
     brandLight: Color(0xFF7BEBD0),
-    brandTint: Color(0xFF13332A),
-    brandBorder: Color(0xFF235748),
-    ctaFill: Color(0xFFF1F5F3),
-    ctaInk: Color(0xFF0D1412),
-    disabledFill: Color(0xFF212E2A),
-    disabledInk: Color(0xFF677A72),
+    brandTint: Color(0xFF132E27),
+    brandBorder: Color(0xFF215245),
+    ctaFill: Color(0xFFF3F6F5),
+    ctaInk: Color(0xFF0B0F0E),
+    disabledFill: Color(0xFF1F2A27),
+    disabledInk: Color(0xFF657770),
     riskHigh: Color(0xFFF87171),
-    riskHighTint: Color(0xFF311719),
-    riskHighBorder: Color(0xFF6B2A2E),
+    riskHighTint: Color(0xFF2F1719),
+    riskHighBorder: Color(0xFF65292E),
     riskMedium: Color(0xFFFBBF24),
-    riskMediumTint: Color(0xFF312512),
-    riskMediumBorder: Color(0xFF694E1E),
+    riskMediumTint: Color(0xFF2E2312),
+    riskMediumBorder: Color(0xFF634A1C),
     riskLow: Color(0xFF34D399),
-    riskLowTint: Color(0xFF123027),
-    riskLowBorder: Color(0xFF235A49),
+    riskLowTint: Color(0xFF112C24),
+    riskLowBorder: Color(0xFF215445),
     cardBorderWidth: 1.0,
+    showDefaultCardBorder: true,
   );
 
-  /// 4. Araw Contrast — Ultra-high-contrast senior daylight mode with bolder hairlines.
+  /// 4. High Contrast (Daylight Senior Accessibility — crisp dark borders)
   static const AppPalette araw = AppPalette(
     id: AppThemeId.araw,
     isDark: false,
-    canvas: Color(0xFFF8FAF8),
+    canvas: Color(0xFFF7F9F8),
     surface: Color(0xFFFFFFFF),
-    tint: Color(0xFFE6EEE9),
-    tintStrong: Color(0xFFD2DFD7),
-    line: Color(0xFF9FB2A7),
-    lineStrong: Color(0xFF475B51),
+    tint: Color(0xFFE7EFEA),
+    tintStrong: Color(0xFFD3DFD8),
+    line: Color(0xFF8FA398),
+    lineStrong: Color(0xFF3D5046),
     ink: Color(0xFF000000),
-    inkSoft: Color(0xFF141B17),
-    muted: Color(0xFF33423A),
-    brand: Color(0xFF055444),
-    brandDark: Color(0xFF033B30),
-    brandLight: Color(0xFF0D7D66),
-    brandTint: Color(0xFFD5EFE9),
-    brandBorder: Color(0xFF67B3A2),
+    inkSoft: Color(0xFF121815),
+    muted: Color(0xFF314038),
+    brand: Color(0xFF055645),
+    brandDark: Color(0xFF033C30),
+    brandLight: Color(0xFF0E8068),
+    brandTint: Color(0xFFD6F0EA),
+    brandBorder: Color(0xFF5FAD9C),
     ctaFill: Color(0xFF000000),
     ctaInk: Color(0xFFFFFFFF),
-    disabledFill: Color(0xFFD3DBD6),
-    disabledInk: Color(0xFF4E5B54),
-    riskHigh: Color(0xFFA61414),
-    riskHighTint: Color(0xFFFDE4E4),
-    riskHighBorder: Color(0xFFE07A7A),
-    riskMedium: Color(0xFF8A4200),
-    riskMediumTint: Color(0xFFFEF0D5),
-    riskMediumBorder: Color(0xFFD99A4E),
-    riskLow: Color(0xFF055444),
-    riskLowTint: Color(0xFFD5EFE9),
-    riskLowBorder: Color(0xFF67B3A2),
+    disabledFill: Color(0xFFD4DCD7),
+    disabledInk: Color(0xFF4B5851),
+    riskHigh: Color(0xFFA81515),
+    riskHighTint: Color(0xFFFEE5E5),
+    riskHighBorder: Color(0xFFDE7878),
+    riskMedium: Color(0xFF8B4300),
+    riskMediumTint: Color(0xFFFEF0D6),
+    riskMediumBorder: Color(0xFFD8984C),
+    riskLow: Color(0xFF055645),
+    riskLowTint: Color(0xFFD6F0EA),
+    riskLowBorder: Color(0xFF5FAD9C),
     cardBorderWidth: 1.5,
+    showDefaultCardBorder: true,
   );
 
   static AppPalette ofId(AppThemeId id) {
@@ -304,6 +309,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? riskLowTint,
     Color? riskLowBorder,
     double? cardBorderWidth,
+    bool? showDefaultCardBorder,
   }) {
     return AppPalette(
       id: id ?? this.id,
@@ -336,6 +342,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
       riskLowTint: riskLowTint ?? this.riskLowTint,
       riskLowBorder: riskLowBorder ?? this.riskLowBorder,
       cardBorderWidth: cardBorderWidth ?? this.cardBorderWidth,
+      showDefaultCardBorder:
+          showDefaultCardBorder ?? this.showDefaultCardBorder,
     );
   }
 
@@ -375,6 +383,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
       riskLowBorder: Color.lerp(riskLowBorder, other.riskLowBorder, t)!,
       cardBorderWidth:
           cardBorderWidth + (other.cardBorderWidth - cardBorderWidth) * t,
+      showDefaultCardBorder:
+          t < 0.5 ? showDefaultCardBorder : other.showDefaultCardBorder,
     );
   }
 }
@@ -400,34 +410,34 @@ class RiskPalette {
   final String iconName;
   final String eyebrowTaglish;
 
-  static RiskPalette of(RiskLevel level, [AppPalette palette = AppPalette.sage]) {
+  static RiskPalette of(RiskLevel level,
+      [AppPalette palette = AppPalette.sage]) {
     return switch (level) {
       RiskLevel.high => RiskPalette(
           accent: palette.riskHigh,
           tint: palette.riskHighTint,
           border: palette.riskHighBorder,
           iconName: 'shield-ban',
-          eyebrowTaglish: 'MATAAS ANG PANGANIB',
+          eyebrowTaglish: 'HIGH RISK',
         ),
       RiskLevel.medium => RiskPalette(
           accent: palette.riskMedium,
           tint: palette.riskMediumTint,
           border: palette.riskMediumBorder,
           iconName: 'shield-alert',
-          eyebrowTaglish: 'MAG-INGAT',
+          eyebrowTaglish: 'SUSPICIOUS',
         ),
       RiskLevel.low => RiskPalette(
           accent: palette.riskLow,
           tint: palette.riskLowTint,
           border: palette.riskLowBorder,
           iconName: 'shield-check',
-          eyebrowTaglish: 'MABABA ANG SENYALES',
+          eyebrowTaglish: 'LOW SIGNAL',
         ),
     };
   }
 }
 
-/// Strict radius scale: 12, 16, 20, 24, 999.
 abstract final class AppRadius {
   static const double sm = 12;
   static const double md = 16;
@@ -446,20 +456,25 @@ abstract final class AppRadius {
 abstract final class AppShadows {
   static const List<BoxShadow> card = [
     BoxShadow(
-      color: Color(0x0A101613),
-      blurRadius: 8,
-      offset: Offset(0, 2),
+      color: Color(0x09111614),
+      blurRadius: 14,
+      offset: Offset(0, 3),
+    ),
+    BoxShadow(
+      color: Color(0x05111614),
+      blurRadius: 2,
+      offset: Offset(0, 1),
     ),
   ];
 
   static const List<BoxShadow> floating = [
     BoxShadow(
-      color: Color(0x1C101613),
+      color: Color(0x16111614),
       blurRadius: 24,
       offset: Offset(0, 8),
     ),
     BoxShadow(
-      color: Color(0x0A101613),
+      color: Color(0x08111614),
       blurRadius: 6,
       offset: Offset(0, 2),
     ),
@@ -467,16 +482,15 @@ abstract final class AppShadows {
 }
 
 abstract final class AppDurations {
-  static const Duration press = Duration(milliseconds: 120);
+  static const Duration press = Duration(milliseconds: 110);
   static const Duration selection = Duration(milliseconds: 180);
   static const Duration nav = Duration(milliseconds: 220);
-  static const Duration pageTransition = Duration(milliseconds: 280);
-  static const Duration reveal = Duration(milliseconds: 500);
-  static const Duration stagger = Duration(milliseconds: 70);
-  static const Duration countUp = Duration(milliseconds: 600);
+  static const Duration pageTransition = Duration(milliseconds: 260);
+  static const Duration reveal = Duration(milliseconds: 420);
+  static const Duration stagger = Duration(milliseconds: 60);
+  static const Duration countUp = Duration(milliseconds: 560);
 }
 
-/// Bundled offline typography tokens (InterTight, Inter, JetBrainsMono).
 abstract final class AppTypography {
   static const String displayFamily = 'InterTight';
   static const String bodyFamily = 'Inter';
@@ -484,10 +498,10 @@ abstract final class AppTypography {
 
   static const TextStyle display = TextStyle(
     fontFamily: displayFamily,
-    fontSize: 34,
+    fontSize: 32,
     fontWeight: FontWeight.w800,
-    letterSpacing: -0.8,
-    height: 1.08,
+    letterSpacing: -0.9,
+    height: 1.06,
     color: AppColors.ink,
   );
 
@@ -495,59 +509,59 @@ abstract final class AppTypography {
     fontFamily: displayFamily,
     fontSize: 26,
     fontWeight: FontWeight.w800,
-    letterSpacing: -0.6,
-    height: 1.15,
+    letterSpacing: -0.65,
+    height: 1.12,
     color: AppColors.ink,
   );
 
   static const TextStyle h2 = TextStyle(
     fontFamily: displayFamily,
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.45,
-    height: 1.24,
+    height: 1.22,
     color: AppColors.ink,
   );
 
   static const TextStyle title = TextStyle(
     fontFamily: displayFamily,
-    fontSize: 17,
+    fontSize: 16.5,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.4,
-    height: 1.3,
+    letterSpacing: -0.35,
+    height: 1.28,
     color: AppColors.ink,
   );
 
   static const TextStyle body = TextStyle(
     fontFamily: bodyFamily,
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: FontWeight.w400,
-    height: 1.55,
+    height: 1.5,
     color: AppColors.ink,
   );
 
   static const TextStyle bodySoft = TextStyle(
     fontFamily: bodyFamily,
-    fontSize: 15.5,
+    fontSize: 15,
     fontWeight: FontWeight.w400,
-    height: 1.55,
+    height: 1.5,
     color: AppColors.inkSoft,
   );
 
   static const TextStyle bodyMuted = TextStyle(
     fontFamily: bodyFamily,
-    fontSize: 15.5,
+    fontSize: 15,
     fontWeight: FontWeight.w400,
-    height: 1.55,
+    height: 1.5,
     color: AppColors.muted,
   );
 
   static const TextStyle button = TextStyle(
     fontFamily: bodyFamily,
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: FontWeight.w600,
     letterSpacing: -0.1,
-    height: 1.25,
+    height: 1.2,
     color: AppColors.surface,
   );
 
@@ -555,23 +569,23 @@ abstract final class AppTypography {
     fontFamily: bodyFamily,
     fontSize: 14.5,
     fontWeight: FontWeight.w600,
-    height: 1.35,
+    height: 1.3,
     color: AppColors.ink,
   );
 
   static const TextStyle meta = TextStyle(
     fontFamily: bodyFamily,
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: FontWeight.w500,
-    height: 1.45,
+    height: 1.4,
     color: AppColors.muted,
   );
 
   static const TextStyle eyebrow = TextStyle(
     fontFamily: bodyFamily,
     fontSize: 11,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 1.1,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 1.0,
     height: 1.25,
     color: AppColors.muted,
   );
@@ -589,7 +603,7 @@ abstract final class AppTypography {
     fontFamily: monoFamily,
     fontSize: 11.5,
     fontWeight: FontWeight.w600,
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
     height: 1.3,
     color: AppColors.muted,
     fontFeatures: [FontFeature.tabularFigures()],

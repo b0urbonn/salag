@@ -5,8 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/app_tokens.dart';
 
-/// Canonical interactive state machine moods for **Bantay** (Hinto Muna's
-/// geometric Shield-Tarsier guardian mascot).
+/// Interactive moods for **Bantay**, Hinto Muna's minimalist pocket guardian.
 enum BantayMood {
   idle,
   listening,
@@ -17,9 +16,10 @@ enum BantayMood {
   celebrate,
 }
 
-/// Rigged 2D geometric vector mascot built with pure Flutter Canvas paths
-/// (<35 primitives, 3-value cel shading, constrained 2D pupil tracking,
-/// blinking eyelids, state-driven physics, and strict reduced-motion fallback).
+/// Sleek, iconic minimalist 2D mascot inspired by Headspace / Duolingo / Apple
+/// character craft: soft rounded hooded companion silhouette, warm ivory face,
+/// glossy dark eyes with touch/drag pupil tracking, natural double-blinking,
+/// and subtle contextual status badges. Zero clunky visor boxes or random blobs.
 class BantayMascot extends StatefulWidget {
   const BantayMascot({
     super.key,
@@ -28,7 +28,7 @@ class BantayMascot extends StatefulWidget {
     this.interactive = true,
     this.hapticsEnabled = true,
     this.onTap,
-    this.semanticLabel = 'Si Bantay, ang offline scam guard mascot',
+    this.semanticLabel = 'Bantay offline safety mascot',
   });
 
   final BantayMood mood;
@@ -47,7 +47,6 @@ class _BantayMascotState extends State<BantayMascot>
   late final AnimationController _ambientController;
   late final AnimationController _reactionController;
 
-  // Constrained pupil look offsets in [-1.0, 1.0].
   Offset _targetLook = Offset.zero;
   Offset _currentLook = Offset.zero;
   bool _isTouchActive = false;
@@ -57,22 +56,22 @@ class _BantayMascotState extends State<BantayMascot>
     super.initState();
     _ambientController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 3800),
+      duration: const Duration(milliseconds: 4200),
     );
     _reactionController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 680),
+      duration: const Duration(milliseconds: 640),
     );
-    _ambientController.addListener(_tickLookLerp);
+    _ambientController.addListener(_tickLook);
   }
 
-  void _tickLookLerp() {
+  void _tickLook() {
     final dx = _targetLook.dx - _currentLook.dx;
     final dy = _targetLook.dy - _currentLook.dy;
     if (dx.abs() > 0.004 || dy.abs() > 0.004) {
       _currentLook = Offset(
-        _currentLook.dx + dx * 0.16,
-        _currentLook.dy + dy * 0.16,
+        _currentLook.dx + dx * 0.18,
+        _currentLook.dy + dy * 0.18,
       );
     }
   }
@@ -98,30 +97,27 @@ class _BantayMascotState extends State<BantayMascot>
     }
   }
 
-  void _triggerTapReaction(Offset localPosition) {
+  void _triggerTap(Offset local) {
     if (!widget.interactive) return;
-    if (widget.hapticsEnabled) {
-      HapticFeedback.lightImpact();
-    }
-    _updateLookFromLocal(localPosition);
+    if (widget.hapticsEnabled) HapticFeedback.lightImpact();
+    _updateLook(local);
     if (!MediaQuery.disableAnimationsOf(context)) {
       _reactionController.forward(from: 0);
     }
     widget.onTap?.call();
   }
 
-  void _updateLookFromLocal(Offset localPosition) {
+  void _updateLook(Offset local) {
     final center = Offset(widget.size / 2, widget.size / 2);
-    final nx = ((localPosition.dx - center.dx) / (widget.size * 0.45))
-        .clamp(-1.0, 1.0);
-    final ny = ((localPosition.dy - center.dy) / (widget.size * 0.45))
-        .clamp(-1.0, 1.0);
-    _targetLook = Offset(nx, ny);
+    _targetLook = Offset(
+      ((local.dx - center.dx) / (widget.size * 0.42)).clamp(-1.0, 1.0),
+      ((local.dy - center.dy) / (widget.size * 0.42)).clamp(-1.0, 1.0),
+    );
   }
 
   @override
   void dispose() {
-    _ambientController.removeListener(_tickLookLerp);
+    _ambientController.removeListener(_tickLook);
     _ambientController.dispose();
     _reactionController.dispose();
     super.dispose();
@@ -132,7 +128,7 @@ class _BantayMascotState extends State<BantayMascot>
     final palette = context.palette;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
-    Widget stage = SizedBox(
+    Widget canvas = SizedBox(
       width: widget.size,
       height: widget.size,
       child: AnimatedBuilder(
@@ -140,7 +136,7 @@ class _BantayMascotState extends State<BantayMascot>
         builder: (context, _) {
           return CustomPaint(
             size: Size.square(widget.size),
-            painter: _BantayPainter(
+            painter: _SleekGuardianPainter(
               palette: palette,
               mood: widget.mood,
               ambientT: reducedMotion ? 0.0 : _ambientController.value,
@@ -155,24 +151,24 @@ class _BantayMascotState extends State<BantayMascot>
     );
 
     if (widget.interactive) {
-      stage = GestureDetector(
+      canvas = GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapDown: (details) {
+        onTapDown: (d) {
           _isTouchActive = true;
-          _triggerTapReaction(details.localPosition);
+          _triggerTap(d.localPosition);
         },
         onTapUp: (_) => _isTouchActive = false,
         onTapCancel: () => _isTouchActive = false,
-        onPanStart: (details) {
+        onPanStart: (d) {
           _isTouchActive = true;
-          _updateLookFromLocal(details.localPosition);
+          _updateLook(d.localPosition);
         },
-        onPanUpdate: (details) => _updateLookFromLocal(details.localPosition),
+        onPanUpdate: (d) => _updateLook(d.localPosition),
         onPanEnd: (_) {
           _isTouchActive = false;
           _targetLook = Offset.zero;
         },
-        child: stage,
+        child: canvas,
       );
     }
 
@@ -180,13 +176,13 @@ class _BantayMascotState extends State<BantayMascot>
       image: true,
       button: widget.interactive,
       label: widget.semanticLabel,
-      child: stage,
+      child: canvas,
     );
   }
 }
 
-class _BantayPainter extends CustomPainter {
-  const _BantayPainter({
+class _SleekGuardianPainter extends CustomPainter {
+  const _SleekGuardianPainter({
     required this.palette,
     required this.mood,
     required this.ambientT,
@@ -210,372 +206,301 @@ class _BantayPainter extends CustomPainter {
     canvas.save();
     canvas.scale(s, s);
 
-    // 1. State-driven accent color & motion rig values
-    final Color primaryFill;
-    final Color shadowFill;
-    final Color highlightFill;
-    final Color auraColor;
+    // State accent palette
+    final Color hoodColor;
+    final Color hoodShade;
+    final Color hoodHighlight;
 
     switch (mood) {
       case BantayMood.danger:
-        primaryFill = palette.riskHigh;
-        shadowFill = Color.lerp(palette.riskHigh, const Color(0xFF000000), 0.28)!;
-        highlightFill = Color.lerp(palette.riskHigh, const Color(0xFFFFFFFF), 0.25)!;
-        auraColor = palette.riskHigh;
+        hoodColor = palette.riskHigh;
+        hoodShade =
+            Color.lerp(palette.riskHigh, const Color(0xFF000000), 0.22)!;
+        hoodHighlight =
+            Color.lerp(palette.riskHigh, const Color(0xFFFFFFFF), 0.24)!;
       case BantayMood.caution:
-        primaryFill = palette.riskMedium;
-        shadowFill = Color.lerp(palette.riskMedium, const Color(0xFF000000), 0.25)!;
-        highlightFill = Color.lerp(palette.riskMedium, const Color(0xFFFFFFFF), 0.28)!;
-        auraColor = palette.riskMedium;
+        hoodColor = palette.riskMedium;
+        hoodShade =
+            Color.lerp(palette.riskMedium, const Color(0xFF000000), 0.22)!;
+        hoodHighlight =
+            Color.lerp(palette.riskMedium, const Color(0xFFFFFFFF), 0.26)!;
       case BantayMood.calm:
       case BantayMood.celebrate:
       case BantayMood.scanning:
       case BantayMood.listening:
       case BantayMood.idle:
-        primaryFill = palette.brand;
-        shadowFill = palette.brandDark;
-        highlightFill = palette.brandLight;
-        auraColor = palette.brand;
+        hoodColor = palette.brand;
+        hoodShade = palette.brandDark;
+        hoodHighlight = palette.brandLight;
     }
 
     final phase = ambientT * math.pi * 2;
-    final breathe = reducedMotion ? 0.0 : math.sin(phase) * 0.018;
-    final floatY = reducedMotion ? 0.0 : math.sin(phase) * 2.2;
+    final bobY = reducedMotion ? 0.0 : math.sin(phase) * 2.5;
+    final breathe = reducedMotion ? 0.0 : math.sin(phase) * 0.015;
 
-    // Damped spring reactions on state change / tap
-    double scaleX = 1.0 - breathe * 0.45;
+    double scaleX = 1.0 - breathe * 0.4;
     double scaleY = 1.0 + breathe;
     double shakeX = 0.0;
-    double tiltRad = 0.0;
+    double tilt = 0.0;
 
     if (!reducedMotion && reactionT < 1.0) {
-      final decay = math.exp(-reactionT * 4.5);
+      final decay = math.exp(-reactionT * 4.8);
       if (mood == BantayMood.danger) {
-        // Horizontal damped alert shake (+/- 6px decaying in ~280ms)
-        shakeX = math.sin(reactionT * math.pi * 7) * 6.5 * decay;
+        shakeX = math.sin(reactionT * math.pi * 6.5) * 6.0 * decay;
       } else {
-        // Celebratory / tactile squash-and-stretch spring pop
-        final spring = math.sin(reactionT * math.pi * 3.2) * 0.095 * decay;
-        scaleY += spring;
-        scaleX -= spring * 0.7;
+        final pop = math.sin(reactionT * math.pi * 3.0) * 0.085 * decay;
+        scaleY += pop;
+        scaleX -= pop * 0.65;
       }
     }
 
     if (mood == BantayMood.caution) {
-      tiltRad = reducedMotion ? 0.08 : 0.09 + math.sin(phase) * 0.03;
+      tilt = reducedMotion ? 0.08 : 0.08 + math.sin(phase) * 0.025;
     } else if (mood == BantayMood.scanning) {
-      tiltRad = reducedMotion ? 0.0 : math.sin(phase * 2) * 0.08;
+      tilt = reducedMotion ? 0.0 : math.sin(phase * 2) * 0.06;
     } else if (mood == BantayMood.listening) {
-      tiltRad = reducedMotion ? -0.05 : -0.06 + math.sin(phase) * 0.02;
+      tilt = -0.05;
     } else if (isTouchActive) {
-      tiltRad = look.dx * 0.1;
+      tilt = look.dx * 0.09;
     }
 
-    // 2. Radar rings / celebratory micro-burst behind Bantay
+    // 1. Ambient radar / burst effects behind character
     if (mood == BantayMood.scanning && !reducedMotion) {
-      _drawScanRadar(canvas, auraColor, ambientT);
+      _drawRadar(canvas, hoodColor, ambientT);
     } else if (mood == BantayMood.danger && !reducedMotion) {
-      _drawPulseHalo(canvas, auraColor, ambientT);
+      final p = (ambientT * 2) % 1.0;
+      canvas.drawCircle(
+        const Offset(80, 82),
+        46 + p * 26,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2
+          ..color = hoodColor.withValues(alpha: (1 - p) * 0.35),
+      );
     } else if ((mood == BantayMood.celebrate || mood == BantayMood.calm) &&
         !reducedMotion &&
         reactionT < 0.96) {
-      _drawGeometricBurst(canvas, auraColor, reactionT);
-    } else {
-      // Soft grounded aura disc
-      canvas.drawCircle(
-        const Offset(80, 82),
-        56,
-        Paint()..color = auraColor.withValues(alpha: palette.isDark ? 0.16 : 0.10),
-      );
+      _drawConfettiTicks(canvas, hoodColor, reactionT);
     }
 
-    // 3. Soft contact shadow on floor (scales inversely with floatY)
-    final shadowWidth = 34.0 - floatY * 0.6;
+    // 2. Soft floor contact shadow
     canvas.drawOval(
       Rect.fromCenter(
-        center: const Offset(80, 144),
-        width: shadowWidth * 2,
+        center: const Offset(80, 143),
+        width: 68 - bobY * 1.2,
         height: 11,
       ),
       Paint()
-        ..color = palette.ink.withValues(alpha: palette.isDark ? 0.35 : 0.10),
+        ..color = palette.ink.withValues(alpha: palette.isDark ? 0.38 : 0.09),
     );
 
-    // 4. Transform body rig around optical anchor (80, 92)
+    // 3. Rigged character transform
     canvas.save();
-    canvas.translate(80 + shakeX, 92 + floatY);
-    canvas.rotate(tiltRad);
+    canvas.translate(80 + shakeX, 92 + bobY);
+    canvas.rotate(tilt);
     canvas.scale(scaleX, scaleY);
     canvas.translate(-80, -92);
 
-    // 4a. Philippine Tarsier-inspired shield ear tufts (perk up on touch/listening)
-    final earLift = isTouchActive || mood == BantayMood.listening ? -3.0 : 0.0;
-    _drawEarTuft(canvas, isLeft: true, fill: primaryFill, inner: highlightFill, lift: earLift);
-    _drawEarTuft(canvas, isLeft: false, fill: primaryFill, inner: highlightFill, lift: earLift);
-
-    // 4b. Architectural Shield Torso (3-value cel shaded)
-    final shieldPath = Path()
-      ..moveTo(80, 26)
-      ..lineTo(126, 44)
-      ..quadraticBezierTo(132, 46.5, 132, 54)
-      ..lineTo(132, 86)
-      ..cubicTo(132, 114, 110, 132, 83, 140)
-      ..quadraticBezierTo(80, 141, 77, 140)
-      ..cubicTo(50, 132, 28, 114, 28, 86)
-      ..lineTo(28, 54)
-      ..quadraticBezierTo(28, 46.5, 34, 44)
-      ..close();
-
-    // Base fill
-    canvas.drawPath(shieldPath, Paint()..color = primaryFill);
-
-    // Clipped cel shading (top-left specular band + right-bottom grounding shade)
-    canvas.save();
-    canvas.clipPath(shieldPath);
+    // 3a. Cute little guardian antenna / sprout beacon on top
+    final beaconSway = reducedMotion ? 0.0 : math.sin(phase) * 2.5;
+    final stemPath = Path()
+      ..moveTo(80, 32)
+      ..quadraticBezierTo(80 + beaconSway * 0.5, 22, 80 + beaconSway, 17);
     canvas.drawPath(
-      Path()
-        ..moveTo(24, 24)
-        ..lineTo(92, 24)
-        ..lineTo(54, 142)
-        ..lineTo(24, 142)
-        ..close(),
-      Paint()..color = highlightFill.withValues(alpha: 0.24),
+      stemPath,
+      Paint()
+        ..color = hoodShade
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4.2
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(
+      Offset(80 + beaconSway, 15),
+      5.5,
+      Paint()..color = hoodHighlight,
+    );
+
+    // 3b. Cozy rounded guardian body (smooth organic chubby squircle-capsule)
+    final bodyRect = RRect.fromRectAndCorners(
+      const Rect.fromLTWH(34, 30, 92, 102),
+      topLeft: const Radius.circular(44),
+      topRight: const Radius.circular(44),
+      bottomLeft: const Radius.circular(38),
+      bottomRight: const Radius.circular(38),
+    );
+    final bodyPath = Path()..addRRect(bodyRect);
+    canvas.drawPath(bodyPath, Paint()..color = hoodColor);
+
+    // Subtle 3-value cel depth (clean top specular + soft right shadow)
+    canvas.save();
+    canvas.clipPath(bodyPath);
+    canvas.drawOval(
+      const Rect.fromLTWH(32, 24, 62, 34),
+      Paint()..color = hoodHighlight.withValues(alpha: 0.26),
     );
     canvas.drawPath(
       Path()
-        ..moveTo(108, 36)
-        ..lineTo(138, 36)
-        ..lineTo(138, 145)
-        ..lineTo(74, 145)
-        ..quadraticBezierTo(108, 122, 108, 86)
+        ..moveTo(106, 30)
+        ..lineTo(132, 30)
+        ..lineTo(132, 136)
+        ..lineTo(76, 136)
+        ..quadraticBezierTo(110, 114, 106, 30)
         ..close(),
-      Paint()..color = shadowFill.withValues(alpha: 0.26),
+      Paint()..color = hoodShade.withValues(alpha: 0.24),
     );
     canvas.restore();
 
-    // Subtle crisp inner shield highlight line
-    canvas.drawPath(
-      shieldPath,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.0
-        ..color = highlightFill.withValues(alpha: 0.55),
+    // 3c. Warm cream face oval (Headspace/Duolingo cozy contrast)
+    const faceRect = Rect.fromLTWH(46, 48, 68, 52);
+    final faceRRect = RRect.fromRectAndRadius(faceRect, const Radius.circular(26));
+    canvas.drawRRect(
+      faceRRect,
+      Paint()..color = const Color(0xFFFFFDF9),
     );
 
-    // 4c. Visor Face Plate (rounded organic visor holding the big Tarsier eyes)
-    final visorRect = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(42, 52, 76, 46),
-      const Radius.circular(23),
+    // Soft blush cheeks
+    final blushColor = mood == BantayMood.danger
+        ? palette.riskHigh.withValues(alpha: 0.22)
+        : const Color(0xFFF39B84).withValues(alpha: 0.34);
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(57, 84), width: 12, height: 6.5),
+      Paint()..color = blushColor,
     );
-    final visorColor = palette.isDark
-        ? const Color(0xFF0E1714)
-        : const Color(0xFFF6F9F7);
-    canvas.drawRRect(visorRect, Paint()..color = visorColor);
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(103, 84), width: 12, height: 6.5),
+      Paint()..color = blushColor,
+    );
 
-    // 4d. Expressive Tarsier Eyes (blink + constrained 2D pupil tracking)
-    final blinkCycle = ambientT;
+    // 3d. Expressive glossy dark eyes (natural double-blink + pupil tracking)
     final isBlinking = !reducedMotion &&
         mood != BantayMood.danger &&
         mood != BantayMood.scanning &&
-        ((blinkCycle > 0.88 && blinkCycle < 0.915) ||
-            (blinkCycle > 0.935 && blinkCycle < 0.965));
+        ((ambientT > 0.86 && ambientT < 0.895) ||
+            (ambientT > 0.92 && ambientT < 0.95));
 
     Offset effectiveLook = look;
     if (mood == BantayMood.scanning && !reducedMotion) {
-      effectiveLook = Offset(math.sin(phase * 2.5) * 0.85, -0.15);
+      effectiveLook = Offset(math.sin(phase * 2.4) * 0.8, -0.1);
     } else if (mood == BantayMood.caution) {
       effectiveLook = const Offset(0.45, -0.2);
     }
 
-    _drawEyes(
+    _drawFaceFeatures(
       canvas,
       look: effectiveLook,
       isBlinking: isBlinking,
-      eyeInk: palette.isDark ? const Color(0xFFF1F5F3) : const Color(0xFF101613),
-      visorColor: visorColor,
-      accent: primaryFill,
     );
 
-    // 4e. Expressive Mouth
-    _drawMouth(
-      canvas,
-      ink: palette.isDark ? const Color(0xFFDDE7E2) : const Color(0xFF101613),
-    );
-
-    // 4f. Iconic Pause (`||`) Chest Emblem below the visor
-    final badgeColor = palette.isDark
-        ? const Color(0xFFF1F5F3).withValues(alpha: 0.92)
-        : const Color(0xFFFFFFFF).withValues(alpha: 0.95);
+    // 3e. Clean minimalist Pause (`||`) belly badge
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        const Rect.fromLTWH(69, 108, 8.5, 19),
-        const Radius.circular(4.2),
+        const Rect.fromLTWH(71.5, 110, 6.5, 14),
+        const Radius.circular(3.2),
       ),
-      Paint()..color = badgeColor,
+      Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.92),
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        const Rect.fromLTWH(82.5, 108, 8.5, 19),
-        const Radius.circular(4.2),
+        const Rect.fromLTWH(82.0, 110, 6.5, 14),
+        const Radius.circular(3.2),
       ),
-      Paint()..color = badgeColor,
+      Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.92),
     );
 
-    // 4g. Contextual Guardian Hands / Props
-    _drawHandsAndProps(canvas, primaryFill, highlightFill, shadowFill, phase);
+    // 3f. Crisp floating status badge pill on top-right corner for danger/caution/calm
+    if (mood == BantayMood.danger ||
+        mood == BantayMood.caution ||
+        mood == BantayMood.celebrate) {
+      _drawStatusCornerBadge(canvas, hoodColor);
+    }
 
     canvas.restore();
     canvas.restore();
   }
 
-  void _drawEarTuft(
-    Canvas canvas, {
-    required bool isLeft,
-    required Color fill,
-    required Color inner,
-    required double lift,
-  }) {
-    final path = isLeft
-        ? (Path()
-          ..moveTo(40, 44 + lift)
-          ..quadraticBezierTo(30, 22 + lift, 49, 25 + lift)
-          ..quadraticBezierTo(58, 28 + lift, 60, 36 + lift)
-          ..close())
-        : (Path()
-          ..moveTo(120, 44 + lift)
-          ..quadraticBezierTo(130, 22 + lift, 111, 25 + lift)
-          ..quadraticBezierTo(102, 28 + lift, 100, 36 + lift)
-          ..close());
-    canvas.drawPath(path, Paint()..color = fill);
-    canvas.drawCircle(
-      Offset(isLeft ? 45 : 115, 33 + lift),
-      4.5,
-      Paint()..color = inner.withValues(alpha: 0.55),
-    );
-  }
-
-  void _drawEyes(
+  void _drawFaceFeatures(
     Canvas canvas, {
     required Offset look,
     required bool isBlinking,
-    required Color eyeInk,
-    required Color visorColor,
-    required Color accent,
   }) {
-    const leftCenter = Offset(62, 74);
-    const rightCenter = Offset(98, 74);
+    const ink = Color(0xFF161B19);
+    const leftEye = Offset(66, 73);
+    const rightEye = Offset(94, 73);
 
     if (mood == BantayMood.celebrate || mood == BantayMood.calm) {
-      // Joyful curved happy eyes
-      final happyPaint = Paint()
-        ..color = eyeInk
+      final arcPaint = Paint()
+        ..color = ink
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 4.2
+        ..strokeWidth = 3.8
         ..strokeCap = StrokeCap.round;
-      for (final c in [leftCenter, rightCenter]) {
-        final arc = Path()
-          ..moveTo(c.dx - 10, c.dy + 2)
-          ..quadraticBezierTo(c.dx, c.dy - 10, c.dx + 10, c.dy + 2);
-        canvas.drawPath(arc, happyPaint);
+      for (final c in [leftEye, rightEye]) {
+        canvas.drawPath(
+          Path()
+            ..moveTo(c.dx - 7.5, c.dy + 2)
+            ..quadraticBezierTo(c.dx, c.dy - 7.5, c.dx + 7.5, c.dy + 2),
+          arcPaint,
+        );
       }
-      // Subtle warm cheek blushes
-      final blush = Paint()..color = accent.withValues(alpha: 0.24);
-      canvas.drawOval(
-        Rect.fromCenter(center: const Offset(52, 85), width: 11, height: 6),
-        blush,
-      );
-      canvas.drawOval(
-        Rect.fromCenter(center: const Offset(108, 85), width: 11, height: 6),
-        blush,
-      );
-      return;
-    }
-
-    if (isBlinking) {
-      final lidPaint = Paint()
-        ..color = eyeInk
+    } else if (isBlinking) {
+      final lid = Paint()
+        ..color = ink
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.5
+        ..strokeWidth = 3.4
         ..strokeCap = StrokeCap.round;
       canvas.drawLine(
-        const Offset(52, 75),
-        const Offset(72, 75),
-        lidPaint,
+        leftEye + const Offset(-7, 1),
+        leftEye + const Offset(7, 1),
+        lid,
       );
       canvas.drawLine(
-        const Offset(88, 75),
-        const Offset(108, 75),
-        lidPaint,
+        rightEye + const Offset(-7, 1),
+        rightEye + const Offset(7, 1),
+        lid,
       );
-      return;
+    } else {
+      final dx = look.dx * 3.0;
+      final dy = look.dy * 2.2;
+      for (final c in [leftEye, rightEye]) {
+        final pos = Offset(c.dx + dx, c.dy + dy);
+        canvas.drawOval(
+          Rect.fromCenter(center: pos, width: 13, height: 15),
+          Paint()..color = ink,
+        );
+        // Glossy top-left catchlight
+        canvas.drawCircle(
+          pos + const Offset(-2.6, -3.2),
+          2.6,
+          Paint()..color = const Color(0xFFFFFFFF),
+        );
+        canvas.drawCircle(
+          pos + const Offset(2.4, 2.8),
+          1.1,
+          Paint()..color = const Color(0xCCFFFFFF),
+        );
+      }
+
+      final browPaint = Paint()
+        ..color = ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.0
+        ..strokeCap = StrokeCap.round;
+
+      if (mood == BantayMood.danger) {
+        canvas.drawLine(const Offset(57, 58), const Offset(73, 63), browPaint);
+        canvas.drawLine(const Offset(103, 58), const Offset(87, 63), browPaint);
+      } else if (mood == BantayMood.caution) {
+        canvas.drawPath(
+          Path()
+            ..moveTo(57, 60)
+            ..quadraticBezierTo(65, 55, 73, 60),
+          browPaint,
+        );
+        canvas.drawLine(const Offset(87, 62), const Offset(103, 60), browPaint);
+      }
     }
 
-    // Large attentive Tarsier eye sockets
-    final socketRing = Paint()
-      ..color = accent.withValues(alpha: 0.20)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0;
-
-    final pupilDx = look.dx * 3.8;
-    final pupilDy = look.dy * 3.0;
-
-    for (final c in [leftCenter, rightCenter]) {
-      canvas.drawCircle(c, 12.5, Paint()..color = const Color(0xFFFFFFFF));
-      canvas.drawCircle(c, 12.5, socketRing);
-
-      final pupilCenter = Offset(c.dx + pupilDx, c.dy + pupilDy);
-      final pupilRadius = mood == BantayMood.danger ? 6.8 : 7.6;
-      canvas.drawCircle(
-        pupilCenter,
-        pupilRadius,
-        Paint()..color = const Color(0xFF101613),
-      );
-      // Dual crisp catchlights for lifelike depth
-      canvas.drawCircle(
-        pupilCenter + const Offset(-2.4, -2.6),
-        2.5,
-        Paint()..color = const Color(0xFFFFFFFF),
-      );
-      canvas.drawCircle(
-        pupilCenter + const Offset(2.5, 2.2),
-        1.1,
-        Paint()..color = const Color(0xCCFFFFFF),
-      );
-    }
-
-    // Expressive eyebrows based on state
-    final browPaint = Paint()
-      ..color = eyeInk
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.4
-      ..strokeCap = StrokeCap.round;
-
-    if (mood == BantayMood.danger) {
-      // Determined protective angled V-brows
-      canvas.drawLine(const Offset(50, 58), const Offset(72, 65), browPaint);
-      canvas.drawLine(const Offset(110, 58), const Offset(88, 65), browPaint);
-    } else if (mood == BantayMood.caution) {
-      // Curious detective squint: one brow arched, one flat
-      canvas.drawPath(
-        Path()
-          ..moveTo(50, 61)
-          ..quadraticBezierTo(62, 54, 72, 60),
-        browPaint,
-      );
-      canvas.drawLine(const Offset(88, 62), const Offset(109, 60), browPaint);
-    } else if (mood == BantayMood.scanning) {
-      // Focused narrow scanner lids
-      canvas.drawRect(
-        const Rect.fromLTWH(48, 59, 64, 5),
-        Paint()..color = visorColor,
-      );
-      canvas.drawLine(const Offset(50, 63), const Offset(74, 63), browPaint);
-      canvas.drawLine(const Offset(86, 63), const Offset(110, 63), browPaint);
-    }
-  }
-
-  void _drawMouth(Canvas canvas, {required Color ink}) {
-    final mouthPaint = Paint()
+    // Minimalist mouth
+    final mouth = Paint()
       ..color = ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.8
@@ -583,218 +508,131 @@ class _BantayPainter extends CustomPainter {
 
     switch (mood) {
       case BantayMood.danger:
-        // Firm warning line / slight frown
         canvas.drawPath(
           Path()
-            ..moveTo(72, 91)
-            ..quadraticBezierTo(80, 86, 88, 91),
-          mouthPaint,
+            ..moveTo(74, 88)
+            ..quadraticBezierTo(80, 83.5, 86, 88),
+          mouth,
         );
       case BantayMood.caution:
-        // Thinking slight wave
-        canvas.drawPath(
-          Path()
-            ..moveTo(73, 89)
-            ..quadraticBezierTo(80, 91, 87, 87),
-          mouthPaint,
-        );
+        canvas.drawLine(const Offset(75, 86), const Offset(85, 85), mouth);
       case BantayMood.scanning:
-        // Focused little "o"
-        canvas.drawCircle(
-          const Offset(80, 89),
-          3.2,
-          mouthPaint,
-        );
+        canvas.drawCircle(const Offset(80, 86), 2.8, mouth);
       case BantayMood.celebrate:
-        // Big cheerful grin
         canvas.drawPath(
           Path()
-            ..moveTo(70, 86)
-            ..quadraticBezierTo(80, 96, 90, 86),
-          mouthPaint..strokeWidth = 3.2,
+            ..moveTo(72, 83)
+            ..quadraticBezierTo(80, 93, 88, 83),
+          mouth..strokeWidth = 3.1,
         );
       case BantayMood.idle:
       case BantayMood.listening:
       case BantayMood.calm:
-        // Warm friendly smile
         canvas.drawPath(
           Path()
-            ..moveTo(73, 87)
-            ..quadraticBezierTo(80, 93, 87, 87),
-          mouthPaint,
+            ..moveTo(74, 84)
+            ..quadraticBezierTo(80, 89.5, 86, 84),
+          mouth,
         );
     }
   }
 
-  void _drawHandsAndProps(
-    Canvas canvas,
-    Color primary,
-    Color highlight,
-    Color shadow,
-    double phase,
-  ) {
-    final waveOffset = reducedMotion ? 0.0 : math.sin(phase * 2) * 5.0;
+  void _drawStatusCornerBadge(Canvas canvas, Color accent) {
+    const center = Offset(124, 42);
+    canvas.drawCircle(center, 15, Paint()..color = const Color(0xFFFFFFFF));
+    canvas.drawCircle(center, 12.5, Paint()..color = accent);
+
+    final mark = Paint()
+      ..color = const Color(0xFFFFFFFF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.8
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
 
     if (mood == BantayMood.danger) {
-      // Protective STOP palm raised clearly on the right!
-      canvas.save();
-      canvas.translate(136, 76);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          const Rect.fromLTWH(-12, -14, 24, 26),
-          const Radius.circular(10),
-        ),
+      canvas.drawLine(
+        center + const Offset(0, -5),
+        center + const Offset(0, 1.5),
+        mark,
+      );
+      canvas.drawCircle(
+        center + const Offset(0, 5.2),
+        1.5,
         Paint()..color = const Color(0xFFFFFFFF),
       );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          const Rect.fromLTWH(-12, -14, 24, 26),
-          const Radius.circular(10),
-        ),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.6
-          ..color = primary,
-      );
-      // Minimalist stop-bar mark on palm
-      canvas.drawLine(
-        const Offset(-6, 0),
-        const Offset(6, 0),
-        Paint()
-          ..color = primary
-          ..strokeWidth = 3.2
-          ..strokeCap = StrokeCap.round,
-      );
-      canvas.restore();
-    } else if (mood == BantayMood.caution || mood == BantayMood.scanning) {
-      // Clean geometric magnifying glass held beside face
-      final glassDrift = reducedMotion ? 0.0 : math.cos(phase * 2) * 3.0;
-      final lensCenter = Offset(131 + glassDrift, 78 - glassDrift * 0.5);
-      canvas.drawLine(
-        lensCenter + const Offset(8, 8),
-        lensCenter + const Offset(17, 17),
-        Paint()
-          ..color = shadow
-          ..strokeWidth = 4.5
-          ..strokeCap = StrokeCap.round,
+    } else if (mood == BantayMood.caution) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(center.dx - 3, center.dy - 3)
+          ..quadraticBezierTo(
+            center.dx,
+            center.dy - 6.5,
+            center.dx + 3.2,
+            center.dy - 3,
+          )
+          ..quadraticBezierTo(
+            center.dx + 3.2,
+            center.dy,
+            center.dx,
+            center.dy + 1.5,
+          ),
+        mark,
       );
       canvas.drawCircle(
-        lensCenter,
-        12,
-        Paint()..color = palette.surface.withValues(alpha: 0.9),
+        center + const Offset(0, 5.2),
+        1.4,
+        Paint()..color = const Color(0xFFFFFFFF),
       );
+    } else {
+      canvas.drawPath(
+        Path()
+          ..moveTo(center.dx - 4.5, center.dy + 0.5)
+          ..lineTo(center.dx - 1, center.dy + 4)
+          ..lineTo(center.dx + 5.2, center.dy - 3.5),
+        mark,
+      );
+    }
+  }
+
+  void _drawRadar(Canvas canvas, Color color, double t) {
+    for (int i = 0; i < 2; i++) {
+      final p = (t * 2 + i * 0.5) % 1.0;
       canvas.drawCircle(
-        lensCenter,
-        12,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.2
-          ..color = primary,
-      );
-      canvas.drawArc(
-        Rect.fromCircle(center: lensCenter, radius: 7.5),
-        -2.4,
-        1.0,
-        false,
+        const Offset(80, 82),
+        38 + p * 38,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.0
-          ..strokeCap = StrokeCap.round
-          ..color = highlight,
-      );
-    } else if (mood == BantayMood.celebrate || mood == BantayMood.idle) {
-      // Friendly waving side nub hand
-      canvas.drawCircle(
-        Offset(138, 84 + waveOffset * 0.6),
-        8.5,
-        Paint()..color = primary,
-      );
-      canvas.drawCircle(
-        Offset(137, 82 + waveOffset * 0.6),
-        3.2,
-        Paint()..color = highlight.withValues(alpha: 0.6),
+          ..color = color.withValues(alpha: (1 - p) * 0.32),
       );
     }
-  }
-
-  void _drawScanRadar(Canvas canvas, Color color, double t) {
-    for (int i = 0; i < 2; i++) {
-      final p = (t * 2 + i * 0.5) % 1.0;
-      final radius = 36 + p * 42;
-      final alpha = (1.0 - p) * 0.35;
-      canvas.drawCircle(
-        const Offset(80, 82),
-        radius,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4
-          ..color = color.withValues(alpha: alpha),
-      );
-    }
-    // Orbiting radar sweep arc
     canvas.drawArc(
-      Rect.fromCircle(center: const Offset(80, 82), radius: 66),
+      Rect.fromCircle(center: const Offset(80, 82), radius: 64),
       t * math.pi * 4,
-      1.15,
+      1.1,
       false,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.2
+        ..strokeWidth = 3.0
         ..strokeCap = StrokeCap.round
-        ..color = color.withValues(alpha: 0.72),
+        ..color = color.withValues(alpha: 0.7),
     );
   }
 
-  void _drawPulseHalo(Canvas canvas, Color color, double t) {
-    final p = (t * 2) % 1.0;
-    canvas.drawCircle(
-      const Offset(80, 82),
-      46 + p * 30,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.6
-        ..color = color.withValues(alpha: (1.0 - p) * 0.42),
-    );
-    canvas.drawCircle(
-      const Offset(80, 82),
-      56,
-      Paint()..color = color.withValues(alpha: 0.12),
-    );
-  }
-
-  void _drawGeometricBurst(Canvas canvas, Color color, double t) {
+  void _drawConfettiTicks(Canvas canvas, Color color, double t) {
     final ease = Curves.easeOutCubic.transform(t);
     final alpha = (1.0 - t).clamp(0.0, 1.0) * 0.85;
     final paint = Paint()..color = color.withValues(alpha: alpha);
-
     for (int i = 0; i < 8; i++) {
-      final angle = (i * math.pi / 4) + 0.25;
-      final dist = 42 + ease * 32;
-      final cx = 80 + math.cos(angle) * dist;
-      final cy = 80 + math.sin(angle) * dist;
-      if (i.isEven) {
-        // Crisp small circle dot
-        canvas.drawCircle(Offset(cx, cy), 3.6 * (1 - t * 0.4), paint);
-      } else {
-        // Crisp rotated diamond
-        canvas.save();
-        canvas.translate(cx, cy);
-        canvas.rotate(math.pi / 4 + t * 1.2);
-        final sz = 5.4 * (1 - t * 0.35);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: Offset.zero, width: sz, height: sz),
-            const Radius.circular(1.2),
-          ),
-          paint,
-        );
-        canvas.restore();
-      }
+      final angle = (i * math.pi / 4) + 0.3;
+      final d = 44 + ease * 30;
+      final pos = Offset(80 + math.cos(angle) * d, 80 + math.sin(angle) * d);
+      canvas.drawCircle(pos, i.isEven ? 3.4 * (1 - t * 0.4) : 2.2, paint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _BantayPainter oldDelegate) {
+  bool shouldRepaint(covariant _SleekGuardianPainter oldDelegate) {
     return oldDelegate.ambientT != ambientT ||
         oldDelegate.reactionT != reactionT ||
         oldDelegate.mood != mood ||

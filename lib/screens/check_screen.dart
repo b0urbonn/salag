@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/data/learn_content.dart';
+import '../core/l10n/app_strings.dart';
 import '../core/models/scam_models.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/bantay_mascot.dart';
@@ -12,57 +13,58 @@ import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
 
-/// Screen 1: Paste / Share intake screen with interactive Bantay companion,
-/// instant sample chips, and senior-friendly Big-Text toggle.
+/// Tab 0: Clean modern Home / Message Scanner screen.
+/// Features an airy open-canvas hero with floating Bantay companion,
+/// a single borderless composer card, 1-tap PH scam sample chips,
+/// and a Wise/Cash App-style recent activity peek.
 class CheckScreen extends StatefulWidget {
   const CheckScreen({
     super.key,
     required this.textController,
     required this.senderImpersonationConfirmed,
     required this.onSenderImpersonationChanged,
-    required this.bigTextMode,
+    required this.settings,
+    required this.recentHistory,
     required this.onToggleBigText,
     required this.onAnalyze,
     required this.onRunSample,
     required this.onClearInput,
-    this.hapticsEnabled = true,
+    required this.onOpenResult,
+    required this.onViewAllHistory,
   });
 
   final TextEditingController textController;
   final bool senderImpersonationConfirmed;
   final ValueChanged<bool> onSenderImpersonationChanged;
-  final bool bigTextMode;
+  final AppSettings settings;
+  final List<AnalysisResult> recentHistory;
   final VoidCallback onToggleBigText;
   final VoidCallback onAnalyze;
   final ValueChanged<SampleScamItem> onRunSample;
   final VoidCallback onClearInput;
-  final bool hapticsEnabled;
+  final ValueChanged<AnalysisResult> onOpenResult;
+  final VoidCallback onViewAllHistory;
 
   @override
   State<CheckScreen> createState() => _CheckScreenState();
 }
 
 class _CheckScreenState extends State<CheckScreen> {
-  static const List<String> _bantayTips = [
-    'Tip: Hindi humihingi ng OTP ang GCash o bangko!',
-    'Tip: I-check muna ang website link bago mag-click.',
-    "Tip: Tawagan muna sa lumang number ang 'bagong number' na kamag-anak.",
-    '100% offline ako — walang text na umaalis sa phone mo.',
-  ];
-
   int _tipIndex = -1;
 
-  void _cycleTip({bool triggerHaptic = false}) {
-    if (triggerHaptic && widget.hapticsEnabled) {
-      HapticFeedback.lightImpact();
-    }
+  void _cycleMascotTip(AppStrings strings) {
+    final tips = strings.mascotTips;
+    if (tips.isEmpty) return;
     setState(() {
-      _tipIndex = (_tipIndex + 1) % _bantayTips.length;
+      _tipIndex = (_tipIndex + 1) % tips.length;
     });
   }
 
-  Future<void> _pasteFromClipboard(BuildContext context) async {
-    if (widget.hapticsEnabled) {
+  Future<void> _pasteFromClipboard(
+    BuildContext context,
+    AppStrings strings,
+  ) async {
+    if (widget.settings.hapticsEnabled) {
       HapticFeedback.lightImpact();
     }
     final data = await Clipboard.getData(Clipboard.kTextPlain);
@@ -72,11 +74,7 @@ class _CheckScreenState extends State<CheckScreen> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Walang text na naka-copy sa clipboard mo ngayon.',
-            ),
-          ),
+          SnackBar(content: Text(strings.clipboardEmpty)),
         );
       return;
     }
@@ -89,7 +87,13 @@ class _CheckScreenState extends State<CheckScreen> {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final strings = AppStrings.of(widget.settings.language);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final haptics = widget.settings.hapticsEnabled;
+    final tips = strings.mascotTips;
+    final activeTip =
+        _tipIndex >= 0 && tips.isNotEmpty ? tips[_tipIndex % tips.length] : null;
+    final latestTwo = widget.recentHistory.take(2).toList(growable: false);
 
     return SafeArea(
       bottom: false,
@@ -97,221 +101,130 @@ class _CheckScreenState extends State<CheckScreen> {
         valueListenable: widget.textController,
         builder: (context, textValue, _) {
           final hasText = textValue.text.trim().isNotEmpty;
-          final isListening = hasText || widget.senderImpersonationConfirmed;
-          final bantayMood =
-              isListening ? BantayMood.listening : BantayMood.idle;
-
-          final bantayMessage = _tipIndex >= 0
-              ? _bantayTips[_tipIndex]
-              : hasText
-                  ? 'Nakikinig si Bantay — handa nang suriin offline ang mensahe mo.'
-                  : 'I-paste o i-share dito ang kahina-hinalang text. 100% offline, walang data na umaalis sa phone.';
-
-          final bantayEyebrow = _tipIndex >= 0
-              ? 'SI BANTAY · TIP ${_tipIndex + 1}/${_bantayTips.length}'
-              : isListening
-                  ? 'SI BANTAY · NAKIKINIG'
-                  : 'SI BANTAY · PINDUTIN PARA SA TIP';
+          final bantayMood = (hasText || widget.senderImpersonationConfirmed)
+              ? BantayMood.listening
+              : BantayMood.idle;
 
           return SingleChildScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 116),
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
+                constraints: const BoxConstraints(maxWidth: 640),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Top Bar: Brand mark + title + Offline pill + Aa+ toggle
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Wrap(
-                            spacing: 10,
-                            runSpacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const HintoLogo(size: 28),
-                                  const SizedBox(width: 8),
-                                  Flexible(
-                                    child: Text(
-                                      'Hinto Muna',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTypography.h2.copyWith(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w800,
-                                        color: palette.ink,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: palette.brandTint,
-                                  borderRadius: AppRadius.borderPill,
-                                  border: Border.all(
-                                    color: palette.brandBorder,
-                                    width: palette.cardBorderWidth,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    PixelIcon(
-                                      'wifi-off',
-                                      size: 13,
-                                      color: palette.brandDark,
-                                    ),
-                                    const SizedBox(width: 5),
-                                    Flexible(
-                                      child: Text(
-                                        'Offline',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppTypography.label.copyWith(
-                                          fontSize: 12,
-                                          color: palette.brandDark,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        BigTextTogglePill(
-                          enabled: widget.bigTextMode,
-                          onPressed: widget.onToggleBigText,
-                        ),
-                      ],
+                    // 1. Minimal, airy top bar
+                    _CheckTopBar(
+                      offlineLabel: strings.offlineBadge,
+                      bigTextMode: widget.settings.bigTextMode,
+                      onToggleBigText: widget.onToggleBigText,
                     ),
                     const SizedBox(height: 18),
 
-                    // Tight editorial hero
+                    // 2. Open-canvas hero row (no boxed container)
                     StaggeredBlurReveal(
                       index: 0,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Text(
-                            'Hinto muna.',
-                            style: AppTypography.display.copyWith(
-                              color: palette.ink,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  strings.checkHeroTitle,
+                                  style: AppTypography.display.copyWith(
+                                    fontSize: 30,
+                                    height: 1.08,
+                                    color: palette.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  strings.checkHeroSubtitle,
+                                  style: AppTypography.bodyMuted.copyWith(
+                                    fontSize: 15,
+                                    color: palette.muted,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Bago mag-click, bago magbayad.',
-                            style: AppTypography.bodyMuted.copyWith(
-                              color: palette.muted,
+                          if (widget.settings.showMascot) ...[
+                            const SizedBox(width: 12),
+                            BantayMascot(
+                              mood: bantayMood,
+                              size: 72,
+                              interactive: true,
+                              hapticsEnabled: haptics,
+                              onTap: () => _cycleMascotTip(strings),
+                              semanticLabel: strings.isTaglish
+                                  ? 'Si Bantay. Pindutin para sa anti-scam tip.'
+                                  : 'Bantay guardian mascot. Tap for a quick safety tip.',
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
 
-                    // Live Interactive Bantay Companion Bar (stays compact while typing)
-                    StaggeredBlurReveal(
-                      index: 1,
-                      child: AnimatedContainer(
-                        duration: disableAnimations
-                            ? Duration.zero
-                            : const Duration(milliseconds: 220),
-                        curve: Curves.easeOutCubic,
-                        padding: hasText
-                            ? const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              )
-                            : const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: palette.brandTint,
-                          borderRadius: AppRadius.borderLg,
-                          border: Border.all(
-                            color: palette.brandBorder,
-                            width: palette.cardBorderWidth,
-                          ),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            BantayMascot(
-                              mood: bantayMood,
-                              size: hasText ? 58 : 76,
-                              interactive: true,
-                              hapticsEnabled: widget.hapticsEnabled,
-                              onTap: _cycleTip,
-                              semanticLabel:
-                                  'Si Bantay. Pindutin para makakita ng anti-scam tip.',
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Material(
-                                color: Colors.transparent,
-                                borderRadius: AppRadius.borderSm,
-                                child: InkWell(
-                                  borderRadius: AppRadius.borderSm,
-                                  onTap: () =>
-                                      _cycleTip(triggerHaptic: true),
-                                  child: Padding(
+                    // Subtle inline tip line revealed when tapping Bantay
+                    Builder(
+                      builder: (context) {
+                        final tipChild = (activeTip != null &&
+                                widget.settings.showMascot)
+                            ? Padding(
+                                padding: const EdgeInsets.only(top: 10),
+                                child: GestureDetector(
+                                  onTap: () {
+                                    if (haptics) HapticFeedback.lightImpact();
+                                    _cycleMascotTip(strings);
+                                  },
+                                  child: Container(
                                     padding: const EdgeInsets.symmetric(
-                                      vertical: 4,
+                                      horizontal: 12,
+                                      vertical: 8,
                                     ),
-                                    child: Column(
+                                    decoration: BoxDecoration(
+                                      color: palette.brandTint,
+                                      borderRadius: AppRadius.borderMd,
+                                    ),
+                                    child: Row(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          bantayEyebrow,
-                                          style:
-                                              AppTypography.monoSmall.copyWith(
-                                            fontSize: 10.5,
-                                            color: palette.brandDark,
-                                            letterSpacing: 0.7,
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(top: 4),
+                                          child: Container(
+                                            width: 6,
+                                            height: 6,
+                                            decoration: BoxDecoration(
+                                              color: palette.brand,
+                                              shape: BoxShape.circle,
+                                            ),
                                           ),
                                         ),
-                                        const SizedBox(height: 4),
-                                        AnimatedSwitcher(
-                                          duration: disableAnimations
-                                              ? Duration.zero
-                                              : const Duration(
-                                                  milliseconds: 200,
-                                                ),
-                                          switchInCurve: Curves.easeOutCubic,
-                                          switchOutCurve: Curves.easeInCubic,
-                                          layoutBuilder:
-                                              (currentChild, previousChildren) {
-                                            return Stack(
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: AnimatedSwitcher(
+                                            duration: disableAnimations
+                                                ? Duration.zero
+                                                : const Duration(
+                                                    milliseconds: 180,
+                                                  ),
+                                            child: Align(
+                                              key: ValueKey<String>(activeTip),
                                               alignment: Alignment.centerLeft,
-                                              children: [
-                                                ...previousChildren,
-                                                ?currentChild,
-                                              ],
-                                            );
-                                          },
-                                          child: Text(
-                                            bantayMessage,
-                                            key: ValueKey<String>(
-                                              '$_tipIndex-$hasText',
-                                            ),
-                                            style: AppTypography.bodySoft
-                                                .copyWith(
-                                              fontSize: hasText ? 13.5 : 14.5,
-                                              height: 1.45,
-                                              color: palette.ink,
+                                              child: Text(
+                                                activeTip,
+                                                style: AppTypography.meta
+                                                    .copyWith(
+                                                  fontSize: 13,
+                                                  color: palette.brandDark,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -319,152 +232,148 @@ class _CheckScreenState extends State<CheckScreen> {
                                     ),
                                   ),
                                 ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                              )
+                            : const SizedBox.shrink();
+                        if (disableAnimations) return tipChild;
+                        return AnimatedSize(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topLeft,
+                          child: tipChild,
+                        );
+                      },
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
 
-                    // Main Paste Surface Card
+                    // 3. Single sleek, borderless white Composer SurfaceCard
                     StaggeredBlurReveal(
-                      index: 2,
+                      index: 1,
                       child: SurfaceCard(
-                        padding: const EdgeInsets.all(18),
+                        radius: 22,
+                        padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'MENSAHE NA SUSURIIN',
-                                    style: AppTypography.eyebrow.copyWith(
-                                      color: palette.muted,
-                                    ),
-                                  ),
-                                ),
-                                if (hasText)
-                                  Tooltip(
-                                    message: 'Burahin ang text',
-                                    child: SpringButton(
-                                      onPressed: widget.onClearInput,
-                                      haptic: widget.hapticsEnabled,
-                                      borderRadius: AppRadius.borderPill,
-                                      semanticLabel: 'Burahin ang text',
-                                      child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          minWidth: 48,
-                                          minHeight: 48,
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            PixelIcon(
-                                              'x-circle',
-                                              size: 18,
-                                              color: palette.muted,
-                                            ),
-                                            const SizedBox(width: 5),
-                                            Text(
-                                              'Burahin',
-                                              style:
-                                                  AppTypography.meta.copyWith(
-                                                fontWeight: FontWeight.w600,
-                                                color: palette.muted,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            SizedBox(height: hasText ? 6 : 12),
-
-                            // Multiline paste TextField
                             TextField(
                               controller: widget.textController,
                               minLines: 4,
-                              maxLines: 8,
+                              maxLines: 7,
                               keyboardType: TextInputType.multiline,
                               textInputAction: TextInputAction.newline,
                               style: AppTypography.body.copyWith(
                                 fontSize: 16,
-                                height: 1.5,
+                                height: 1.48,
                                 color: palette.ink,
                               ),
                               decoration: InputDecoration(
-                                hintText:
-                                    'I-paste dito ang text o chat na gusto mong i-check...',
+                                filled: true,
+                                fillColor: palette.canvas,
+                                hintText: strings.pasteHint,
                                 hintStyle: AppTypography.bodyMuted.copyWith(
                                   fontSize: 15.5,
                                   color: palette.muted,
                                 ),
+                                contentPadding: const EdgeInsets.all(14),
+                                border: OutlineInputBorder(
+                                  borderRadius: AppRadius.borderMd,
+                                  borderSide: palette.showDefaultCardBorder
+                                      ? BorderSide(
+                                          color: palette.line,
+                                          width: palette.cardBorderWidth,
+                                        )
+                                      : BorderSide.none,
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: AppRadius.borderMd,
+                                  borderSide: palette.showDefaultCardBorder
+                                      ? BorderSide(
+                                          color: palette.line,
+                                          width: palette.cardBorderWidth,
+                                        )
+                                      : BorderSide.none,
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: AppRadius.borderMd,
+                                  borderSide: BorderSide(
+                                    color: palette.brand,
+                                    width: 1.8,
+                                  ),
+                                ),
                               ),
+                            ),
+                            const SizedBox(height: 12),
+
+                            // Compact inline utility action row
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                _ComposerPill(
+                                  iconName: 'clipboard-paste',
+                                  label: strings.pasteButton,
+                                  hapticsEnabled: haptics,
+                                  onTap: () =>
+                                      _pasteFromClipboard(context, strings),
+                                ),
+                                if (hasText)
+                                  _ComposerPill(
+                                    iconName: 'x-circle',
+                                    label: strings.clearButton,
+                                    muted: true,
+                                    hapticsEnabled: haptics,
+                                    onTap: widget.onClearInput,
+                                  ),
+                                _SenderChipToggle(
+                                  label: strings.isTaglish
+                                      ? 'Kahina-hinalang sender'
+                                      : 'Suspicious sender',
+                                  semanticHint: strings.spoofedSenderSubtitle,
+                                  selected: widget.senderImpersonationConfirmed,
+                                  hapticsEnabled: haptics,
+                                  onTap: () =>
+                                      widget.onSenderImpersonationChanged(
+                                    !widget.senderImpersonationConfirmed,
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 14),
 
-                            // Optional Sender Impersonation Toggle Row (Rule #10)
-                            _SenderImpersonationTile(
-                              value: widget.senderImpersonationConfirmed,
-                              hapticsEnabled: widget.hapticsEnabled,
-                              onChanged: widget.onSenderImpersonationChanged,
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Secondary Paste + Dominant Primary CTA
-                            SecondaryButton(
-                              label: 'I-paste',
-                              leadingIcon: 'clipboard-paste',
-                              minHeight: 48,
-                              onPressed: () => _pasteFromClipboard(context),
-                            ),
-                            const SizedBox(height: 10),
+                            // Dominant full-width Scan CTA
                             PrimaryButton(
-                              label: 'Suriin ang Text',
+                              label: strings.scanButton,
                               trailingIcon: 'arrow-right',
-                              minHeight: 56,
+                              minHeight: 54,
                               onPressed: hasText ? widget.onAnalyze : null,
                             ),
                           ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 22),
 
-                    // Quick Example Chips ("Subukan agad")
+                    // 4. "Try a sample" quick 1-tap chips
                     StaggeredBlurReveal(
-                      index: 3,
+                      index: 2,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'SUBUKAN AGAD',
+                            strings.quickSamplesLabel.toUpperCase(),
                             style: AppTypography.eyebrow.copyWith(
                               color: palette.muted,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Pindutin ang sample para makita agad kung paano sumuri:',
-                            style: AppTypography.meta.copyWith(
-                              color: palette.muted,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 10),
                           Wrap(
                             spacing: 10,
                             runSpacing: 10,
                             children: LearnContent.quickChips
                                 .map(
-                                  (sample) => _QuickSampleChip(
+                                  (sample) => _QuickSamplePill(
                                     sample: sample,
-                                    hapticsEnabled: widget.hapticsEnabled,
+                                    hapticsEnabled: haptics,
                                     onTap: () => widget.onRunSample(sample),
                                   ),
                                 )
@@ -473,6 +382,90 @@ class _CheckScreenState extends State<CheckScreen> {
                         ],
                       ),
                     ),
+
+                    // 5. "Recent checks" peek (only when history is non-empty)
+                    if (latestTwo.isNotEmpty) ...[
+                      const SizedBox(height: 26),
+                      StaggeredBlurReveal(
+                        index: 3,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    strings.recentChecksLabel.toUpperCase(),
+                                    style: AppTypography.eyebrow.copyWith(
+                                      color: palette.muted,
+                                    ),
+                                  ),
+                                ),
+                                SpringButton(
+                                  onPressed: widget.onViewAllHistory,
+                                  haptic: haptics,
+                                  borderRadius: AppRadius.borderPill,
+                                  semanticLabel: strings.viewAll,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 6,
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          strings.viewAll,
+                                          style: AppTypography.label.copyWith(
+                                            fontSize: 13.5,
+                                            color: palette.brand,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 2),
+                                        PixelIcon(
+                                          'chevron-right',
+                                          size: 15,
+                                          color: palette.brand,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            SurfaceCard(
+                              padding: EdgeInsets.zero,
+                              radius: AppRadius.lg,
+                              child: ClipRRect(
+                                borderRadius: AppRadius.borderLg,
+                                child: Column(
+                                  children: [
+                                    for (var i = 0;
+                                        i < latestTwo.length;
+                                        i++) ...[
+                                      if (i > 0)
+                                        Divider(
+                                          height: 1,
+                                          indent: 56,
+                                          color: palette.line,
+                                        ),
+                                      _RecentPeekRow(
+                                        item: latestTwo[i],
+                                        strings: strings,
+                                        hapticsEnabled: haptics,
+                                        onTap: () =>
+                                            widget.onOpenResult(latestTwo[i]),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -484,99 +477,245 @@ class _CheckScreenState extends State<CheckScreen> {
   }
 }
 
-class _SenderImpersonationTile extends StatelessWidget {
-  const _SenderImpersonationTile({
-    required this.value,
-    required this.hapticsEnabled,
-    required this.onChanged,
+class _CheckTopBar extends StatelessWidget {
+  const _CheckTopBar({
+    required this.offlineLabel,
+    required this.bigTextMode,
+    required this.onToggleBigText,
   });
 
-  final bool value;
+  final String offlineLabel;
+  final bool bigTextMode;
+  final VoidCallback onToggleBigText;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+
+    final brand = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const HintoLogo(size: 24),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            'Hinto Muna',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.title.copyWith(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: palette.ink,
+            ),
+          ),
+        ),
+      ],
+    );
+
+    final offlinePill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: palette.brandTint,
+        borderRadius: AppRadius.borderPill,
+        border: palette.showDefaultCardBorder
+            ? Border.all(
+                color: palette.brandBorder,
+                width: palette.cardBorderWidth,
+              )
+            : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: palette.brand,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              offlineLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.label.copyWith(
+                fontSize: 12,
+                color: palette.brandDark,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final bigTextToggle = BigTextTogglePill(
+      enabled: bigTextMode,
+      onPressed: onToggleBigText,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (textScale >= 1.45 || constraints.maxWidth < 310) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    brand,
+                    offlinePill,
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              bigTextToggle,
+            ],
+          );
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(child: brand),
+            const SizedBox(width: 8),
+            offlinePill,
+            const SizedBox(width: 8),
+            bigTextToggle,
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ComposerPill extends StatelessWidget {
+  const _ComposerPill({
+    required this.iconName,
+    required this.label,
+    required this.onTap,
+    required this.hapticsEnabled,
+    this.muted = false,
+  });
+
+  final String iconName;
+  final String label;
+  final VoidCallback onTap;
   final bool hapticsEnabled;
-  final ValueChanged<bool> onChanged;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final fg = muted ? palette.muted : palette.ink;
+
+    return SpringButton(
+      onPressed: onTap,
+      haptic: hapticsEnabled,
+      borderRadius: AppRadius.borderPill,
+      semanticLabel: label,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 40),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: palette.tint,
+          borderRadius: AppRadius.borderPill,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PixelIcon(iconName, size: 15, color: fg),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.label.copyWith(
+                  fontSize: 13.5,
+                  color: fg,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SenderChipToggle extends StatelessWidget {
+  const _SenderChipToggle({
+    required this.label,
+    required this.semanticHint,
+    required this.selected,
+    required this.hapticsEnabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final String semanticHint;
+  final bool selected;
+  final bool hapticsEnabled;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    return Semantics(
-      toggled: value,
-      label: 'Hindi tugma ang sender o random number',
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: AppRadius.borderMd,
-        child: InkWell(
-          borderRadius: AppRadius.borderMd,
-          onTap: () {
-            if (hapticsEnabled) {
-              HapticFeedback.selectionClick();
-            }
-            onChanged(!value);
+
+    return Tooltip(
+      message: semanticHint,
+      child: Semantics(
+        toggled: selected,
+        button: true,
+        label: label,
+        hint: semanticHint,
+        child: SpringButton(
+          onPressed: () {
+            if (hapticsEnabled) HapticFeedback.selectionClick();
+            onTap();
           },
+          haptic: false,
+          borderRadius: AppRadius.borderPill,
           child: AnimatedContainer(
             duration:
                 disableAnimations ? Duration.zero : AppDurations.selection,
             curve: Curves.easeOutCubic,
-            constraints: const BoxConstraints(minHeight: 56),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            constraints: const BoxConstraints(minHeight: 40),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: value ? palette.brandTint : palette.canvas,
-              borderRadius: AppRadius.borderMd,
+              color: selected ? palette.brandTint : palette.tint,
+              borderRadius: AppRadius.borderPill,
               border: Border.all(
-                color: value ? palette.brand : palette.line,
-                width: value ? 1.5 : palette.cardBorderWidth,
+                color: selected ? palette.brand : Colors.transparent,
+                width: 1.5,
               ),
             ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: value ? palette.surface : palette.tint,
-                    borderRadius: AppRadius.borderSm,
-                  ),
-                  alignment: Alignment.center,
-                  child: PixelIcon(
-                    'user-x',
-                    size: 18,
-                    color: value ? palette.brand : palette.muted,
-                  ),
+                PixelIcon(
+                  selected ? 'check' : 'user-x',
+                  size: 15,
+                  color: selected ? palette.brand : palette.muted,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Hindi tugma ang sender / random number',
-                        style: AppTypography.label.copyWith(
-                          color: palette.ink,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        'I-on kung nagpapanggap na GCash, bangko, o kamag-anak pero kahina-hinala ang number.',
-                        style: AppTypography.meta.copyWith(
-                          fontSize: 12.5,
-                          height: 1.4,
-                          color: palette.muted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ExcludeSemantics(
-                  child: Switch.adaptive(
-                    value: value,
-                    onChanged: (next) {
-                      if (hapticsEnabled) {
-                        HapticFeedback.selectionClick();
-                      }
-                      onChanged(next);
-                    },
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.label.copyWith(
+                      fontSize: 13.5,
+                      color: selected ? palette.brandDark : palette.inkSoft,
+                    ),
                   ),
                 ),
               ],
@@ -588,8 +727,8 @@ class _SenderImpersonationTile extends StatelessWidget {
   }
 }
 
-class _QuickSampleChip extends StatelessWidget {
-  const _QuickSampleChip({
+class _QuickSamplePill extends StatelessWidget {
+  const _QuickSamplePill({
     required this.sample,
     required this.hapticsEnabled,
     required this.onTap,
@@ -602,23 +741,15 @@ class _QuickSampleChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+
     return SpringButton(
       onPressed: onTap,
       haptic: hapticsEnabled,
       borderRadius: AppRadius.borderPill,
-      semanticLabel: 'Subukan ang sample: ${sample.chipLabel}',
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: AppRadius.borderPill,
-          border: Border.all(
-            color: palette.lineStrong,
-            width: palette.cardBorderWidth,
-          ),
-          boxShadow: palette.cardShadows,
-        ),
+      semanticLabel: sample.chipLabel,
+      child: SurfaceCard(
+        radius: AppRadius.pill,
+        padding: const EdgeInsets.fromLTRB(8, 7, 14, 7),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -632,7 +763,7 @@ class _QuickSampleChip extends StatelessWidget {
               alignment: Alignment.center,
               child: PixelIcon(
                 sample.iconName,
-                size: 16,
+                size: 15,
                 color: palette.brand,
               ),
             ),
@@ -640,21 +771,141 @@ class _QuickSampleChip extends StatelessWidget {
             Flexible(
               child: Text(
                 sample.chipLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: AppTypography.label.copyWith(
-                  fontSize: 14,
+                  fontSize: 13.5,
                   color: palette.ink,
                 ),
               ),
-            ),
-            const SizedBox(width: 4),
-            PixelIcon(
-              'chevron-right',
-              size: 15,
-              color: palette.muted,
             ),
           ],
         ),
       ),
     );
   }
+}
+
+class _RecentPeekRow extends StatelessWidget {
+  const _RecentPeekRow({
+    required this.item,
+    required this.strings,
+    required this.hapticsEnabled,
+    required this.onTap,
+  });
+
+  final AnalysisResult item;
+  final AppStrings strings;
+  final bool hapticsEnabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final riskPalette = RiskPalette.of(item.riskLevel, palette);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          if (hapticsEnabled) HapticFeedback.lightImpact();
+          onTap();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: riskPalette.tint,
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: PixelIcon(
+                  riskPalette.iconName,
+                  size: 16,
+                  color: riskPalette.accent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.previewSnippet,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.label.copyWith(
+                        fontSize: 14.5,
+                        color: palette.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${strings.riskTitle(item.riskLevel)} · ${_formatRelativeTime(item.analyzedAt, strings.isTaglish)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.meta.copyWith(
+                        fontSize: 12.5,
+                        color: palette.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: riskPalette.tint,
+                  borderRadius: AppRadius.borderPill,
+                ),
+                child: Text(
+                  '${item.score}',
+                  style: AppTypography.monoSmall.copyWith(
+                    color: riskPalette.accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              PixelIcon(
+                'chevron-right',
+                size: 15,
+                color: palette.muted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _formatRelativeTime(DateTime dateTime, bool isTaglish) {
+  final diff = DateTime.now().difference(dateTime);
+  if (diff.inMinutes < 1) return isTaglish ? 'Ngayon lang' : 'Just now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+  if (diff.inHours < 24) return '${diff.inHours}h ago';
+  if (diff.inDays == 1) return isTaglish ? 'Kahapon' : 'Yesterday';
+  if (diff.inDays < 7) return '${diff.inDays}d ago';
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${months[dateTime.month - 1]} ${dateTime.day}';
 }

@@ -10,6 +10,7 @@ import 'core/platform/android_bridge.dart';
 import 'core/rules/scam_analyzer.dart';
 import 'core/storage/local_store.dart';
 import 'screens/check_screen.dart';
+import 'screens/history_screen.dart';
 import 'screens/learn_history_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/result_screen.dart';
@@ -20,9 +21,10 @@ import 'widgets/floating_pill_nav.dart';
 import 'widgets/pixel_icon.dart';
 import 'widgets/scan_radar_overlay.dart';
 
-/// Root Hinto Muna application with live 4-theme engine, 4-step interactive
-/// onboarding, offline persistence, Big-Text scaling, Bantay radar pulse,
-/// and Android share-sheet intake routing.
+/// Root Hinto Muna application with 4-tab native navigation (`Check`, `History`,
+/// `Learn`, `Settings`), live 4-theme engine, English/Taglish live switching,
+/// offline persistence, Big-Text scaling, Bantay radar pulse, and Android
+/// share-sheet intake routing.
 class HintoMunaApp extends StatefulWidget {
   const HintoMunaApp({
     super.key,
@@ -97,7 +99,7 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
             palette.isDark ? Brightness.light : Brightness.dark,
         statusBarBrightness:
             palette.isDark ? Brightness.dark : Brightness.light,
-        systemNavigationBarColor: palette.canvas,
+        systemNavigationBarColor: palette.surface,
         systemNavigationBarIconBrightness:
             palette.isDark ? Brightness.light : Brightness.dark,
       ),
@@ -227,7 +229,7 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
               source != 'share' &&
               navContext != null &&
               navContext.mounted)
-          ? showBantayScanPulse(navContext)
+          ? showBantayScanPulse(navContext, language: _settings.language)
           : null;
 
       final analyzer = await _ensureAnalyzer();
@@ -294,8 +296,7 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
             builder: (context, liveSettings, _) {
               return ResultScreen(
                 initialResult: result,
-                bigTextMode: liveSettings.bigTextMode,
-                hapticsEnabled: liveSettings.hapticsEnabled,
+                settings: liveSettings,
                 onToggleBigText: _toggleBigTextMode,
                 onToggleImpersonation: _reanalyzeWithImpersonation,
                 warningCardRenderer: _warningCardRenderer,
@@ -431,27 +432,31 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
               tabIndex: _tabIndex,
               onTabSelected: (index) => setState(() => _tabIndex = index),
               historyCount: _history.length,
-              hapticsEnabled: _settings.hapticsEnabled,
+              settings: _settings,
               checkScreen: CheckScreen(
                 textController: _checkController,
                 senderImpersonationConfirmed: _senderImpersonationConfirmed,
                 onSenderImpersonationChanged: (value) =>
                     setState(() => _senderImpersonationConfirmed = value),
-                bigTextMode: _settings.bigTextMode,
-                hapticsEnabled: _settings.hapticsEnabled,
+                settings: _settings,
+                recentHistory: _history,
                 onToggleBigText: _toggleBigTextMode,
                 onAnalyze: _analyzeCurrentInput,
                 onRunSample: _runSampleScam,
                 onClearInput: _resetCheckInput,
+                onOpenResult: _pushResultScreen,
+                onViewAllHistory: () => setState(() => _tabIndex = 1),
               ),
-              learnHistoryScreen: LearnHistoryScreen(
+              historyScreen: HistoryScreen(
                 history: _history,
                 settings: _settings,
-                onBigTextChanged: _setBigTextMode,
                 onOpenResult: _pushResultScreen,
                 onDeleteHistoryItem: _deleteHistoryItem,
                 onClearHistory: _clearHistory,
                 onGoToCheckTab: () => setState(() => _tabIndex = 0),
+              ),
+              learnScreen: LearnScreen(
+                settings: _settings,
                 onTrySampleScam: _runSampleScam,
                 androidBridge: _bridge,
               ),
@@ -459,6 +464,7 @@ class _HintoMunaAppState extends State<HintoMunaApp> {
                 settings: _settings,
                 history: _history,
                 onUpdateSettings: _updateSettings,
+                onClearHistory: _clearHistory,
                 onReplayOnboarding: _replayOnboarding,
                 androidBridge: _bridge,
               ),
@@ -500,64 +506,43 @@ class _AppShell extends StatelessWidget {
     required this.tabIndex,
     required this.onTabSelected,
     required this.historyCount,
-    required this.hapticsEnabled,
+    required this.settings,
     required this.checkScreen,
-    required this.learnHistoryScreen,
+    required this.historyScreen,
+    required this.learnScreen,
     required this.settingsScreen,
   });
 
   final int tabIndex;
   final ValueChanged<int> onTabSelected;
   final int historyCount;
-  final bool hapticsEnabled;
+  final AppSettings settings;
   final Widget checkScreen;
-  final Widget learnHistoryScreen;
+  final Widget historyScreen;
+  final Widget learnScreen;
   final Widget settingsScreen;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 100;
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
     return Scaffold(
       backgroundColor: palette.canvas,
-      body: Stack(
+      body: IndexedStack(
+        index: tabIndex,
         children: [
-          Positioned.fill(
-            child: IndexedStack(
-              index: tabIndex,
-              children: [
-                checkScreen,
-                learnHistoryScreen,
-                settingsScreen,
-              ],
-            ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: AnimatedSlide(
-              duration: disableAnimations ? Duration.zero : AppDurations.nav,
-              curve: Curves.easeOutCubic,
-              offset: keyboardOpen ? const Offset(0, 1.4) : Offset.zero,
-              child: AnimatedOpacity(
-                duration: disableAnimations ? Duration.zero : AppDurations.nav,
-                opacity: keyboardOpen ? 0 : 1,
-                child: IgnorePointer(
-                  ignoring: keyboardOpen,
-                  child: FloatingPillNav(
-                    currentIndex: tabIndex,
-                    onSelected: onTabSelected,
-                    historyCount: historyCount,
-                    hapticsEnabled: hapticsEnabled,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          checkScreen,
+          historyScreen,
+          learnScreen,
+          settingsScreen,
         ],
+      ),
+      bottomNavigationBar: FloatingPillNav(
+        currentIndex: tabIndex,
+        onSelected: onTabSelected,
+        historyCount: historyCount,
+        hapticsEnabled: settings.hapticsEnabled,
+        language: settings.language,
       ),
     );
   }

@@ -2,12 +2,14 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/app_tokens.dart';
 
-/// Theme-reactive elevated surface card with whisper shadow and hairline border.
+/// Clean elevated surface card. Uses pure canvas-vs-surface contrast + whisper
+/// shadow on Light/Warm themes (no clunky borders everywhere), and crisp
+/// structural borders on Dark and High-Contrast themes.
 class SurfaceCard extends StatelessWidget {
   const SurfaceCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(20),
+    this.padding = const EdgeInsets.all(18),
     this.radius = AppRadius.lg,
     this.color,
     this.borderColor,
@@ -28,7 +30,10 @@ class SurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final effectiveBorder = noBorder ? null : (borderColor ?? palette.line);
+    final Color? effectiveBorder = noBorder
+        ? null
+        : (borderColor ?? (palette.showDefaultCardBorder ? palette.line : null));
+
     return AnimatedContainer(
       duration: AppDurations.selection,
       curve: Curves.easeOutCubic,

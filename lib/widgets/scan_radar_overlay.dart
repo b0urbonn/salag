@@ -3,17 +3,19 @@ import 'dart:ui';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../core/l10n/app_strings.dart';
+import '../core/models/scam_models.dart';
 import '../theme/app_tokens.dart';
 import 'bantay_mascot.dart';
 
-/// Brief, snappy (~460ms) offline radar scan sheet featuring Bantay in scanning
-/// mood before revealing ResultScreen. Respects reduced-motion & toggle settings.
+/// Brief (~400ms) offline radar pulse featuring Bantay before showing results.
 Future<void> showBantayScanPulse(
   BuildContext context, {
-  Duration duration = const Duration(milliseconds: 440),
+  AppLanguage language = AppLanguage.english,
+  Duration duration = const Duration(milliseconds: 400),
 }) async {
   if (MediaQuery.disableAnimationsOf(context)) return;
-
+  final strings = AppStrings.of(language);
   final navigator = Navigator.of(context, rootNavigator: true);
   var closed = false;
 
@@ -27,9 +29,9 @@ Future<void> showBantayScanPulse(
   await showGeneralDialog<void>(
     context: context,
     barrierDismissible: false,
-    barrierLabel: 'Sinusuri ang mensahe',
-    barrierColor: const Color(0x47101613),
-    transitionDuration: const Duration(milliseconds: 140),
+    barrierLabel: strings.scanningLabel,
+    barrierColor: const Color(0x40111614),
+    transitionDuration: const Duration(milliseconds: 130),
     pageBuilder: (dialogContext, _, _) {
       final palette = dialogContext.palette;
       return Center(
@@ -38,15 +40,11 @@ Future<void> showBantayScanPulse(
           child: Material(
             color: Colors.transparent,
             child: Container(
-              width: 260,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+              width: 244,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
               decoration: BoxDecoration(
                 color: palette.surface,
                 borderRadius: AppRadius.borderXl,
-                border: Border.all(
-                  color: palette.brandBorder,
-                  width: 1.5,
-                ),
                 boxShadow: palette.floatingShadows,
               ),
               child: Column(
@@ -54,20 +52,21 @@ Future<void> showBantayScanPulse(
                 children: [
                   const BantayMascot(
                     mood: BantayMood.scanning,
-                    size: 112,
+                    size: 100,
                     interactive: false,
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   Text(
-                    'Sinusuri ni Bantay...',
+                    strings.scanningLabel,
                     textAlign: TextAlign.center,
                     style: AppTypography.title.copyWith(color: palette.ink),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '100% offline rules check',
+                    '100% offline · 0 data sent',
                     textAlign: TextAlign.center,
-                    style: AppTypography.monoSmall.copyWith(
+                    style: AppTypography.meta.copyWith(
+                      fontSize: 12.5,
                       color: palette.brand,
                     ),
                   ),
