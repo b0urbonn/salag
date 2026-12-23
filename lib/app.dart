@@ -1035,6 +1035,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                 onTrySampleScam: _runSampleScam,
                 onUpdateSettings: _updateSettings,
                 onOpenEmergencyRescue: () => _openEmergencyRescue(),
+                onOpenCallGuard: _openCallGuardScreen,
                 androidBridge: _bridge,
               ),
               settingsScreen: SettingsScreen(

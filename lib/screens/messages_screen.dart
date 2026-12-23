@@ -401,7 +401,7 @@ class _MessagesScreenState extends State<MessagesScreen>
       floatingActionButton: _status.hasSmsPermissions
           ? Padding(
               padding: EdgeInsets.only(
-                bottom: FloatingPillNav.dockReservedHeight(context) + 6,
+                bottom: FloatingPillNav.fabBottomOffset(context),
               ),
               child: FloatingActionButton.extended(
                 heroTag: 'compose_sms_fab',

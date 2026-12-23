@@ -361,6 +361,54 @@ Submit to: CICC Hotline 1326 / PNP-ACG (02) 8414-1560 / NTC kontrascam@ntc.gov.p
           'Simpleng anunsyo ng barangay na walang link, walang bayad, at walang hinihinging detalye.',
       clueTag: 'Community notice',
     ),
+    SpotterQuestion(
+      id: 'q13',
+      sender: 'Messenger Video · "Tito Jun"',
+      message:
+          '[Video call — face edges flicker, audio lags] "Pamangkin, emergency nasa airport ako! Paki-GCash muna P15,000 sa 0917-552-8831, bayaran ko mamaya."',
+      isScam: true,
+      reasonEn:
+          'Video-call deepfake scam: flickering face edges, rushed emergency, and an unknown GCash number. Ask them to wave a hand across their face and call their old saved number.',
+      reasonTaglish:
+          'Video-call deepfake scam: kumukurap ang gilid ng mukha, nagmamadaling emergency, at bagong GCash number. Ipawagayway ang kamay sa mukha at tumawag sa lumang number.',
+      clueTag: 'Video deepfake',
+    ),
+    SpotterQuestion(
+      id: 'q14',
+      sender: '+63 945 812 3309',
+      message:
+          'LBC Delivery: Hindi ma-deliver ang parcel mo. I-download at i-install ang LBC_Track_v2.apk para ma-update ang address: lbc-apk-track.top/LBC_Track_v2.apk',
+      isScam: true,
+      reasonEn:
+          'Malicious `.apk` sideloading trap! Couriers never send `.apk` installers by SMS — these fake apps abuse Accessibility access to steal your OTPs silently.',
+      reasonTaglish:
+          'Delikadong `.apk` scam! Hindi nagpapadala ng `.apk` installer ang courier — ninanakaw ng pekeng app na ito ang SMS OTP mo.',
+      clueTag: 'Malicious .apk',
+    ),
+    SpotterQuestion(
+      id: 'q15',
+      sender: 'Marketplace Buyer',
+      message:
+          'Boss bayad na ako P8,500 via GCash! Ito screenshot ng Express Send receipt. Nagmamadali yung rider sa labas, pa-release na ng item kahit delay pa sa balance mo.',
+      isScam: true,
+      reasonEn:
+          'Fake GCash receipt scam! Scammers edit Express Send screenshots and rush item pickup before you check your actual in-app GCash balance.',
+      reasonTaglish:
+          'Pekeng resibo ng GCash! In-edit lang ang screenshot at minamadali ka bago mo ma-check ang totoong balance sa GCash app mo.',
+      clueTag: 'Fake receipt',
+    ),
+    SpotterQuestion(
+      id: 'q16',
+      sender: 'Ate Mylene (Saved)',
+      message:
+          'Confirmed sa BPI app ko na pumasok na yung P1,200 sa balance. Tumawag ka na lang muna bago tayo magpadala para sa groceries ni Mama.',
+      isScam: false,
+      reasonEn:
+          'Legit everyday family chat confirming a real in-app balance update and calling back to verify — zero links, zero `.apk`, and zero rush.',
+      reasonTaglish:
+          'Ligtas na chat mula sa naka-save na kapamilya na nag-confirm sa totoong app balance at tatawag muna — walang link, walang `.apk`, at walang pamimilit.',
+      clueTag: 'Verified in-app',
+    ),
   ];
 
   static const List<VerifiedInstitution> verifiedDirectory = [

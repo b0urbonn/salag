@@ -15,6 +15,9 @@ import 'package:hinto_muna/core/rules/scam_analyzer.dart';
 import 'package:hinto_muna/core/storage/local_store.dart';
 import 'package:hinto_muna/screens/call_guard_screen.dart';
 import 'package:hinto_muna/screens/history_screen.dart';
+import 'package:hinto_muna/screens/info_document_screen.dart';
+import 'package:hinto_muna/screens/messages_screen.dart';
+import 'package:hinto_muna/screens/settings_screen.dart';
 import 'package:hinto_muna/screens/sms_thread_screen.dart';
 import 'package:hinto_muna/widgets/bantay_mascot.dart';
 import 'package:hinto_muna/widgets/face_region_overlay.dart';
@@ -426,10 +429,15 @@ void main() {
     await _settleFrames(tester);
     expect(find.text('COMMON PH SCAMS'), findsOneWidget);
 
-    // Tab 3: Dedicated Settings tab (SMS Auto-Guard + Themes + English/Taglish live switch)
+    // Tab 3: Dedicated Settings tab (5 clean inset-grouped sections, v1.0.0, Themes + English/Taglish live switch)
     await tester.tap(_navTab('Settings'));
     await _settleFrames(tester);
-    expect(find.text('SMS AUTO-GUARD'), findsOneWidget);
+    expect(find.text('PROTECTION'), findsOneWidget);
+    expect(find.text('APPEARANCE'), findsOneWidget);
+    expect(find.text('PREFERENCES'), findsOneWidget);
+    expect(find.text('DATA & GUIDE'), findsOneWidget);
+    expect(find.text('HELP, LEGAL & ABOUT'), findsOneWidget);
+    expect(find.text('v1.0.0'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Warm'));
     await _settleFrames(tester, ms: 200);
@@ -940,12 +948,31 @@ void main() {
     expect(find.text('GCash Promo'), findsOneWidget);
     expect(find.text('SCAM'), findsOneWidget);
     expect(find.text('BDO Unibank'), findsOneWidget);
-    final fabRect = tester.getRect(find.byType(FloatingActionButton));
+    final fabFinder = find.byType(FloatingActionButton);
+    final fabPadding = tester.widget<Padding>(
+      find.ancestor(of: fabFinder, matching: find.byType(Padding)).first,
+    );
+    expect(
+      fabPadding.padding,
+      EdgeInsets.only(
+        bottom: FloatingPillNav.fabBottomOffset(
+          tester.element(find.byType(MessagesScreen)),
+        ),
+      ),
+    );
+    final fabRect = tester.getRect(fabFinder);
     final navRect = tester.getRect(find.byType(FloatingPillNav));
+    final pillTop = navRect.bottom - 74.0;
     expect(
       fabRect.bottom,
-      lessThan(navRect.top),
-      reason: 'Start chat FAB must sit cleanly above FloatingPillNav dock',
+      lessThan(pillTop),
+      reason: 'Start chat FAB must sit cleanly above the FloatingPillNav pill',
+    );
+    expect(
+      pillTop - fabRect.bottom,
+      closeTo(14.0, 2.0),
+      reason:
+          'Start chat FAB should sit ~14dp above the right pill top on every device',
     );
 
     // 2. Verify History screen is 100% separate (ZERO SMS messages in History)
@@ -1329,8 +1356,154 @@ void main() {
     await tester.tap(_navTab('Messages'));
     await _settleFrames(tester, ms: 250);
     await tester.tap(find.text('GCash Promo'));
-    await _settleFrames(tester, ms: 300);
+    await _settleFrames(tester, ms: 400);
     expect(find.byType(SmsThreadScreen), findsOneWidget);
     expect(tester.takeException(), isNull, reason: 'Overflow on SmsThreadScreen');
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await _settleFrames(tester, ms: 450);
+    expect(find.byType(SmsThreadScreen), findsNothing);
+
+    // Open all 3 offline InfoDocumentScreen routes from Settings under 200% scaling
+    await tester.tap(_navTab('Settings'));
+    await _settleFrames(tester, ms: 250);
+    final settingsScrollable = find
+        .descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    for (final docLabel in [
+      'How Salag Works',
+      'Privacy Policy',
+      'Terms & Conditions',
+    ]) {
+      final docRow = find.text(docLabel);
+      await tester.scrollUntilVisible(
+        docRow,
+        240,
+        scrollable: settingsScrollable,
+      );
+      await tester.tap(docRow);
+      await _settleFrames(tester, ms: 350);
+      expect(find.byType(InfoDocumentScreen), findsOneWidget);
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'Overflow on InfoDocumentScreen ($docLabel) at 200% scale',
+      );
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await _settleFrames(tester, ms: 350);
+      expect(find.byType(InfoDocumentScreen), findsNothing);
+    }
+  });
+
+  testWidgets(
+      'Settings v1.0.0 manages Video Call Floating Pill overlay permission and opens offline How Salag Works, Privacy Policy, and Terms & Conditions',
+      (tester) async {
+    final analyzer = await _loadRealAnalyzer();
+    final store = LocalStore();
+    await store.saveSettings(
+      const AppSettings(onboardingCompleted: true, scanAnimationEnabled: false),
+    );
+    final bridge = _FakeAndroidBridge(
+      callGuardStatus: const CallGuardStatus(
+        isRunning: false,
+        hasOverlayPermission: false,
+        modelReady: true,
+      ),
+    );
+    addTearDown(bridge.dispose);
+
+    await tester.pumpWidget(
+      HintoMunaApp(
+        analyzer: analyzer,
+        store: store,
+        androidBridge: bridge,
+        warningCardRenderer: const _FastCardRenderer(),
+        skipOnboarding: true,
+      ),
+    );
+    await _settleFrames(tester);
+
+    await tester.tap(_navTab('Settings'));
+    await _settleFrames(tester);
+
+    // 5 streamlined sections + v1.0.0 release metadata
+    expect(find.text('PROTECTION'), findsOneWidget);
+    expect(find.text('APPEARANCE'), findsOneWidget);
+    expect(find.text('PREFERENCES'), findsOneWidget);
+    expect(find.text('DATA & GUIDE'), findsOneWidget);
+    expect(find.text('HELP, LEGAL & ABOUT'), findsOneWidget);
+    expect(find.text('v1.0.0'), findsOneWidget);
+    expect(find.text('Rules v1.0.0 · MIT Open Source'), findsOneWidget);
+
+    // Video Call Floating Pill triggers requestOverlayPermission & flips Allow -> Enabled
+    expect(find.text('Video Call Floating Pill'), findsOneWidget);
+    expect(find.text('Allow'), findsOneWidget);
+    await tester.tap(find.text('Video Call Floating Pill'));
+    await _settleFrames(tester, ms: 250);
+    expect(bridge.overlayRequestCalls, 1);
+    expect(find.text('Enabled'), findsOneWidget);
+
+    final settingsScrollable = find
+        .descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+
+    // 1. How Salag Works
+    await tester.scrollUntilVisible(
+      find.text('How Salag Works'),
+      250,
+      scrollable: settingsScrollable,
+    );
+    await tester.tap(find.text('How Salag Works'));
+    await _settleFrames(tester);
+    expect(find.byType(InfoDocumentScreen), findsOneWidget);
+    expect(find.text('Text & Link Checking'), findsOneWidget);
+    expect(find.text('Protected SMS Inbox'), findsOneWidget);
+    expect(find.text('Video Call Deepfake Guard'), findsOneWidget);
+    expect(find.text('Unified History'), findsOneWidget);
+    expect(find.text('Honest Limits'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await _settleFrames(tester);
+
+    // 2. Privacy Policy
+    await tester.scrollUntilVisible(
+      find.text('Privacy Policy'),
+      250,
+      scrollable: settingsScrollable,
+    );
+    await tester.tap(find.text('Privacy Policy'));
+    await _settleFrames(tester);
+    expect(find.byType(InfoDocumentScreen), findsOneWidget);
+    expect(
+      find.text('Effective Date: December 2026 · Version 1.0.0'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('android.permission.INTERNET'), findsOneWidget);
+    expect(find.textContaining('READ_SMS'), findsOneWidget);
+    expect(find.text('infotech.dale03@gmail.com'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await _settleFrames(tester);
+
+    // 3. Terms & Conditions
+    await tester.scrollUntilVisible(
+      find.text('Terms & Conditions'),
+      250,
+      scrollable: settingsScrollable,
+    );
+    await tester.tap(find.text('Terms & Conditions'));
+    await _settleFrames(tester);
+    expect(find.byType(InfoDocumentScreen), findsOneWidget);
+    expect(find.text('Free & Open-Source Software'), findsOneWidget);
+    expect(find.text('Informational Second Opinion Only'), findsOneWidget);
+    expect(find.text('Your Responsibility'), findsOneWidget);
+    expect(find.text('No Warranty & Limitation of Liability'), findsOneWidget);
+    expect(find.text('github.com/b0urbonn/hinto-muna'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await _settleFrames(tester);
+    expect(find.byType(InfoDocumentScreen), findsNothing);
   });
 }

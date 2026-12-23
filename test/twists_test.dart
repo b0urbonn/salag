@@ -12,6 +12,8 @@ import 'package:hinto_muna/core/platform/android_bridge.dart';
 import 'package:hinto_muna/core/rules/link_xray.dart';
 import 'package:hinto_muna/core/rules/scam_analyzer.dart';
 import 'package:hinto_muna/core/storage/local_store.dart';
+import 'package:hinto_muna/screens/call_guard_screen.dart';
+import 'package:hinto_muna/screens/learn_history_screen.dart';
 import 'package:hinto_muna/widgets/floating_pill_nav.dart';
 
 class _SpyBridge extends AndroidBridge {
@@ -148,5 +150,36 @@ void main() {
 
     expect(find.text('Real or Scam?'), findsOneWidget);
     expect(find.text('VERIFIED PH DIRECTORY'), findsOneWidget);
+    expect(
+      RescueAndTrainerData.spotterQuestions.length,
+      greaterThanOrEqualTo(16),
+    );
+
+    // Verify Learn Hub category chips & Call Guard wiring
+    expect(find.text('Calls & Deepfakes'), findsOneWidget);
+    expect(find.text('Payments & APKs'), findsOneWidget);
+    expect(find.text('Texts & Links'), findsOneWidget);
+
+    await tester.tap(find.text('Payments & APKs'));
+    await _pumpFrames(tester, ms: 250);
+    expect(find.textContaining('Fake GCash'), findsAtLeastNWidgets(1));
+
+    await tester.tap(find.text('Calls & Deepfakes'));
+    await _pumpFrames(tester, ms: 250);
+    final learnScrollable = find
+        .descendant(
+          of: find.byType(LearnScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final openCallGuardBtn = find.text('Open Call Guard').first;
+    await tester.scrollUntilVisible(
+      openCallGuardBtn,
+      200,
+      scrollable: learnScrollable,
+    );
+    await tester.tap(openCallGuardBtn);
+    await _pumpFrames(tester);
+    expect(find.byType(CallGuardScreen), findsOneWidget);
   });
 }

@@ -1,7 +1,7 @@
 name: hinto_muna
 description: "Salag — Deflect scams before they land. Offline Philippine SMS scam checker and live video-call deepfake guard."
 publish_to: 'none'
-version: 2.0.0+8
+version: 1.0.0+9
 
 environment:
   sdk: ^3.11.0

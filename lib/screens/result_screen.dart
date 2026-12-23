@@ -239,17 +239,34 @@ class _ResultScreenState extends State<ResultScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Clean minimal header (200%-font-scale safe)
+            // Clean minimal header with dead-center title (200%-font-scale safe)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 16, 6),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 640),
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    height: 48,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        IgnorePointer(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 96),
+                            child: Text(
+                              strings.resultTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: AppTypography.title.copyWith(
+                                fontSize: 17,
+                                color: appPalette.ink,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 0,
                           child: SpringButton(
                             onPressed: () => Navigator.of(context).maybePop(),
                             haptic: haptics,
@@ -275,15 +292,13 @@ class _ResultScreenState extends State<ResultScreen> {
                                       flipX: true,
                                     ),
                                     const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(
-                                        strings.back,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppTypography.label.copyWith(
-                                          fontSize: 14.5,
-                                          color: appPalette.ink,
-                                        ),
+                                    Text(
+                                      strings.back,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.label.copyWith(
+                                        fontSize: 14.5,
+                                        color: appPalette.ink,
                                       ),
                                     ),
                                   ],
@@ -292,26 +307,15 @@ class _ResultScreenState extends State<ResultScreen> {
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          strings.resultTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: AppTypography.title.copyWith(
-                            fontSize: 17,
-                            color: appPalette.ink,
+                        Positioned(
+                          right: 0,
+                          child: BigTextTogglePill(
+                            enabled: widget.settings.bigTextMode,
+                            onPressed: widget.onToggleBigText,
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      BigTextTogglePill(
-                        enabled: widget.settings.bigTextMode,
-                        onPressed: widget.onToggleBigText,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

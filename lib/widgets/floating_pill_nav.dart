@@ -60,6 +60,26 @@ class FloatingPillNav extends StatelessWidget {
     return MediaQuery.paddingOf(context).bottom + _bottomGap + _dockHeight;
   }
 
+  /// Base extra bottom padding for a right-aligned [Scaffold.floatingActionButton]
+  /// above the 64dp pill dock (`_bottomGap` 10 + `_pillHeight` 64 + 12dp gap
+  /// minus Scaffold's built-in 16dp bottom FAB margin = 70.0).
+  static const double fabExtraBottomOffset = 70.0;
+
+  /// Exact bottom padding for a right-aligned [Scaffold.floatingActionButton]
+  /// inside a tab body under `Scaffold(extendBody: true)`.
+  /// Outer `Scaffold(extendBody: true)` injects the full measured dock height
+  /// (`bottomInset + _bottomGap + _dockHeight`) into `MediaQuery.padding.bottom`.
+  /// Subtracting `_orbTopProtrusion` (22dp) gives the exact right-side pill top,
+  /// and subtracting 2dp (`16dp` Scaffold FAB margin - `14dp` breathing gap)
+  /// places the FAB cleanly 14dp above the right pill edge on every phone.
+  static double fabBottomOffset(BuildContext context) {
+    final dockHeight = MediaQuery.paddingOf(context).bottom;
+    return math.max(
+      fabExtraBottomOffset,
+      dockHeight - _orbTopProtrusion - 2.0,
+    );
+  }
+
   /// Scrollable bottom padding so content clears the floating notched pill
   /// dock comfortably without colliding (`bottomInset + 120.0` by default).
   static double bottomClearance(BuildContext context, {double extra = 24.0}) {
