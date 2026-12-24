@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Changelog — Salag</title>
+  <meta name="description" content="Release notes for Salag (ph.pixel6.hinto_muna): v1.1.0 bulk SMS management, offline .apk scam detection, Play Store update check, and more." />
+  <meta name="theme-color" content="#0C7762" />
+  <link rel="icon" type="image/svg+xml" href="/assets/brand/salag_squircle.svg" />
+  <link rel="canonical" href="https://salag.vercel.app/changelog" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="nav-shell">
+      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="32" height="32" /><span>Salag</span></a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a class="nav-link" href="/">Home</a>
+        <a class="nav-link" href="/changelog" aria-current="page">Changelog</a>
+        <a class="nav-link" href="/privacy">Privacy</a>
+        <a class="nav-link" href="/support">Support</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn btn-primary btn-sm nav-desktop-cta" href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button type="button" id="mobile-menu-btn" class="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+  <aside id="mobile-drawer" class="mobile-drawer" aria-label="Mobile menu" aria-hidden="true">
+    <div class="drawer-header">
+      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="28" height="28" /><span>Salag</span></a>
+      <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="Close menu">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+      </button>
+    </div>
+    <nav class="drawer-nav">
+      <a href="/">Home</a>
+      <a href="/changelog" aria-current="page">Changelog</a>
+      <a href="/privacy">Privacy Policy</a>
+      <a href="/terms">Terms &amp; Conditions</a>
+      <a href="/support">Support &amp; Hotlines</a>
+      <a href="/accessibility">Accessibility</a>
+      <a href="/delete-data">Data Deletion</a>
+    </nav>
+    <div class="drawer-footer">Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">Raphael Dale Ogbac</a>.</div>
+  </aside>
+
+  <main id="main">
+    <section class="doc-hero">
+      <div class="container-narrow">
+        <span class="eyebrow">Changelog</span>
+        <h1>What's new in Salag.</h1>
+        <p class="lead">Every release stays 100% offline with zero <span class="mono">INTERNET</span> permission. The same notes are available inside the app under <strong>Settings &rarr; Changelog</strong>.</p>
+      </div>
+    </section>
+
+    <section class="container-narrow doc-body">
+      <article class="doc-card card-tint">
+        <h2>v1.1.0 <span class="mono" style="font-size:13px;">· December 24, 2026 · Latest</span></h2>
+        <p><strong>Bulk SMS Management, .apk Protection &amp; Speed Upgrades</strong></p>
+        <ul>
+          <li><strong>New:</strong> Messages multi-select, Select All, bulk Delete, and bulk Mark Read — in the inbox and inside chat threads.</li>
+          <li><strong>New:</strong> Safe 1-tap <em>Copy OTP</em> on verified-clean OTP texts (never shown on flagged or suspicious messages).</li>
+          <li><strong>Security:</strong> Offline detection of malicious <span class="mono">.apk</span> installer links and Accessibility sideloading traps (Rules v1.1.0), including live SMS alerts.</li>
+          <li><strong>New:</strong> Unified History multi-select &amp; bulk delete (including local face-scan previews), in-app Changelog, and a <em>Check for Updates</em> shortcut that opens Google Play.</li>
+          <li><strong>Improved:</strong> SMS and contact loading moved off the UI thread, cached scam analysis, and smoother History scrolling.</li>
+          <li><strong>Fixed:</strong> +63 / 09xx conversations now merge into one thread, Call Guard floating pill opens Call Guard directly, GoTyme <span class="mono">#468888</span> dialing, Directory copy icons, and the 5 Golden Rules heading.</li>
+        </ul>
+      </article>
+
+      <article class="doc-card">
+        <h2>v1.0.0 <span class="mono" style="font-size:13px;">· December 23, 2026</span></h2>
+        <p><strong>Initial offline release</strong></p>
+        <ul>
+          <li>Offline Philippine scam text checker with Link X-Ray and zero-PII Warning Cards.</li>
+          <li>Optional Default SMS App inbox with live offline scam alerts.</li>
+          <li>On-device video call and photo deepfake guard with face-region markers.</li>
+          <li>Learn hub, Emergency Rescue Kit, Verified PH Directory, 4 themes, English/Taglish, and 200% font scaling.</li>
+        </ul>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="border-top:0;padding-top:0;">
+        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> · <a href="/">Home</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/support">Support</a></span>
+        <span class="mono" style="font-size:12px;">MIT License · ph.pixel6.hinto_muna</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/script.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Salag v1.1.0 Changelog Poster</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1350px; overflow: hidden; }
+  body {
+    font-family: 'Inter', -apple-system, sans-serif;
+    color: #111614;
+    background: #FFFFFF;
+    display: flex; flex-direction: column;
+    padding: 88px 96px 72px;
+    position: relative;
+  }
+  /* subtle brand tint top-right */
+  body::before {
+    content: ''; position: absolute; top: -260px; right: -260px;
+    width: 720px; height: 720px; border-radius: 50%;
+    background: radial-gradient(circle, #E4F4F0 0%, rgba(228,244,240,0) 70%);
+  }
+
+  /* ── Header ─────────────────────────── */
+  .header { display: flex; align-items: center; gap: 18px; position: relative; z-index: 1; }
+  .header img { width: 56px; height: 56px; }
+  .header .name { font-family: 'Inter Tight', sans-serif; font-weight: 800; font-size: 34px; letter-spacing: -0.5px; }
+  .header .version {
+    margin-left: auto;
+    font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 22px;
+    color: #0C7762; background: #E4F4F0;
+    padding: 8px 20px; border-radius: 999px;
+  }
+
+  /* ── Hero ───────────────────────────── */
+  .hero { margin-top: 72px; position: relative; z-index: 1; }
+  .eyebrow {
+    font-family: 'JetBrains Mono', monospace; font-weight: 500; font-size: 21px;
+    letter-spacing: 3.5px; text-transform: uppercase; color: #0C7762;
+  }
+  h1 {
+    margin-top: 20px;
+    font-family: 'Inter Tight', sans-serif; font-weight: 800;
+    font-size: 96px; line-height: 0.98; letter-spacing: -3px;
+  }
+  .lede {
+    margin-top: 26px; font-size: 29px; line-height: 1.5; color: #5F6C65; max-width: 860px;
+  }
+  .lede strong { color: #111614; font-weight: 600; }
+  .offline-note {
+    margin-top: 22px; display: inline-flex; align-items: center; gap: 10px;
+    font-size: 21px; color: #5F6C65;
+  }
+  .offline-note .dot { width: 9px; height: 9px; border-radius: 50%; background: #0C7762; }
+
+  /* ── Changelog list ────────────────── */
+  .list { margin-top: 56px; border-top: 2px solid #111614; position: relative; z-index: 1; }
+  .item {
+    display: grid; grid-template-columns: 190px 1fr; gap: 32px;
+    padding: 30px 0; border-bottom: 1.5px solid #E6EBE8; align-items: baseline;
+  }
+  .tag {
+    font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 19px;
+    letter-spacing: 1.5px; text-transform: uppercase;
+  }
+  .tag.new { color: #0C7762; }
+  .tag.sec { color: #D12F2F; }
+  .tag.speed { color: #111614; }
+  .tag.fix { color: #5F6C65; }
+  .item h3 {
+    font-family: 'Inter Tight', sans-serif; font-weight: 700; font-size: 30px;
+    letter-spacing: -0.4px; margin-bottom: 6px;
+  }
+  .item p { font-size: 23px; line-height: 1.45; color: #5F6C65; }
+  .item p strong { color: #111614; font-weight: 600; }
+
+  /* ── Footer ─────────────────────────── */
+  .footer {
+    margin-top: auto; padding-top: 36px;
+    display: flex; align-items: center; justify-content: space-between;
+    position: relative; z-index: 1;
+  }
+  .footer .url { font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 24px; color: #0C7762; }
+  .footer .credit { font-size: 20px; color: #5F6C65; }
+  .footer .credit strong { color: #111614; font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <img src="file:///Users/b0urbon/hinto-muna/assets/brand/salag_squircle.svg" alt="Salag" />
+    <span class="name">Salag</span>
+    <span class="version">v1.1.0</span>
+  </div>
+
+  <div class="hero">
+    <div class="eyebrow">Changelog · December 24, 2026</div>
+    <h1>What's new.</h1>
+    <p class="lede"><strong>Bulk SMS Management, .apk Protection &amp; Speed Upgrades</strong> — same offline-first promise, zero data leaves your phone.</p>
+    <div class="offline-note"><span class="dot"></span>100% offline · no INTERNET permission · no account</div>
+  </div>
+
+  <div class="list">
+    <div class="item">
+      <span class="tag new">New</span>
+      <div>
+        <h3>Bulk SMS Management &amp; Copy OTP</h3>
+        <p>Multi-select, Select All, bulk Delete &amp; Mark Read — in the inbox and inside threads. One-tap <strong>Copy OTP</strong> on verified-clean messages only.</p>
+      </div>
+    </div>
+    <div class="item">
+      <span class="tag sec">Security</span>
+      <div>
+        <h3>.apk &amp; Sideloading Trap Detection</h3>
+        <p>Flags malicious <strong>.apk installer links</strong> and Accessibility-permission lures offline (Rules v1.1.0), including live SMS alerts.</p>
+      </div>
+    </div>
+    <div class="item">
+      <span class="tag speed">Improved</span>
+      <div>
+        <h3>Faster Inbox &amp; History</h3>
+        <p>SMS and contacts moved off the UI thread, cached scam analysis, smoother scrolling — plus unified History multi-select and an in-app Changelog.</p>
+      </div>
+    </div>
+    <div class="item">
+      <span class="tag fix">Fixed</span>
+      <div>
+        <h3>Thread &amp; Dialing Fixes</h3>
+        <p>+63 / 09xx conversations merge into one thread, Call Guard pill opens directly, GoTyme <strong>#468888</strong> dialing, Directory copy icons.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span class="url">salag.vercel.app/changelog</span>
+    <span class="credit">by <strong>Raphael Dale Ogbac</strong> · MIT</span>
+  </div>
+</body>
+</html>

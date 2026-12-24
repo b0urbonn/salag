@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Salag — Offline Android SMS Shield &amp; Video Call Deepfake Guard</title>
+  <meta name="description" content="Deflect scams before they land. Open-source Android Default SMS shield, Philippine Link X-Ray, and on-device video-call deepfake guard with zero internet permission." />
+  <meta name="theme-color" content="#0C7762" />
+  <link rel="icon" type="image/svg+xml" href="/assets/brand/salag_squircle.svg" />
+  <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://salag.vercel.app/" />
+  <meta property="og:title" content="Salag — Deflect scams before they land." />
+  <meta property="og:description" content="100% offline Android Default SMS app, Philippine scam checker with Link X-Ray, and live on-device video-call deepfake guard. Zero internet permission, zero ads." />
+  <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-salag.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="canonical" href="https://salag.vercel.app/" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="nav-shell">
+      <a class="brand-link" href="/">
+        <img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="32" height="32" />
+        <span>Salag</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a class="nav-link" href="#features">Features</a>
+        <a class="nav-link" href="#closed-beta">Closed Beta</a>
+        <a class="nav-link" href="/changelog">Changelog</a>
+        <a class="nav-link" href="/privacy">Privacy</a>
+        <a class="nav-link" href="/support">Support</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="tl" aria-pressed="false">Taglish</button>
+        </div>
+        <a class="btn btn-primary btn-sm nav-desktop-cta" href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">
+          GitHub
+          <span class="btn-arrow" aria-hidden="true">&rarr;</span>
+        </a>
+        <button type="button" id="mobile-menu-btn" class="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+  <aside id="mobile-drawer" class="mobile-drawer" aria-label="Mobile menu" aria-hidden="true">
+    <div class="drawer-header">
+      <a class="brand-link" href="/">
+        <img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="28" height="28" />
+        <span>Salag</span>
+      </a>
+      <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="Close menu">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+      </button>
+    </div>
+    <nav class="drawer-nav" aria-label="Mobile navigation">
+      <a href="/" aria-current="page">Home</a>
+      <a href="/testers">Join Closed Beta (PH)</a>
+      <a href="/changelog">Changelog (v1.1.0)</a>
+      <a href="/privacy">Privacy Policy</a>
+      <a href="/terms">Terms &amp; Conditions</a>
+      <a href="/support">Support &amp; Hotlines</a>
+      <a href="/accessibility">Accessibility</a>
+      <a href="/delete-data">Data Deletion</a>
+      <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">Source on GitHub &nearr;</a>
+    </nav>
+    <div class="drawer-footer">
+      Zero <span class="mono">INTERNET</span> permission · Built in the Philippines by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">Raphael Dale Ogbac</a>.
+    </div>
+  </aside>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-grid">
+          <div class="hero-copy reveal" data-delay="0">
+            <span class="eyebrow">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              <span>100% OFFLINE · ANDROID</span>
+            </span>
+
+            <h1 class="display-title"
+              data-en="Deflect scams before they land."
+              data-tl="Salagin ang scam bago mag-click, bago magbayad.">
+              Deflect scams before they land.
+            </h1>
+
+            <p class="hero-subline"
+              data-en="Salagin ang scam bago mag-click, bago magbayad."
+              data-tl="Deflect scams before they land — 100% offline sa phone mo.">
+              Salagin ang scam bago mag-click, bago magbayad.
+            </p>
+
+            <p class="lead"
+              data-en="Salag is a free, open-source Android Default SMS shield, Philippine scam text checker with Link X-Ray, and live on-device video-call deepfake guard. Built with zero INTERNET permission, no accounts, and no ads."
+              data-tl="Ang Salag ay libre at open-source na Default SMS app, Philippine scam text checker na may Link X-Ray, at live video-call deepfake guard. Gumagana nang 100% offline — walang internet permission, walang account, at walang ads.">
+              Salag is a free, open-source Android Default SMS shield, Philippine scam text checker with Link X-Ray, and live on-device video-call deepfake guard. Built with zero INTERNET permission, no accounts, and no ads.
+            </p>
+
+            <div class="hero-cta-row">
+              <a class="btn btn-primary" href="https://groups.google.com/g/salag-testers" target="_blank" rel="noopener noreferrer"
+                data-en="Join the Closed Test"
+                data-tl="Sumali sa Closed Test">
+                Join the Closed Test
+                <span class="btn-arrow" aria-hidden="true">&rarr;</span>
+              </a>
+              <a class="btn btn-secondary" href="https://play.google.com/apps/testing/ph.pixel6.hinto_muna" target="_blank" rel="noopener noreferrer">
+                Tester Opt-in
+              </a>
+            </div>
+
+            <div class="proof-strip">
+              <div class="proof-item"><span class="proof-dot"></span><span>Zero <span class="mono">INTERNET</span> permission</span></div>
+              <div class="proof-item"><span class="proof-dot"></span><span>On-device LiteRT deepfake AI</span></div>
+              <div class="proof-item"><span class="proof-dot"></span><span>Full Default SMS shield</span></div>
+              <div class="proof-item"><span class="proof-dot"></span><span>Free &amp; MIT open source</span></div>
+            </div>
+          </div>
+
+          <div class="hero-stage reveal" data-delay="120">
+            <div class="phone-bezel">
+              <div class="phone-screen">
+                <img class="active" data-screen="check" src="/assets/screens/screen-check.jpg" alt="Salag offline scam text scanner home screen" width="540" height="1200" />
+                <img data-screen="xray" src="/assets/screens/screen-xray.jpg" alt="Salag Scan Result screen showing 80/100 High Scam Risk and Link X-Ray domain breakdown" width="540" height="1200" />
+                <img data-screen="callguard" src="/assets/screens/screen-callguard.jpg" alt="Salag Video Call Deepfake Guard showing on-device face detection bounding box and synthetic risk meter" width="540" height="1200" />
+                <img data-screen="messages" src="/assets/screens/screen-messages.jpg" alt="Salag Default SMS Messages inbox flagging fake GCash and PHLPost scam messages" width="540" height="1200" />
+              </div>
+            </div>
+
+            <div class="screen-tabs" role="tablist" aria-label="App preview screens">
+              <button type="button" class="screen-tab active" role="tab" aria-selected="true" data-screen="check">Check</button>
+              <button type="button" class="screen-tab" role="tab" aria-selected="false" data-screen="xray">Link X-Ray</button>
+              <button type="button" class="screen-tab" role="tab" aria-selected="false" data-screen="callguard">Call Guard</button>
+              <button type="button" class="screen-tab" role="tab" aria-selected="false" data-screen="messages">Messages</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header reveal">
+          <p class="eyebrow-plain">Four Offline Defenses</p>
+          <h2 class="section-title"
+            data-en="Built for how Filipino families actually get targeted."
+            data-tl="Ginawa para sa totoong modus na pumapasok sa phone ng pamilyang Pilipino.">
+            Built for how Filipino families actually get targeted.
+          </h2>
+          <p class="lead"
+            data-en="From fake GCash suspension links and PHLPost redelivery texts to AI face-swapped video calls — every check runs locally in milliseconds."
+            data-tl="Mula sa pekeng GCash suspension link at PHLPost parcel fee hanggang sa AI deepfake video call — lahat ng pagsusuri ay lokal at mabilis.">
+            From fake GCash suspension links and PHLPost redelivery texts to AI face-swapped video calls — every check runs locally in milliseconds.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="card feature-card reveal" data-delay="0">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
+            <h3>Offline Text Scanner &amp; Link X-Ray</h3>
+            <p>Paste any suspicious SMS or forward it via Android Share. Salag scores Philippine scam signals in English or Taglish — including fake .apk installer lures — and dissects lookalike domains without ever opening the link.</p>
+            <div class="feature-meta">
+              <span class="pill-tag pill-tag-brand">40 Official PH Domains</span>
+              <span class="pill-tag">Defanged Copy</span>
+              <span class="pill-tag">Zero-PII Warning Cards</span>
+            </div>
+          </article>
+
+          <article class="card feature-card reveal" data-delay="70">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <h3>Protected Default SMS Inbox</h3>
+            <p>Optional full Default SMS App (<span class="mono">ROLE_SMS</span>) with two-way texting, local contact lookup, thread search, unread and scam-alert filters, multi-select with Select All for bulk delete or mark-read, and instant offline warnings on incoming texts.</p>
+            <div class="feature-meta">
+              <span class="pill-tag pill-tag-brand">Default SMS Handler</span>
+              <span class="pill-tag">Bulk Select &amp; Delete</span>
+              <span class="pill-tag">Instant Alerts</span>
+              <span class="pill-tag">Optional &amp; Reversible</span>
+            </div>
+          </article>
+
+          <article class="card feature-card reveal" data-delay="140">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+            </div>
+            <h3>Live Video Call Deepfake Guard</h3>
+            <p>One-tap on-device deepfake inspection during Messenger, WhatsApp, Viber, or Zoom calls. Combines Android single-app MediaProjection, bundled ML Kit Face Detection, and a local LiteRT FP16 model.</p>
+            <div class="feature-meta">
+              <span class="pill-tag pill-tag-brand">No Recording</span>
+              <span class="pill-tag">Floating HUD Pill</span>
+              <span class="pill-tag">Photo / Screenshot Scan</span>
+            </div>
+          </article>
+
+          <article class="card feature-card reveal" data-delay="210">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
+            <h3>Emergency Rescue Kit &amp; Senior-Friendly UI</h3>
+            <p>Step-by-step action checklists if someone already clicked a link, shared an OTP, or sent money — paired with verified PH agency hotlines, Big-Text <span class="mono">Aa+</span> mode, and 4 readable themes.</p>
+            <div class="feature-meta">
+              <span class="pill-tag pill-tag-brand">CICC 1326 · PNP-ACG</span>
+              <span class="pill-tag">Big-Text Aa+</span>
+              <span class="pill-tag">Spotter Quiz</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Link X-Ray Anatomy + Zero Internet Proof -->
+    <section id="offline-proof" class="section">
+      <div class="container">
+        <div class="split-grid">
+          <div class="card xray-demo reveal" data-delay="0">
+            <p class="eyebrow-plain" style="margin:0;">How Salag Explains Risk</p>
+            <h2 style="font-size:26px;letter-spacing:-0.025em;">Clear second opinion, never vague fear.</h2>
+
+            <div class="xray-verdict">
+              <div class="xray-verdict-top">
+                <span class="risk-label">High Scam Risk</span>
+                <span class="risk-score">80 <span>/ 100</span></span>
+              </div>
+              <div class="segmented-bar" aria-label="Risk score 8 out of 10">
+                <span class="seg filled"></span><span class="seg filled"></span><span class="seg filled"></span><span class="seg filled"></span><span class="seg filled"></span><span class="seg filled"></span><span class="seg filled"></span><span class="seg filled"></span><span class="seg"></span><span class="seg"></span>
+              </div>
+              <p style="margin:0;font-size:14px;color:var(--ink-soft);">Strong scam indicators detected: lookalike brand domain + account suspension urgency + OTP request. Second opinion only — verify in the official app.</p>
+            </div>
+
+            <div class="xray-box xray-box-danger">
+              <span class="xray-box-label">Actual Domain Owner (Defanged)</span>
+              <span class="xray-domain xray-domain-danger">gcash-verify[.]xyz</span>
+            </div>
+
+            <div class="xray-box xray-box-safe">
+              <span class="xray-box-label">Verified Official Domain</span>
+              <span class="xray-domain xray-domain-safe">gcash.com</span>
+            </div>
+          </div>
+
+          <div class="code-card reveal" data-delay="90">
+            <div class="code-top">
+              <span class="code-badge">AUDITABLE ZERO-INTERNET GUARANTEE</span>
+              <button type="button" class="copy-btn" data-copy="aapt2 dump permissions app-arm64-v8a-release.apk">Copy command</button>
+            </div>
+            <h2 style="color:#FFFFFF;font-size:25px;letter-spacing:-0.025em;">Don't take our word for it — inspect the release binary.</h2>
+            <p style="margin:0;font-size:14.5px;color:#B2C2BB;">
+              Salag's release manifest explicitly strips <span class="mono" style="color:#63E3C0;">android.permission.INTERNET</span> with <span class="mono" style="color:#63E3C0;">tools:node="remove"</span> and disables Android Auto Backup (<span class="mono">allowBackup="false"</span>). Your texts and video call frames physically cannot leave your device.
+            </p>
+            <pre class="code-pre"><code><span class="code-comment"># Verify compiled release APK / AAB directly with Android SDK</span>
+$ aapt2 dump permissions app-arm64-v8a-release.apk
+
+package: <span class="code-accent">ph.pixel6.hinto_muna</span>
+<span class="code-comment"># Confirm android.permission.INTERNET does NOT appear.</span>
+<span class="code-accent">✓ Zero network permission · Zero trackers · Zero ads</span></code></pre>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px;">
+              <a class="btn btn-brand btn-sm" href="/privacy">Full Permission Breakdown</a>
+              <a class="btn btn-sm" style="background:rgba(255,255,255,0.08);color:#FFFFFF;border-color:rgba(255,255,255,0.16);" href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">Audit Source Code</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- App Gallery -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header reveal">
+          <p class="eyebrow-plain">Inside Salag</p>
+          <h2 class="section-title">Calm design built for everyone in the family.</h2>
+        </div>
+
+        <div class="gallery-grid">
+          <figure class="gallery-item reveal" data-delay="0" style="margin:0;">
+            <div class="gallery-frame">
+              <img src="/assets/screens/screen-check.jpg" alt="Salag Check home screen" loading="lazy" width="540" height="1200" />
+            </div>
+            <figcaption class="gallery-caption">Offline Text Scanner</figcaption>
+            <p class="gallery-sub">Paste or forward suspicious messages with 1-tap sample demos.</p>
+          </figure>
+          <figure class="gallery-item reveal" data-delay="60" style="margin:0;">
+            <div class="gallery-frame">
+              <img src="/assets/screens/screen-xray.jpg" alt="Salag Link X-Ray and Risk Meter" loading="lazy" width="540" height="1200" />
+            </div>
+            <figcaption class="gallery-caption">Link X-Ray &amp; Risk Meter</figcaption>
+            <p class="gallery-sub">Exposes fake subdomains against 40 official Philippine domains.</p>
+          </figure>
+          <figure class="gallery-item reveal" data-delay="120" style="margin:0;">
+            <div class="gallery-frame">
+              <img src="/assets/screens/screen-callguard.jpg" alt="Salag Video Call Deepfake Guard" loading="lazy" width="540" height="1200" />
+            </div>
+            <figcaption class="gallery-caption">Video Call Guard</figcaption>
+            <p class="gallery-sub">On-device face detection and neural deepfake check on live calls.</p>
+          </figure>
+          <figure class="gallery-item reveal" data-delay="180" style="margin:0;">
+            <div class="gallery-frame">
+              <img src="/assets/screens/screen-messages.jpg" alt="Salag Protected SMS Inbox" loading="lazy" width="540" height="1200" />
+            </div>
+            <figcaption class="gallery-caption">Protected SMS Inbox</figcaption>
+            <p class="gallery-sub">Full Default SMS client with automatic offline scam flagging.</p>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Closed Beta Testing (Philippines) + FAQ -->
+    <section id="closed-beta" class="section">
+      <div class="container">
+        <div class="beta-card reveal" style="margin-bottom:56px;">
+          <span class="eyebrow">CLOSED TESTING ON GOOGLE PLAY · PHILIPPINES</span>
+
+          <h2 class="section-title" style="margin-top:14px;font-size:clamp(26px,3.6vw,36px);"
+            data-en="Now in closed testing on Google Play."
+            data-tl="Live na sa closed testing sa Google Play.">
+            Now in closed testing on Google Play.
+          </h2>
+          <p class="lead" style="margin-top:8px;max-width:660px;"
+            data-en="Google Play requires at least 12 testers opted in for 14 days in the Philippines before public release."
+            data-tl="Kailangan ng Google Play ng hindi bababa sa 12 tester sa loob ng 14 araw sa Pilipinas bago ang public release.">
+            Google Play requires at least 12 testers opted in for 14 days in the Philippines before public release.
+          </p>
+
+          <div class="beta-notice beta-notice-live" role="status">
+            <span class="beta-notice-dot" aria-hidden="true"></span>
+            <div>
+              <strong>Both tester links are live (Philippines only).</strong> If the opt-in link says &ldquo;app not available&rdquo;, join the Google Group first with the same Play Store Gmail, wait a few minutes, and retry.
+            </div>
+          </div>
+
+          <ol class="beta-steps">
+            <li class="beta-step">
+              <span class="beta-step-num">1</span>
+              <div>
+                <strong>Join the Google Group first</strong>
+                <p>Use the Gmail account signed in to Google Play on your Android phone.</p>
+              </div>
+            </li>
+            <li class="beta-step">
+              <span class="beta-step-num">2</span>
+              <div>
+                <strong>Open opt-in link &amp; install Salag</strong>
+                <p>Tap <em>Become a tester</em>, then install Salag from Google Play.</p>
+              </div>
+            </li>
+            <li class="beta-step">
+              <span class="beta-step-num">3</span>
+              <div>
+                <strong>Try the app &amp; keep installed 14+ days</strong>
+                <p>Try the scanner (Default SMS in Messages is optional; switch back anytime) and open it occasionally for at least 14 days.</p>
+              </div>
+            </li>
+            <li class="beta-step">
+              <span class="beta-step-num">4</span>
+              <div>
+                <strong>Send feedback or bugs</strong>
+                <p>Email <a href="mailto:infotech.dale03@gmail.com"><strong>infotech.dale03@gmail.com</strong></a>.</p>
+              </div>
+            </li>
+          </ol>
+
+          <div class="beta-actions">
+            <a class="btn btn-primary" href="https://groups.google.com/g/salag-testers" target="_blank" rel="noopener noreferrer">
+              Join the Closed Test
+              <span class="btn-arrow" aria-hidden="true">&rarr;</span>
+            </a>
+            <a class="btn btn-brand" href="https://play.google.com/apps/testing/ph.pixel6.hinto_muna" target="_blank" rel="noopener noreferrer">
+              Tester Opt-in
+              <span class="btn-arrow" aria-hidden="true">&rarr;</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="section-header reveal">
+          <p class="eyebrow-plain">Questions</p>
+          <h2 class="section-title">Honest answers before you install.</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item reveal" data-delay="0">
+            <summary>Does Salag really work with zero internet connection?</summary>
+            <p class="faq-body">Yes. Salag removes <span class="mono">android.permission.INTERNET</span> at release build time. All scam pattern rules, 40 verified Philippine official domains, Link X-Ray parsing, ML Kit Face Detection, and the LiteRT deepfake neural model are bundled directly inside the app and run 100% offline.</p>
+          </details>
+          <details class="faq-item reveal" data-delay="50">
+            <summary>Do I have to make Salag my Default SMS App to use it?</summary>
+            <p class="faq-body">No. Setting Salag as your Default SMS App is completely optional and only needed if you want to use the built-in Messages inbox and live incoming SMS scam alerts. If you decline, you can still paste or share suspicious texts into the Check tab, run Link X-Ray, use Video Call Guard, access the Emergency Rescue Kit, and browse the Learn directory.</p>
+          </details>
+          <details class="faq-item reveal" data-delay="100">
+            <summary>Does Video Call Guard record my video calls or upload my screen?</summary>
+            <p class="faq-body">Never. Video Call Guard analyzes downscaled frames in memory on your phone while you explicitly keep it turned on, and stops immediately when you tap Stop. It cannot upload anything because Salag has no internet permission. Only compact local scan snapshots stay in Android app-private storage so you can review them in Unified History, and you can delete them anytime.</p>
+          </details>
+          <details class="faq-item reveal" data-delay="150">
+            <summary>Is Salag a 100% guarantee against scams or deepfakes?</summary>
+            <p class="faq-body">No. Salag is an offline second opinion designed to help you pause and spot common red flags. Scam scripts and AI tools evolve quickly — always verify OTP requests, fund transfers, or urgent family emergencies directly inside official bank apps or by calling back on a trusted number.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand-link" href="/">
+            <img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="30" height="30" />
+            <span>Salag</span>
+          </a>
+          <p>Offline Android SMS shield, Philippine scam text checker, and on-device video-call deepfake guard. Zero internet permission, no ads, MIT open source.</p>
+        </div>
+
+        <div class="footer-col">
+          <h4>Product</h4>
+          <ul>
+            <li><a href="/#features">Features</a></li>
+            <li><a href="/changelog">Changelog</a></li>
+            <li><a href="/testers">Join Closed Beta (PH)</a></li>
+            <li><a href="/#offline-proof">Offline Proof</a></li>
+            <li><a href="/support">Support &amp; Hotlines</a></li>
+            <li><a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>Legal &amp; Privacy</h4>
+          <ul>
+            <li><a href="/privacy">Privacy Policy</a></li>
+            <li><a href="/terms">Terms &amp; Conditions</a></li>
+            <li><a href="/delete-data">Data Deletion</a></li>
+            <li><a href="/accessibility">Accessibility</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h4>Contact</h4>
+          <ul>
+            <li><a href="mailto:infotech.dale03@gmail.com">infotech.dale03@gmail.com</a></li>
+            <li><a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">b0urbonn.github.io</a></li>
+            <li><a href="https://www.facebook.com/deyllee" target="_blank" rel="noopener noreferrer">Facebook</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> · MIT Open Source</span>
+        <span class="mono" style="font-size:12px;">Package: ph.pixel6.hinto_muna · Zero Cookies</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/script.js" defer></script>
+</body>
+</html>
