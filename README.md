@@ -15,6 +15,8 @@ Core protection runs **100% locally on-device** with **zero Guardia servers, zer
 - **Closed Testing (Philippines):** [salag.vercel.app/testers](https://salag.vercel.app/testers)
 - **Source Code (MIT):** [github.com/b0urbonn/salag](https://github.com/b0urbonn/salag)
 
+Guardia is **MIT-licensed open source** and monetized only through an optional one-time **Guardia Lifetime** in-app purchase on Google Play — the source code, offline engine, and Direct APK remain free to inspect, build, and fork.
+
 *(Guardia v1.4.0+15 preserves its legacy Android `applicationId` `ph.pixel6.hinto_muna` so existing Salag and v1.2/v1.3 installs upgrade seamlessly without uninstall conflicts.)*
 
 ## Dual-Flavor Editions (`play` vs `direct`) & Guardia Lifetime
