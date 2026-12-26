@@ -5,9 +5,9 @@ import 'package:flutter/foundation.dart';
 class AppReleaseInfo {
   AppReleaseInfo._();
 
-  static const String appVersion = '1.4.1';
+  static const String appVersion = '1.5.0';
   static const String appVersionLabel = 'v$appVersion';
-  static const int buildNumber = 16;
+  static const int buildNumber = 17;
   static const String bundledRulesVersion = '2.1.0';
   static const String effectiveDateEn = 'December 2026';
   static const String effectiveDateTaglish = 'Disyembre 2026';
@@ -89,6 +89,63 @@ class AppChangelog {
 
   static const List<ChangelogRelease> releases = [
     ChangelogRelease(
+      version: 'v1.5.0',
+      dateEn: 'December 27, 2026',
+      dateTaglish: 'Disyembre 27, 2026',
+      headlineEn:
+          'Floating Deepfake & Quick-Scan Bubble, Redesigned Call Guard & Per-Brain AI RAM Controls',
+      headlineTaglish:
+          'Floating Deepfake at Quick-Scan Bubble, Bagong Call Guard UI at Per-Brain AI RAM Controls',
+      isLatest: true,
+      items: [
+        ChangelogItem(
+          tag: ChangelogTag.added,
+          titleEn: 'Floating Deepfake & Quick-Scan Bubble (Opt-In)',
+          titleTaglish: 'Floating Deepfake at Quick-Scan Bubble (Opsyonal)',
+          detailEn:
+              'Enable an optional draggable bubble over other apps (OFF by default, with prominent privacy disclosure) to start or stop Deepfake Call Guard without leaving your call, run a quick local "Scan check" on pasted texts, open recent alert results, or hide the bubble anytime from its menu or persistent notification. Reads zero content from other apps and still shows Android\'s native screen-capture consent prompt per session.',
+          detailTaglish:
+              'I-enable ang opsyonal na draggable bubble sa ibabaw ng ibang apps (OFF by default, may malinaw na privacy disclosure) para mag-start o mag-stop ng Deepfake Call Guard nang hindi umaalis sa tawag, mag-quick "Scan check" ng nai-paste na text nang lokal, buksan ang alert result, o itago anumang oras mula sa menu o notification. Walang binabasa sa ibang apps at laging humihingi ng native Android screen-capture consent bawat session.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.improved,
+          titleEn: 'Redesigned Video Call Deepfake Guard Screen & Viewfinder',
+          titleTaglish: 'Mas Malinis na Video Call Deepfake Guard Screen at Viewfinder',
+          detailEn:
+              'Refreshed the Deepfake tab on Guardia\'s unified single-tone canvas with an animated sonar-pulse Start orb, cleaner face-tracking viewfinder with ambient portrait framing, single clear score header, and non-truncating Face Swap / AI Video / Latency metrics.',
+          detailTaglish:
+              'Pinaganda ang Deepfake tab sa malinis na unified theme canvas na may animated sonar-pulse Start orb, mas malinaw na face viewfinder na may ambient portrait framing, iisang malinaw na score header, at kumpletong Face Swap / AI Video / Latency metrics.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.improved,
+          titleEn: 'Per-Brain On-Device AI RAM Controls',
+          titleTaglish: 'Per-Brain na Kontrol sa On-Device AI RAM',
+          detailEn:
+              'Both the Scam Check engine picker and Guardia AI Engine now track the exact loaded local brain in RAM, showing "In RAM" status with per-model Load to RAM / Unload from RAM controls and a swap confirmation dialog before replacing a resident model.',
+          detailTaglish:
+              'Makikita na sa Scam Check engine picker at Guardia AI Engine kung aling local AI brain ang eksaktong naka-load sa RAM, may "In RAM" status, per-model na Load to RAM / Unload from RAM buttons, at kumpirmasyon bago palitan ang model sa RAM.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.improved,
+          titleEn: 'Streamlined Settings — Configure Protection Sheet & Lifetime Card',
+          titleTaglish: 'Mas Maayos na Settings — Configure Protection Sheet at Lifetime Card',
+          detailEn:
+              'Grouped all protection toggles (Default SMS, Call Screening, Floating Bubble, Web Guard, Adware Cleaner, and AI Engine) into a live Configure Protection bottom sheet, refreshed the Guardia Lifetime card, and added a Get in touch shortcut.',
+          detailTaglish:
+              'Pinagsama-sama ang lahat ng protection toggles (Default SMS, Call Screening, Floating Bubble, Web Guard, Adware Cleaner, at AI Engine) sa isang live na Configure Protection sheet, pinaganda ang Guardia Lifetime card, at nagdagdag ng Get in touch shortcut.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.fixed,
+          titleEn: 'Android 14–16 MediaProjection Consent, Quota Sync & Stability Fixes',
+          titleTaglish: 'Inayos ang Android 14–16 MediaProjection Consent, Quota Sync at Stability',
+          detailEn:
+              'Hardened in-call MediaProjection consent across Android 14–16 partial screen sharing, synced daily Deepfake quota cleanly between the Floating Bubble and in-app screens, prevented overlay leaks/focus stealing, and fixed clean-capture gating so the bubble never obstructs face scans.',
+          detailTaglish:
+              'Pinalakas ang MediaProjection consent sa Android 14–16 partial screen sharing, tugma na ang daily Deepfake quota sa pagitan ng Floating Bubble at app, inalis ang overlay leaks at focus stealing, at tiniyak na hindi nakakasagabal ang bubble sa face scan.',
+        ),
+      ],
+    ),
+    ChangelogRelease(
       version: 'v1.4.1',
       dateEn: 'December 26, 2026',
       dateTaglish: 'Disyembre 26, 2026',
@@ -96,7 +153,7 @@ class AppChangelog {
           'Lifetime Entitlement Hardening — Refund Revoke & Purchase Watchdog',
       headlineTaglish:
           'Mas Mahigpit na Lifetime Entitlement — Awtomatikong Revoke at Purchase Watchdog',
-      isLatest: true,
+      isLatest: false,
       items: [
         ChangelogItem(
           tag: ChangelogTag.fixed,

@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Privacy Policy — Guardia</title>
-  <meta name="description" content="Official Privacy Policy for Guardia v1.4.1 (Build 16, formerly Salag, ph.pixel6.hinto_muna). Clear Google Play Edition vs. Direct APK Edition permission isolation, Google Play Billing disclosure, Web Guard local DNS-only VpnService, Phone Adware Cleaner, optional LiteRT-LM &amp; BYOK Gemini 2.5 AI, Default SMS, Deepfake Guard, and Offline CallBlock v2." />
+  <meta name="description" content="Official Privacy Policy for Guardia v1.5.0 (Build 17, formerly Salag, ph.pixel6.hinto_muna). Clear Google Play Edition vs. Direct APK Edition permission isolation, Google Play Billing disclosure, Floating Deepfake Bubble (GuardiaBubbleService), Web Guard local DNS-only VpnService, Phone Adware Cleaner, optional LiteRT-LM &amp; BYOK Gemini 2.5 AI, Default SMS, Deepfake Guard, and Offline CallBlock v2." />
   <meta name="theme-color" content="#F6F5F2" />
   <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
   <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://salag.vercel.app/privacy" />
-  <meta property="og:title" content="Privacy Policy — Guardia v1.4.1" />
+  <meta property="og:title" content="Privacy Policy — Guardia v1.5.0" />
   <meta property="og:description" content="Offline-first Android scam &amp; adware protection with transparent Google Play Edition vs. Direct APK Edition permission boundaries and optional AI disclosures." />
   <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
   <link rel="canonical" href="https://salag.vercel.app/privacy" />
@@ -27,7 +27,7 @@
       <a class="brand-link" href="/">
         <img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" />
         <span>Guardia</span>
-        <span class="brand-ver">v1.4</span>
+        <span class="brand-ver">v1.5</span>
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
         <a class="nav-link" href="/">Home</a>
@@ -56,7 +56,7 @@
     <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
       <a href="/testers">Join Closed Beta (PH)</a>
-      <a href="/changelog">Changelog (v1.4.1)</a>
+      <a href="/changelog">Changelog (v1.5.0)</a>
       <a href="/privacy" aria-current="page">Privacy Policy</a>
       <a href="/terms">Terms &amp; Conditions</a>
       <a href="/support">Support &amp; Hotlines</a>
@@ -70,10 +70,10 @@
   <main id="main">
     <section class="doc-hero">
       <div class="container-narrow">
-        <span class="eyebrow">Privacy Policy &middot; Guardia v1.4.1</span>
+        <span class="eyebrow">Privacy Policy &middot; Guardia v1.5.0</span>
         <h1>Offline-first by default. Transparent across Play &amp; Direct editions.</h1>
         <p class="doc-meta">
-          App: <strong>Guardia (formerly Salag)</strong> &middot; Version: <strong>1.4.0 (Build 16)</strong> &middot; Package ID: <strong>ph.pixel6.hinto_muna</strong> &middot; Developer: <strong>Raphael Dale Ogbac</strong> &middot; Effective Date: <strong>December 26, 2026</strong>
+          App: <strong>Guardia (formerly Salag)</strong> &middot; Version: <strong>1.5.0 (Build 17)</strong> &middot; Package ID: <strong>ph.pixel6.hinto_muna</strong> &middot; Developer: <strong>Raphael Dale Ogbac</strong> &middot; Effective Date: <strong>December 27, 2026</strong>
         </p>
       </div>
     </section>
@@ -109,7 +109,7 @@
           <li><strong>Live Video Call Deepfake Guard</strong> runs bundled Google ML Kit Face Detection (<span class="mono">16.1.7</span>) and local LiteRT FP16 inference locally in memory.</li>
           <li><strong>Offline CallBlock v2</strong> (<span class="mono">ROLE_CALL_SCREENING</span>) screens incoming calls locally in &lt;1 ms with prefix/wildcard rules, High-Risk Scam Country Codes, offline PH carrier/landline/hotline lookup, and zero <span class="mono">READ_CALL_LOG</span> access.</li>
         </ul>
-        <p><span class="mono">android.permission.INTERNET</span> is declared <strong>strictly</strong> to support two optional, user-initiated AI features described in Section 4 below: downloading open-weights <span class="mono">.litertlm</span> models from Hugging Face, and sending opt-in BYOK Cloud Gemini requests directly to Google. If you never download a model or enable Cloud Gemini, Guardia makes zero network requests.</p>
+        <p><span class="mono">android.permission.INTERNET</span> is declared <strong>strictly</strong> to support optional, user-initiated features matching Table A below: (1) Google Play Billing for the optional one-time <strong>Guardia Lifetime</strong> unlock (<span class="mono">guardia_lifetime_unlock</span>), (2) downloading open-weights <span class="mono">.litertlm</span> models from Hugging Face (<span class="mono">huggingface.co</span>), (3) sending opt-in BYOK Cloud Gemini requests directly to Google (<span class="mono">generativelanguage.googleapis.com</span>), and (4) on the Direct Edition APK only, optional zero-server HTTPS online filterlists. If you do not initiate those optional features, Guardia makes zero network requests.</p>
         <p>This companion website uses <strong>zero cookies</strong>, zero advertising pixels, and zero analytics scripts.</p>
       </article>
 
@@ -150,7 +150,7 @@
               </tr>
               <tr>
                 <td><span class="mono">BIND_VPN_SERVICE</span><br/>(<span class="mono">GuardiaWebGuardVpnService</span>)<br/><span class="mono">FOREGROUND_SERVICE_SPECIAL_USE</span></td>
-                <td>Only if you explicitly turn on optional <strong>Web Guard</strong> after reading the prominent in-app privacy disclosure and approving Android&rsquo;s system VPN prompt.</td>
+                <td>Only if you explicitly turn on optional <strong>Web Guard</strong> after reading the prominent in-app privacy disclosure and approving Android&rsquo;s system VPN prompt (see also <span class="mono">GuardiaBubbleService</span> below).</td>
                 <td>Routes <strong>only</strong> local DNS queries to an on-device virtual DNS sinkhole (<span class="mono">10.111.222.2/32</span>) with <span class="mono">O(labels)</span> suffix matching (<span class="mono">4.4 &micro;s/query</span>) and <span class="mono">0.0.0.0</span>/<span class="mono">::</span> 60s fail-fast answers. On Google Play Edition, shields cover custom domains (<span class="mono">*.domain</span>), <strong>OEM Auto-Installer &amp; Bloatware Shield (141 roots)</strong>, <strong>Pop-Up Adware &amp; Malvertising Shield (219 roots)</strong>, Illegal Gambling &amp; Scatter, Scam/DGA burner domains (110 official PH domains exempt), and Focus/Distraction packs — with Quick Pause (<span class="mono">5m</span>/<span class="mono">15m</span>), Live DNS Self-Test, vendor tags + 1-tap Allow in Blocked Log, <strong>zero general ad-network blocking</strong>, zero remote VPN server, and zero browsing data uploaded.</td>
               </tr>
               <tr>
@@ -159,19 +159,19 @@
                 <td>Play-safe, narrow list of known OEM auto-installer / carrier bloatware package IDs (e.g., Digital Turbine, AppCloud, Palm Store, Xiaomi MSA, HeyTap, Vivo) checked strictly locally inside <strong>Phone Adware &amp; Auto-Install Cleaner</strong> so you can jump 1-tap to Android App Info. Never inventories general user apps and never leaves the device.</td>
               </tr>
               <tr>
-                <td><span class="mono">FOREGROUND_SERVICE</span><br/><span class="mono">FOREGROUND_SERVICE_MEDIA_PROJECTION</span></td>
-                <td>Only when you tap <strong>Start Deepfake Guard</strong> and approve Android&rsquo;s system screen-capture prompt.</td>
-                <td>Analyzes downscaled frames in memory on-device using bundled ML Kit Face Detection (<span class="mono">16.1.7</span>) and local LiteRT FP16 inference during video calls. Stops immediately when you tap Stop. Never records audio or video and never uploads frames.</td>
+                <td><span class="mono">FOREGROUND_SERVICE</span><br/><span class="mono">FOREGROUND_SERVICE_MEDIA_PROJECTION</span><br/>(<span class="mono">GuardiaProjectionConsentActivity</span>)</td>
+                <td>Only when you tap <strong>Start Deepfake Guard</strong> (in-app or via the optional Floating Deepfake Bubble) and approve Android&rsquo;s native per-session screen-capture consent dialog.</td>
+                <td>Analyzes downscaled frames in memory on-device using bundled ML Kit Face Detection (<span class="mono">16.1.7</span>) and local LiteRT FP16 inference during video calls. When triggered from the Floating Deepfake Bubble over an active call, <span class="mono">GuardiaProjectionConsentActivity</span> still presents Android&rsquo;s native per-session screen-capture consent dialog (including Android 14&ndash;16 single-app partial screen sharing or entire screen). Stops immediately when you tap Stop. Never records audio or video and never uploads frames.</td>
               </tr>
               <tr>
-                <td><span class="mono">SYSTEM_ALERT_WINDOW</span> (Optional)</td>
-                <td>Only if you opt in to the floating HUD pill.</td>
-                <td>Displays a compact draggable status pill over your active video call app while Deepfake Guard is running. Deepfake Guard works via foreground notification even if declined.</td>
+                <td><span class="mono">SYSTEM_ALERT_WINDOW</span><br/><span class="mono">FOREGROUND_SERVICE_SPECIAL_USE</span><br/>(<span class="mono">GuardiaBubbleService</span>, Optional)</td>
+                <td><strong>OFF by default.</strong> Only if you explicitly enable the optional <strong>Floating Deepfake Bubble</strong> after reading the prominent in-app privacy disclosure and granting <em>Display over other apps</em>.</td>
+                <td>Renders a compact, draggable, non-intercepting floating overlay bubble over your video call app so you can start/stop Deepfake Guard with a live <span class="mono">%</span> indicator, open a <strong>Paste-only offline <span class="mono">Scan check</span></strong> popup, view the latest alert result, open Guardia, or hide the button. Performs <strong>zero reading of other apps&rsquo; content</strong>, displays <strong>zero ads</strong>, applies focus/tapjacking hardening and clean-capture gating, and runs a persistent notification with <strong>Hide/Show</strong> and <strong>Stop</strong> controls. Deepfake Guard works via foreground notification even if declined.</td>
               </tr>
               <tr>
                 <td><span class="mono">POST_NOTIFICATIONS</span></td>
                 <td>Android 13+ local alerts.</td>
-                <td>Displays instant offline scam SMS alerts, active Web Guard &amp; Deepfake Guard ongoing status indicators (each with 1-tap Stop / Quick Pause), and local download progress if you download an optional on-device AI brain.</td>
+                <td>Displays instant offline scam SMS alerts, active Web Guard &amp; Deepfake Guard ongoing status indicators (each with 1-tap Stop / Quick Pause), the persistent <strong>Floating Deepfake Bubble</strong> (<span class="mono">GuardiaBubbleService</span>) notification with <strong>Hide/Show</strong> and <strong>Stop</strong> controls, and local download progress if you download an optional on-device AI brain.</td>
               </tr>
             </tbody>
           </table>
@@ -231,7 +231,7 @@
         <h3>B. Optional Opt-In BYOK Cloud Gemini (<span class="mono">generativelanguage.googleapis.com</span>)</h3>
         <ul>
           <li>If you choose to bring your own Google Gemini API key and turn on the explicit cloud consent toggle inside Settings, Guardia transmits <strong>only</strong> the text prompt (<em>Messages</em>) and/or optional attached chat screenshot (<em>Photos</em>) that you manually submit in AI chat directly over HTTPS (encrypted in transit, using live SSE streaming for fast Gemini 2.5 responses) to Google&rsquo;s Gemini API (<span class="mono">generativelanguage.googleapis.com</span>).</li>
-          <li>In v1.4.1, all three AI tiers (Offline Core, On-Device LiteRT-LM, and BYOK Cloud Gemini) use local intent-aware turn classification (<span class="mono">smallTalk</span>, <span class="mono">followUp</span>, <span class="mono">scamScan</span>, <span class="mono">generalQuestion</span>), automatic Taglish/English mirroring, and a local 30-chat sidebar saved strictly on-device.</li>
+          <li>In v1.5.0, all three AI tiers (Offline Core, On-Device LiteRT-LM, and BYOK Cloud Gemini) use local intent-aware turn classification (<span class="mono">smallTalk</span>, <span class="mono">followUp</span>, <span class="mono">scamScan</span>, <span class="mono">generalQuestion</span>), automatic Taglish/English mirroring, a local 30-chat sidebar saved strictly on-device, and per-brain <strong>Load to RAM</strong> / <strong>Unload from RAM</strong> controls (with an <strong>In RAM</strong> indicator and swap confirmation) for downloaded local models.</li>
           <li>Your saved API key and optional Hugging Face token are stored locally on your device only, never sent to any Guardia server, and can be cleared anytime.</li>
           <li>Requests sent to Google&rsquo;s Gemini API are processed under Google&rsquo;s Gemini API terms and privacy policy associated with your API key. Guardia never automatically forwards your SMS inbox, contacts, CallBlock numbers, Web Guard logs, installed-app results, or live Video Call Deepfake frames to Cloud Gemini.</li>
         </ul>
@@ -255,7 +255,7 @@
         <p>Guardia&rsquo;s optional <strong>Web Guard</strong> feature (accessible from a Home Screen shortcut) uses Android&rsquo;s <span class="mono">VpnService</span> (<span class="mono">GuardiaWebGuardVpnService</span>) and <span class="mono">FOREGROUND_SERVICE_SPECIAL_USE</span> solely to provide local on-device DNS-level threat &amp; domain blocking:</p>
         <ul>
           <li><strong>Local DNS-Only Sinkhole (<span class="mono">10.111.222.2/32</span>):</strong> Web Guard routes <em>only</em> DNS lookup packets to a local loopback sinkhole on your device using an <strong><span class="mono">O(labels)</span> suffix lookup (<span class="mono">4.4 &micro;s/query</span>)</strong> and <strong><span class="mono">0.0.0.0</span>/<span class="mono">::</span> 60-second fail-fast</strong> answers. Regular HTTP/HTTPS/app traffic never enters the TUN interface and flows directly over your existing Wi-Fi or mobile data connection.</li>
-          <li><strong>Zero Remote VPN Server &amp; Zero Data Collection:</strong> Guardia operates no remote VPN servers, performs no remote traffic inspection, and logs no browsing history to any server. On the <strong>Google Play Edition</strong>, Web Guard never blocks general ad-monetization networks or manipulates ads in other apps; it provides safety &amp; self-control shields only (Custom Domains, <strong>OEM Auto-Installer &amp; Bloatware Shield &mdash; 141 roots</strong>, <strong>Pop-Up Adware &amp; Malvertising Shield &mdash; 219 roots</strong>, Illegal Gambling &amp; Scatter, Scam &amp; Burner DGA/TLD Shield with 110 official PH domains exempt, and Focus/Distraction Pack). The optional 28,072-root balanced Ad + Tracker Blocker (<span class="mono">ads_full.txt</span>) is physically isolated to the separate <strong>Direct Edition APK</strong>.</li>
+          <li><strong>Zero Remote VPN Server &amp; Zero Data Collection:</strong> Guardia operates no remote VPN servers, performs no remote traffic inspection, and logs no browsing history to any server. On the <strong>Google Play Edition</strong>, Web Guard never blocks general ad-monetization networks or manipulates ads in other apps; it provides safety &amp; self-control shields only (Custom Domains, <strong>OEM Auto-Installer &amp; Bloatware Shield &mdash; 141 roots</strong>, <strong>Pop-Up Adware &amp; Malvertising Shield &mdash; 219 roots</strong>, Illegal Gambling &amp; Scatter, Scam &amp; Burner DGA/TLD Shield with 110 official PH domains exempt, and Focus/Distraction Pack). The optional 28,134-root balanced Ad + Tracker Blocker (<span class="mono">ads_full.txt</span>) is physically isolated to the separate <strong>Direct Edition APK</strong>.</li>
           <li><strong>Explicit Consent, Quick Pause &amp; Live Self-Test:</strong> Before Web Guard starts for the first time, Guardia displays a prominent in-app privacy disclosure prior to Android&rsquo;s system VPN consent prompt. While active, Android shows a persistent foreground notification with <strong>1-tap Stop</strong>, and you can use <strong>Quick Pause (<span class="mono">5m</span>/<span class="mono">15m</span>)</strong> or run the local <strong>Live DNS &amp; Android Private DNS Bypass Self-Test</strong> anytime.</li>
           <li><strong>Local-Only Rules &amp; Blocked Log:</strong> Your custom blocked domains (<span class="mono">*.domain</span>), Allowlist (exceptions, including 1-tap Allow right from any Blocked Log entry), vendor attribution tags, optional 30-second Anti-Impulse Focus Lock setting, and local Blocked Log remain strictly in Android app-private storage and can be cleared in 1 tap anytime.</li>
         </ul>

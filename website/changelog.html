@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Changelog — Guardia</title>
-  <meta name="description" content="Release notes for Guardia v1.4.1 (Build 16): Guardia Lifetime entitlement hardening (refund/chargeback revoke, account-switch restore) and a purchase watchdog fixing the stuck Processing paywall, plus v1.4.0 Guardia Lifetime one-time unlock, Scam Check sidebar, and bug fixes." />
+  <meta name="description" content="Release notes for Guardia v1.5.0 (Build 17): Floating Deepfake &amp; Quick-Scan Bubble, redesigned sonar-orb Video Call Deepfake Guard UI, per-brain On-Device AI RAM controls, streamlined Settings, and Android 14–16 MediaProjection, quota sync &amp; overlay hardening fixes." />
   <meta name="theme-color" content="#F6F5F2" />
   <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
   <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://salag.vercel.app/changelog" />
   <meta property="og:title" content="Changelog — Guardia" />
-  <meta property="og:description" content="Release notes for Guardia v1.4.1 (Build 16) and earlier releases." />
+  <meta property="og:description" content="Release notes for Guardia v1.5.0 (Build 17) and earlier releases." />
   <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
   <link rel="canonical" href="https://salag.vercel.app/changelog" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -24,7 +24,7 @@
 
   <header class="site-header">
     <div class="nav-shell">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.4</span></a>
+      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.5</span></a>
       <nav class="nav-links" aria-label="Primary navigation">
         <a class="nav-link" href="/">Home</a>
         <a class="nav-link" href="/testers">Closed Beta</a>
@@ -52,7 +52,7 @@
     <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
       <a href="/testers">Join Closed Beta (PH)</a>
-      <a href="/changelog" aria-current="page">Changelog (v1.4.0)</a>
+      <a href="/changelog" aria-current="page">Changelog (v1.5.0)</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/terms">Terms &amp; Conditions</a>
       <a href="/support">Support &amp; Hotlines</a>
@@ -74,7 +74,19 @@
 
     <section class="container-narrow doc-body">
       <article class="doc-card card-tint">
-        <h2>v1.4.1 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Latest &mdash; Guardia (Build 16)</span></h2>
+        <h2>v1.5.0 <span class="mono" style="font-size:13px;">&middot; December 27, 2026 &middot; Latest &mdash; Guardia (Build 17)</span></h2>
+        <p><strong>Floating Deepfake &amp; Quick-Scan Bubble, Redesigned Sonar-Orb Deepfake Viewfinder, Per-Brain On-Device AI RAM Controls, Streamlined Settings &amp; Android 14&ndash;16 Fixes</strong></p>
+        <ul>
+          <li><strong>New &mdash; Floating Deepfake &amp; Quick-Scan Bubble (<span class="mono">GuardiaBubbleService</span> + <span class="mono">GuardiaProjectionConsentActivity</span>):</strong> Optional draggable overlay (<strong>OFF by default</strong> behind a prominent in-app privacy disclosure) lets you start or stop live video-call deepfake detection with a live <span class="mono">%</span> badge right over Messenger, WhatsApp, Viber, or Zoom without leaving the call. Tap the bubble for <em>Start/Stop detection</em>, a Paste-only offline <em>Scan check</em> popup (never reads other apps&rsquo; content), <em>Show alert result</em>, <em>Open app</em>, or <em>Hide this button</em> &mdash; backed by a persistent notification with <strong>Hide/Show</strong> and <strong>Stop</strong> controls.</li>
+          <li><strong>Improved &mdash; Redesigned Video Call Deepfake Guard UI &amp; Face Viewfinder:</strong> Unified single-tone theme canvas with an animated sonar-pulse Start orb, clean ambient portrait face framing, and non-truncating <em>Face Swap</em>, <em>AI Video</em>, and <em>Latency</em> metric readouts.</li>
+          <li><strong>Improved &mdash; Per-Brain On-Device AI RAM Controls:</strong> Manage downloaded <span class="mono">.litertlm</span> brains with a clear <strong>In RAM</strong> indicator, dedicated per-brain <strong>Load to RAM</strong> / <strong>Unload from RAM</strong> controls, and a swap confirmation modal when switching active models.</li>
+          <li><strong>Improved &mdash; Streamlined Settings:</strong> Consolidated protection toggles inside a <strong>Configure Protection</strong> bottom sheet (including <em>Floating Bubble (Deepfake)</em> and <em>Guardia AI Engine</em>), a refreshed <strong>Guardia Lifetime</strong> card, and a unified <strong>Get in touch</strong> sheet.</li>
+          <li><strong>Fixed &mdash; Android 14&ndash;16 MediaProjection, Quota Sync &amp; Overlay Hardening:</strong> Fixed Android 14&ndash;16 partial screen-sharing (<span class="mono">MediaProjection</span>) consent handling via <span class="mono">GuardiaProjectionConsentActivity</span>, fixed native&harr;app Deepfake daily quota synchronization, and hardened overlay focus/tapjacking protection plus clean-capture gating so Guardia&rsquo;s own floating UI never contaminates captured frames.</li>
+        </ul>
+      </article>
+
+      <article class="doc-card">
+        <h2>v1.4.1 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Guardia (Build 16)</span></h2>
         <p><strong>Lifetime Entitlement Hardening: Google Play Re-Verification, Refund Revoke &amp; Purchase Watchdog</strong></p>
         <ul>
           <li><strong>Fixed &mdash; Lifetime Access Verified with Google Play:</strong> Guardia Lifetime is now re-checked against Google Play on every launch and on Restore purchase. If an order was refunded, charged back, or cancelled &mdash; or a different Play account is signed in &mdash; access is revoked automatically and can be restored on the correct account via Settings &rarr; Guardia Lifetime &rarr; Restore purchase. Offline or billing errors never revoke a legitimate purchase.</li>
