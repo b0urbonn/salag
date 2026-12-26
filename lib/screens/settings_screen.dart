@@ -772,9 +772,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                                                 ? 'DIRECT'
                                                 : (isPro
                                                     ? 'LIFETIME'
-                                                    : (isTl
-                                                        ? 'Libre'
-                                                        : 'Free')),
+                                                    : (pro.priceLabel ??
+                                                        '₱499')),
                                             active: isPro,
                                           ),
                                           stackTrailingOnLargeText: true,
