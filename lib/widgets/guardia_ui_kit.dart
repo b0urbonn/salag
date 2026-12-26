@@ -507,6 +507,7 @@ class _BentoMetricCell extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: AppTypography.eyebrow.copyWith(
               fontSize: 10,
+              letterSpacing: 0.65,
               color: palette.muted,
             ),
           ),

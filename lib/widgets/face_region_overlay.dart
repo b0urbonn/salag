@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -220,15 +221,6 @@ class FaceRegionOverlay extends StatelessWidget {
     return 'FACE';
   }
 
-  String _topHudVerdictLabel() {
-    return switch (verdict) {
-      'deepfake_alert' => 'DEEPFAKE ALERT',
-      'caution' => 'FACE · SUSPICIOUS',
-      'natural' => 'VERIFIED NATURAL',
-      _ => isLive ? 'LIVE · SCANNING' : 'NO FACE',
-    };
-  }
-
   String _resolvedRegionLabel() {
     final trimmed = regionLabel.trim();
     if (trimmed.isNotEmpty) return trimmed;
@@ -259,16 +251,16 @@ class FaceRegionOverlay extends StatelessWidget {
     final stageRatio = rawRatio.clamp(0.55, 1.6);
     final innerRatio = rawRatio.clamp(0.42, 2.2);
 
-    const stageRadius = BorderRadius.all(Radius.circular(18));
-    const frameBg = Color(0xFF070D0B);
+    const stageRadius = BorderRadius.all(Radius.circular(16));
+    const frameBg = Color(0xFF0A0B0E);
     final effectiveRegionLabel = _resolvedRegionLabel();
     final trimmedScope = captureScope.trim();
 
     final Color borderColor = hasValidFaceBox
-        ? stageAccent.withValues(alpha: onDarkSurface ? 0.45 : 0.34)
+        ? stageAccent.withValues(alpha: onDarkSurface ? 0.40 : 0.30)
         : (onDarkSurface
             ? GuardiaHeroCanopy.glassBorder
-            : (palette.isDark ? palette.lineStrong : const Color(0xFF1F2B26)));
+            : (palette.isDark ? palette.lineStrong : const Color(0xFF1E2026)));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -278,345 +270,256 @@ class FaceRegionOverlay extends StatelessWidget {
             final maxW = constraints.maxWidth.isFinite
                 ? constraints.maxWidth
                 : 320.0;
-            final stageHeight =
-                math.min(maxHeight, maxW / stageRatio).clamp(142.0, maxHeight);
+            final stageHeight = math
+                .min(maxHeight, maxW / stageRatio)
+                .clamp(math.min(152.0, maxHeight), maxHeight)
+                .toDouble();
+            final hasPreviewPath =
+                previewImagePath != null && previewImagePath!.trim().isNotEmpty;
 
             return GestureDetector(
               onTap: onImageTap,
               child: ClipRRect(
-              borderRadius: stageRadius,
-              child: Container(
-                width: maxW,
-                height: stageHeight,
-                decoration: BoxDecoration(
-                  color: frameBg,
-                  gradient: const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFF0C1613),
-                      Color(0xFF070D0B),
-                    ],
+                borderRadius: stageRadius,
+                child: Container(
+                  width: maxW,
+                  height: stageHeight,
+                  decoration: BoxDecoration(
+                    color: frameBg,
+                    borderRadius: stageRadius,
+                    border: Border.all(
+                      color: borderColor,
+                      width: onDarkSurface ? 0.85 : palette.cardBorderWidth,
+                    ),
                   ),
-                  borderRadius: stageRadius,
-                  border: Border.all(
-                    color: borderColor,
-                    width: onDarkSurface ? 0.85 : palette.cardBorderWidth,
-                  ),
-                ),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Centered aspect-accurate optical media frame
-                    Center(
-                      child: AspectRatio(
-                        aspectRatio: innerRatio,
-                        child: LayoutBuilder(
-                          builder: (context, innerConstraints) {
-                            final vw = innerConstraints.maxWidth;
-                            final vh = innerConstraints.maxHeight;
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Soft ambient blurred backdrop so portrait frames never
+                      // leave dead black pillarboxes on either side.
+                      if (hasPreviewPath && !showCropRegion)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: _AsyncLocalPreviewImage(
+                              path: previewImagePath,
+                              fit: BoxFit.cover,
+                              filterQuality: FilterQuality.low,
+                              fallbackBuilder: (_) => const SizedBox.shrink(),
+                              imageWrapper: (image) => Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  ImageFiltered(
+                                    imageFilter: ImageFilter.blur(
+                                      sigmaX: 18,
+                                      sigmaY: 18,
+                                    ),
+                                    child: image,
+                                  ),
+                                  const ColoredBox(color: Color(0xB3090A0D)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
 
-                            return Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                if (showCropRegion)
-                                  // Cropped forensic view: only the detected
-                                  // capture region fills the viewport.
-                                  ClipRect(
-                                    child: Transform.translate(
-                                      offset: Offset(
-                                        -cropBox!.left * vw,
-                                        -cropBox!.top * vh,
-                                      ),
-                                      child: Transform.scale(
-                                        scaleX: 1 / cropBox!.width,
-                                        scaleY: 1 / cropBox!.height,
-                                        alignment: Alignment.topLeft,
-                                        child: SizedBox(
-                                          width: vw,
-                                          height: vh,
-                                          child: _AsyncLocalPreviewImage(
-                                            path: previewImagePath,
-                                            fit: BoxFit.fill,
-                                            filterQuality:
-                                                FilterQuality.medium,
-                                            fallbackBuilder: (_) =>
-                                                _RadarViewportBackground(
-                                              accentColor: stageAccent,
-                                              isDetected: faceDetected,
-                                            ),
-                                          ),
+                      // Centered aspect-accurate optical media frame
+                      Center(
+                        child: AspectRatio(
+                          aspectRatio: innerRatio,
+                          child: LayoutBuilder(
+                            builder: (context, innerConstraints) {
+                              final vw = innerConstraints.maxWidth;
+                              final vh = innerConstraints.maxHeight;
+
+                              return Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  if (showCropRegion)
+                                    ClipRect(
+                                      child: Transform.translate(
+                                        offset: Offset(
+                                          -cropBox!.left * vw,
+                                          -cropBox!.top * vh,
                                         ),
-                                      ),
-                                    ),
-                                  )
-                                else
-                                  _AsyncLocalPreviewImage(
-                                    path: previewImagePath,
-                                    fit: BoxFit.fill,
-                                    filterQuality: FilterQuality.medium,
-                                    fallbackBuilder: (_) =>
-                                        _RadarViewportBackground(
-                                      accentColor: stageAccent,
-                                      isDetected: faceDetected,
-                                    ),
-                                  ),
-
-                                // Ultra-subtle 6% technical framing grid over image & stage
-                                Positioned.fill(
-                                  child: IgnorePointer(
-                                    child: CustomPaint(
-                                      painter: _ViewfinderGridPainter(
-                                        accentColor: stageAccent,
-                                        faceDetected: faceDetected,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-
-                                // Precision dashed 1.55× ROI + color-coded L-brackets
-                                // (hidden in cropped mode — boxes are in full-frame coords)
-                                if (!showCropRegion)
-                                  Positioned.fill(
-                                    child: IgnorePointer(
-                                      child: CustomPaint(
-                                        painter: _FaceRegionPainter(
-                                          faceBox: hasValidFaceBox
-                                              ? faceBox
-                                              : null,
-                                          cropBox: hasValidCropBox
-                                              ? cropBox
-                                              : null,
-                                          faceDetected: faceDetected,
-                                          accentColor: stageAccent,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-
-                                // Face-anchored verdict pill
-                                if (hasValidFaceBox && !showCropRegion)
-                                  _buildFloatingFacePill(
-                                    vw: vw,
-                                    vh: vh,
-                                    box: faceBox!,
-                                    accent: stageAccent,
-                                  )
-                                else if (!faceDetected && !showCropRegion)
-                                  Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                      ),
-                                      child: MediaQuery.withClampedTextScaling(
-                                        maxScaleFactor: 1.2,
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 11,
-                                              vertical: 6,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xDB0B1210),
-                                              borderRadius:
-                                                  AppRadius.borderPill,
-                                              border: Border.all(
-                                                color: Colors.white
-                                                    .withValues(alpha: 0.16),
+                                        child: Transform.scale(
+                                          scaleX: 1 / cropBox!.width,
+                                          scaleY: 1 / cropBox!.height,
+                                          alignment: Alignment.topLeft,
+                                          child: SizedBox(
+                                            width: vw,
+                                            height: vh,
+                                            child: _AsyncLocalPreviewImage(
+                                              path: previewImagePath,
+                                              fit: BoxFit.fill,
+                                              filterQuality:
+                                                  FilterQuality.medium,
+                                              fallbackBuilder: (_) =>
+                                                  _RadarViewportBackground(
+                                                accentColor: stageAccent,
+                                                isDetected: faceDetected,
                                               ),
                                             ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                PixelIcon(
-                                                  'scan-face',
-                                                  size: 13,
-                                                  color: Colors.white
-                                                      .withValues(alpha: 0.9),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Text(
-                                                  isLive
-                                                      ? (isTaglish
-                                                          ? 'Sinusuri ang frame...'
-                                                          : 'Scanning frame...')
-                                                      : (isTaglish
-                                                          ? 'Walang nakitang mukha'
-                                                          : 'No face detected'),
-                                                  maxLines: 1,
-                                                  softWrap: false,
-                                                  style: AppTypography.monoSmall
-                                                      .copyWith(
-                                                    fontSize: 11,
-                                                    color: Colors.white,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ],
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  else
+                                    _AsyncLocalPreviewImage(
+                                      path: previewImagePath,
+                                      fit: BoxFit.fill,
+                                      filterQuality: FilterQuality.medium,
+                                      fallbackBuilder: (_) =>
+                                          _RadarViewportBackground(
+                                        accentColor: stageAccent,
+                                        isDetected: faceDetected,
+                                      ),
+                                    ),
+
+                                  // Crisp edge hairline separating portrait photo from ambient backdrop
+                                  if (hasPreviewPath && !showCropRegion)
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            border: Border.symmetric(
+                                              vertical: BorderSide(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.12),
+                                                width: 0.75,
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                    ),
 
-                    // Subtle top edge optical scrim for guaranteed HUD readability
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: 44,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.48),
-                                Colors.transparent,
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // Crisp floating top HUD telemetry bar (stage-level, collision-safe)
-                    Positioned(
-                      top: 8,
-                      left: 10,
-                      right: 10,
-                      child: IgnorePointer(
-                        child: MediaQuery.withClampedTextScaling(
-                          maxScaleFactor: 1.15,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3.5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xDB0B1210),
-                                      borderRadius: AppRadius.borderPill,
-                                      border: Border.all(
-                                        color:
-                                            stageAccent.withValues(alpha: 0.55),
-                                        width: 1,
+                                  // Restrained dashed crop hint + crisp corner L-brackets
+                                  if (!showCropRegion)
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: CustomPaint(
+                                          painter: _FaceRegionPainter(
+                                            faceBox: hasValidFaceBox
+                                                ? faceBox
+                                                : null,
+                                            cropBox: hasValidCropBox
+                                                ? cropBox
+                                                : null,
+                                            faceDetected: faceDetected,
+                                            accentColor: stageAccent,
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Container(
-                                          width: 6,
-                                          height: 6,
-                                          decoration: BoxDecoration(
-                                            color: stageAccent,
-                                            shape: BoxShape.circle,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 5),
-                                        Text(
-                                          _topHudVerdictLabel(),
-                                          maxLines: 1,
-                                          softWrap: false,
-                                          style:
-                                              AppTypography.monoSmall.copyWith(
-                                            fontSize: 9.5,
-                                            height: 1.1,
-                                            letterSpacing: 0.55,
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (maxW >= 230 && hasValidCropBox) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 3.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xB80B1210),
-                                    borderRadius: AppRadius.borderPill,
-                                    border: Border.all(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.16),
-                                      width: 1,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '1.55× ROI',
-                                    maxLines: 1,
-                                    softWrap: false,
-                                    style: AppTypography.monoSmall.copyWith(
-                                      fontSize: 9.5,
-                                      height: 1.1,
-                                      letterSpacing: 0.4,
-                                      color:
-                                          Colors.white.withValues(alpha: 0.86),
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
 
-                    // Expand affordance when the stage opens a fullscreen viewer
-                    if (onImageTap != null)
-                      Positioned(
-                        right: 8,
-                        bottom: 8,
-                        child: IgnorePointer(
-                          child: Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: const Color(0xB30B1210),
-                              borderRadius: BorderRadius.circular(9),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.18),
-                              ),
-                            ),
-                            child: PixelIcon(
-                              'scan-face',
-                              size: 14,
-                              color: Colors.white.withValues(alpha: 0.9),
-                            ),
+                                  // Single clean face-anchored verdict tag
+                                  if (hasValidFaceBox && !showCropRegion)
+                                    _buildFloatingFacePill(
+                                      vw: vw,
+                                      vh: vh,
+                                      box: faceBox!,
+                                      accent: stageAccent,
+                                    )
+                                  else if (!faceDetected && !showCropRegion)
+                                    Center(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                        ),
+                                        child: MediaQuery.withClampedTextScaling(
+                                          maxScaleFactor: 1.2,
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 11,
+                                                vertical: 6,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xDB0B0D10),
+                                                borderRadius:
+                                                    AppRadius.borderPill,
+                                                border: Border.all(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.16),
+                                                ),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  PixelIcon(
+                                                    'scan-face',
+                                                    size: 13,
+                                                    color: Colors.white
+                                                        .withValues(alpha: 0.9),
+                                                  ),
+                                                  const SizedBox(width: 6),
+                                                  Text(
+                                                    isLive
+                                                        ? (isTaglish
+                                                            ? 'Sinusuri ang frame...'
+                                                            : 'Scanning frame...')
+                                                        : (isTaglish
+                                                            ? 'Walang nakitang mukha'
+                                                            : 'No face detected'),
+                                                    maxLines: 1,
+                                                    softWrap: false,
+                                                    style: AppTypography
+                                                        .monoSmall
+                                                        .copyWith(
+                                                      fontSize: 11,
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
                           ),
                         ),
                       ),
-                  ],
+
+                      // Expand affordance when the stage opens a fullscreen viewer
+                      if (onImageTap != null)
+                        Positioned(
+                          right: 10,
+                          bottom: 10,
+                          child: IgnorePointer(
+                            child: Container(
+                              padding: const EdgeInsets.all(6.5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xBF0B0D10),
+                                borderRadius: BorderRadius.circular(9),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.18),
+                                ),
+                              ),
+                              child: PixelIcon(
+                                'scan-face',
+                                size: 14,
+                                color: Colors.white.withValues(alpha: 0.9),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
               ),
             );
           },
         ),
         if (showMetadataStrip) ...[
-          const SizedBox(height: 9),
+          const SizedBox(height: 10),
           _MetadataStrip(
             regionLabel: effectiveRegionLabel,
             captureScope: trimmedScope,
@@ -639,16 +542,15 @@ class FaceRegionOverlay extends StatelessWidget {
   }) {
     final topPx = box.top * vh;
     final bottomPx = box.bottom * vh;
-    const pillHeight = 21.0;
-    // Keep clear of the top 32px stage HUD strip when placing above the face.
-    final bool placeAbove = topPx >= pillHeight + 34;
-    final bool placeBelow = !placeAbove && (vh - bottomPx) >= pillHeight + 8;
+    const pillHeight = 22.0;
+    final bool placeAbove = topPx >= pillHeight + 10;
+    final bool placeBelow = !placeAbove && (vh - bottomPx) >= pillHeight + 10;
     final double pillTop = placeAbove
-        ? (topPx - pillHeight - 5)
-            .clamp(32.0, math.max(32.0, vh - pillHeight - 4))
+        ? (topPx - pillHeight - 6)
+            .clamp(6.0, math.max(6.0, vh - pillHeight - 6))
         : (placeBelow
-            ? (bottomPx + 5).clamp(4.0, math.max(4.0, vh - pillHeight - 4))
-            : (topPx + 6).clamp(32.0, math.max(32.0, vh - pillHeight - 4)));
+            ? (bottomPx + 6).clamp(6.0, math.max(6.0, vh - pillHeight - 6))
+            : (topPx + 6).clamp(6.0, math.max(6.0, vh - pillHeight - 6)));
     final alignX = ((box.centerX * 2) - 1).clamp(-0.92, 0.92);
 
     return Positioned(
@@ -739,15 +641,13 @@ class _MetadataStrip extends StatelessWidget {
         onDarkSurface ? GuardiaHeroCanopy.ink : palette.inkSoft;
     final Color scopeTextColor =
         onDarkSurface ? GuardiaHeroCanopy.inkMuted : palette.muted;
-    final Color scopeBg =
-        onDarkSurface ? GuardiaHeroCanopy.glassFill : palette.surfaceMuted;
 
     final regionWidget = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 7,
-          height: 7,
+          width: 6.5,
+          height: 6.5,
           decoration: BoxDecoration(
             color: accentColor,
             shape: BoxShape.circle,
@@ -757,10 +657,10 @@ class _MetadataStrip extends StatelessWidget {
         Flexible(
           child: Text(
             regionLabel,
-            maxLines: textScale > 1.45 ? 2 : 1,
+            maxLines: textScale > 1.35 ? 2 : 1,
             overflow: TextOverflow.ellipsis,
             style: AppTypography.meta.copyWith(
-              fontSize: 12.5,
+              fontSize: 12,
               color: regionColor,
               fontWeight: FontWeight.w600,
             ),
@@ -769,66 +669,68 @@ class _MetadataStrip extends StatelessWidget {
       ],
     );
 
-    final Widget? scopePill = captureScope.isEmpty
+    final Widget? scopeMeta = captureScope.isEmpty
         ? null
-        : Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-            decoration: BoxDecoration(
-              color: scopeBg,
-              borderRadius: AppRadius.borderPill,
-              border: onDarkSurface
-                  ? Border.all(
-                      color: GuardiaHeroCanopy.glassBorder,
-                      width: 0.75,
-                    )
-                  : (palette.showDefaultCardBorder
-                      ? Border.all(
-                          color: palette.line,
-                          width: palette.cardBorderWidth,
-                        )
-                      : null),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PixelIcon(
-                  isLive ? 'video' : 'camera',
-                  size: 11.5,
-                  color: scopeTextColor,
-                ),
-                const SizedBox(width: 5),
-                Flexible(
-                  child: Text(
-                    captureScope,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.monoSmall.copyWith(
-                      fontSize: 10.5,
-                      letterSpacing: 0.1,
-                      color: scopeTextColor,
-                    ),
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PixelIcon(
+                isLive ? 'video' : 'camera',
+                size: 11,
+                color: scopeTextColor,
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  captureScope,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.monoSmall.copyWith(
+                    fontSize: 10,
+                    letterSpacing: -0.1,
+                    color: scopeTextColor,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           );
 
-    if (scopePill == null) {
+    if (scopeMeta == null) {
       return regionWidget;
     }
 
-    return SizedBox(
-      width: double.infinity,
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        spacing: 8,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          regionWidget,
-          scopePill,
-        ],
-      ),
+    if (textScale > 1.35) {
+      return SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 10,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            regionWidget,
+            scopeMeta,
+          ],
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(child: regionWidget),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: (constraints.maxWidth * 0.44).clamp(96.0, 172.0),
+              ),
+              child: scopeMeta,
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -866,7 +768,7 @@ class _RadarGridPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bgPaint = Paint()..color = const Color(0xFF0E1714);
+    final bgPaint = Paint()..color = const Color(0xFF0B0D10);
     canvas.drawRect(Offset.zero & size, bgPaint);
 
     // Subtle concentric optical focus ring in center of radar backdrop
@@ -877,7 +779,7 @@ class _RadarGridPainter extends CustomPainter {
       ringRadius,
       Paint()
         ..color = (isDetected ? accentColor : Colors.white)
-            .withValues(alpha: isDetected ? 0.11 : 0.05)
+            .withValues(alpha: isDetected ? 0.12 : 0.06)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0,
     );
@@ -887,51 +789,6 @@ class _RadarGridPainter extends CustomPainter {
   bool shouldRepaint(covariant _RadarGridPainter oldDelegate) {
     return oldDelegate.accentColor != accentColor ||
         oldDelegate.isDetected != isDetected;
-  }
-}
-
-/// Ultra-subtle 6% opacity technical framing grid drawn cleanly across both
-/// preview snapshots and dark radar viewports.
-class _ViewfinderGridPainter extends CustomPainter {
-  const _ViewfinderGridPainter({
-    required this.accentColor,
-    required this.faceDetected,
-  });
-
-  final Color accentColor;
-  final bool faceDetected;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.width <= 4 || size.height <= 4) return;
-
-    final gridPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.06)
-      ..strokeWidth = 1.0;
-
-    for (var i = 1; i <= 2; i++) {
-      final x = size.width * (i / 3);
-      final y = size.height * (i / 3);
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-
-    // Subtle outer optical frame hairline
-    final framePaint = Paint()
-      ..color =
-          (faceDetected ? accentColor : Colors.white).withValues(alpha: 0.14)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-    canvas.drawRect(
-      Rect.fromLTWH(0.5, 0.5, size.width - 1, size.height - 1),
-      framePaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _ViewfinderGridPainter oldDelegate) {
-    return oldDelegate.accentColor != accentColor ||
-        oldDelegate.faceDetected != faceDetected;
   }
 }
 
@@ -961,7 +818,7 @@ class _FaceRegionPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.width <= 2 || size.height <= 2) return;
 
-    // 1. Subtle exterior dim scrim + dashed 1.55× neural crop-region boundary
+    // 1. Subtle exterior dim scrim + whisper-light dashed crop region hint
     if (cropBox != null && cropBox!.isValid) {
       final cropRect = _toRect(cropBox!, size);
 
@@ -974,7 +831,7 @@ class _FaceRegionPainter extends CustomPainter {
           );
         canvas.drawPath(
           scrimPath,
-          Paint()..color = Colors.black.withValues(alpha: 0.24),
+          Paint()..color = Colors.black.withValues(alpha: 0.18),
         );
       }
 
@@ -982,69 +839,31 @@ class _FaceRegionPainter extends CustomPainter {
         canvas,
         RRect.fromRectAndRadius(cropRect, const Radius.circular(6)),
         Paint()
-          ..color = Colors.white.withValues(alpha: faceDetected ? 0.58 : 0.28)
+          ..color = Colors.white.withValues(alpha: faceDetected ? 0.32 : 0.20)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2,
+          ..strokeWidth = 1.0,
       );
     }
 
-    // 2. Detected face box: precision tint + optical midpoint ticks + crisp L-brackets
+    // 2. Detected face box: clean corner L-brackets with subtle halo
     if (faceDetected && faceBox != null && faceBox!.isValid) {
       final faceRect = _toRect(faceBox!, size);
 
       canvas.drawRRect(
         RRect.fromRectAndRadius(faceRect, const Radius.circular(5)),
-        Paint()..color = accentColor.withValues(alpha: 0.08),
+        Paint()..color = accentColor.withValues(alpha: 0.06),
       );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(faceRect, const Radius.circular(5)),
-        Paint()
-          ..color = accentColor.withValues(alpha: 0.30)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.0,
-      );
-
-      // Subtle optical midpoint calibration ticks on the 4 face-box edges
-      if (faceRect.width >= 36 && faceRect.height >= 36) {
-        final tickPaint = Paint()
-          ..color = accentColor.withValues(alpha: 0.55)
-          ..strokeWidth = 1.3
-          ..strokeCap = StrokeCap.round;
-        const tickLen = 4.0;
-        final cx = faceRect.center.dx;
-        final cy = faceRect.center.dy;
-        canvas.drawLine(
-          Offset(cx, faceRect.top),
-          Offset(cx, faceRect.top + tickLen),
-          tickPaint,
-        );
-        canvas.drawLine(
-          Offset(cx, faceRect.bottom),
-          Offset(cx, faceRect.bottom - tickLen),
-          tickPaint,
-        );
-        canvas.drawLine(
-          Offset(faceRect.left, cy),
-          Offset(faceRect.left + tickLen, cy),
-          tickPaint,
-        );
-        canvas.drawLine(
-          Offset(faceRect.right, cy),
-          Offset(faceRect.right - tickLen, cy),
-          tickPaint,
-        );
-      }
 
       final bracketLen =
-          (math.min(faceRect.width, faceRect.height) * 0.27).clamp(9.0, 22.0);
+          (math.min(faceRect.width, faceRect.height) * 0.26).clamp(9.0, 20.0);
       _drawCornerBrackets(
         canvas,
         faceRect,
         bracketLen,
         Paint()
-          ..color = Colors.black.withValues(alpha: 0.52)
+          ..color = Colors.black.withValues(alpha: 0.48)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 4.4
+          ..strokeWidth = 4.2
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round,
       );
@@ -1055,7 +874,7 @@ class _FaceRegionPainter extends CustomPainter {
         Paint()
           ..color = accentColor
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5
+          ..strokeWidth = 2.4
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round,
       );
@@ -1354,12 +1173,14 @@ class _AsyncLocalPreviewImage extends StatelessWidget {
     required this.fit,
     required this.filterQuality,
     required this.fallbackBuilder,
+    this.imageWrapper,
   });
 
   final String? path;
   final BoxFit fit;
   final FilterQuality filterQuality;
   final WidgetBuilder fallbackBuilder;
+  final Widget Function(Widget image)? imageWrapper;
 
   @override
   Widget build(BuildContext context) {
@@ -1367,7 +1188,7 @@ class _AsyncLocalPreviewImage extends StatelessWidget {
       path: path,
       fallbackBuilder: fallbackBuilder,
       fileBuilder: (context, file) {
-        return Image.file(
+        final image = Image.file(
           file,
           key: ValueKey<String>(file.path),
           fit: fit,
@@ -1378,6 +1199,7 @@ class _AsyncLocalPreviewImage extends StatelessWidget {
             return fallbackBuilder(context);
           },
         );
+        return imageWrapper != null ? imageWrapper!(image) : image;
       },
     );
   }
@@ -1621,6 +1443,43 @@ Future<void> showCallGuardEntryDetailSheet({
         entry,
         isTaglish: isTaglish,
       );
+      final isLargeText =
+          MediaQuery.textScalerOf(sheetCtx).scale(14) >= 20;
+
+      final headerTitleColumn = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$sourceTitle · $relativeTime'.toUpperCase(),
+            maxLines: isLargeText ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.eyebrow.copyWith(
+              fontSize: 10,
+              letterSpacing: 0.85,
+              color: sheetPalette.muted,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            meta.label,
+            style: AppTypography.h2.copyWith(
+              fontSize: 20,
+              letterSpacing: -0.45,
+              color: sheetPalette.ink,
+            ),
+          ),
+        ],
+      );
+
+      final Widget? headerScoreText = meta.hasReading
+          ? Text(
+              '$syntheticPct%',
+              style: AppTypography.monoScore.copyWith(
+                fontSize: 22,
+                color: meta.accent,
+              ),
+            )
+          : null;
 
       return SafeArea(
         top: false,
@@ -1643,115 +1502,148 @@ Future<void> showCallGuardEntryDetailSheet({
               ),
               const SizedBox(height: 14),
 
-              // Two-Tone Forensic Card (GuardiaVerdictHeader + Clean Surface Body)
+              // Clean Editorial Forensic Sheet Card
               SurfaceCard(
-                padding: EdgeInsets.zero,
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
                 radius: AppRadius.xl,
+                accentTopBorder: meta.hasReading ? meta.accent : null,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    GuardiaVerdictHeader(
-                      color: meta.bannerColor,
-                      eyebrow: '$sourceTitle · $relativeTime',
-                      title: meta.label,
-                      scoreLabel: meta.hasReading ? '$syntheticPct%' : null,
-                      iconName: meta.iconName,
-                      topRadius: AppRadius.xl,
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                    if (isLargeText)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Full Biometric Face Box & Capture Region Viewport
-                          FaceRegionOverlay(
-                            verdict: entry.verdict,
-                            faceDetected: entry.faceDetected,
-                            syntheticPercent: syntheticPct,
-                            faceBox: entry.faceBox,
-                            cropBox: entry.cropBox,
-                            imageWidth: entry.imageWidth,
-                            imageHeight: entry.imageHeight,
-                            regionLabel: entry.regionLabel,
-                            captureScope: entry.captureScope,
-                            previewImagePath: entry.previewImagePath,
-                            isLive: false,
-                            isTaglish: isTaglish,
-                            maxHeight: 236,
-                            onImageTap: () => showCallGuardFullscreenImage(
-                              context: sheetCtx,
-                              imagePath: entry.previewImagePath,
-                              caption:
-                                  '$sourceTitle · ${meta.label} · $relativeTime',
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Plain-language forensic guidance
-                          Text(
-                            meta.guidance,
-                            style: AppTypography.bodySoft.copyWith(
-                              fontSize: 13.5,
-                              height: 1.44,
-                              color: sheetPalette.inkSoft,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Upgraded Segmented Risk Meter
-                          if (meta.hasReading)
-                            SegmentedRiskMeter(
-                              label: isTaglish
-                                  ? 'PANGANIB NA PEKE'
-                                  : 'SYNTHETIC RISK',
-                              score: syntheticPct,
-                              riskLevel: meta.riskLevel,
-                              compact: true,
-                            )
-                          else
-                            _StandbyRiskMeter(
-                              label: isTaglish
-                                  ? 'PANGANIB NA PEKE'
-                                  : 'SYNTHETIC RISK',
-                            ),
-                          const SizedBox(height: 14),
-
-                          // Upgraded 3-column BentoMetricStrip
-                          BentoMetricStrip(
-                            tinted: true,
-                            radius: AppRadius.md,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            animateCountUp: false,
-                            items: [
-                              BentoMetricItem(
-                                label: 'Face Deepfake',
-                                value: '${entry.faceDeepfakePercent}%',
-                                tone: entry.faceDeepfakePercent >= 60
-                                    ? GuardiaTone.danger
-                                    : (entry.faceDeepfakePercent >= 35
-                                        ? GuardiaTone.warning
-                                        : null),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              TintedIconBadge(
+                                iconName: meta.iconName,
+                                size: 40,
+                                iconSize: 20,
+                                tone: meta.tone,
                               ),
-                              BentoMetricItem(
-                                label: 'AI Video',
-                                value: '${entry.aiVideoPercent}%',
-                                tone: entry.aiVideoPercent >= 60
-                                    ? GuardiaTone.danger
-                                    : (entry.aiVideoPercent >= 35
-                                        ? GuardiaTone.warning
-                                        : null),
-                              ),
-                              BentoMetricItem(
-                                label: isTaglish ? 'Bilis' : 'Latency',
-                                value: '${entry.latencyMs} ms',
-                              ),
+                              const SizedBox(width: 12),
+                              Expanded(child: headerTitleColumn),
                             ],
                           ),
+                          if (headerScoreText != null) ...[
+                            const SizedBox(height: 8),
+                            headerScoreText,
+                          ],
+                        ],
+                      )
+                    else
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          TintedIconBadge(
+                            iconName: meta.iconName,
+                            size: 40,
+                            iconSize: 20,
+                            tone: meta.tone,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(child: headerTitleColumn),
+                          if (headerScoreText != null) ...[
+                            const SizedBox(width: 10),
+                            headerScoreText,
+                          ],
                         ],
                       ),
+                    const SizedBox(height: 14),
+
+                    // Full Biometric Face Box & Capture Region Viewport
+                    FaceRegionOverlay(
+                      verdict: entry.verdict,
+                      faceDetected: entry.faceDetected,
+                      syntheticPercent: syntheticPct,
+                      faceBox: entry.faceBox,
+                      cropBox: entry.cropBox,
+                      imageWidth: entry.imageWidth,
+                      imageHeight: entry.imageHeight,
+                      regionLabel: entry.regionLabel,
+                      captureScope: entry.captureScope,
+                      previewImagePath: entry.previewImagePath,
+                      isLive: false,
+                      isTaglish: isTaglish,
+                      maxHeight: 232,
+                      onImageTap: entry.previewImagePath?.trim().isNotEmpty ==
+                              true
+                          ? () => showCallGuardFullscreenImage(
+                                context: sheetCtx,
+                                imagePath: entry.previewImagePath,
+                                caption:
+                                    '$sourceTitle · ${meta.label} · $relativeTime',
+                              )
+                          : null,
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Plain-language forensic guidance
+                    Text(
+                      meta.guidance,
+                      style: AppTypography.bodySoft.copyWith(
+                        fontSize: 13.5,
+                        height: 1.46,
+                        color: sheetPalette.inkSoft,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Clean 10-segment risk bar without duplicated score readout
+                    if (meta.hasReading)
+                      SegmentedRiskMeter(
+                        label: isTaglish
+                            ? 'PANGANIB NA PEKE'
+                            : 'SYNTHETIC RISK',
+                        score: syntheticPct,
+                        riskLevel: meta.riskLevel,
+                        compact: true,
+                        showScore: false,
+                        trailingLabel: meta.shortBadge,
+                      )
+                    else
+                      _StandbyRiskMeter(
+                        label: isTaglish
+                            ? 'PANGANIB NA PEKE'
+                            : 'SYNTHETIC RISK',
+                      ),
+                    const SizedBox(height: 14),
+
+                    // Crisp 3-column metric strip with non-truncating labels
+                    BentoMetricStrip(
+                      tinted: true,
+                      radius: AppRadius.md,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      animateCountUp: false,
+                      items: [
+                        BentoMetricItem(
+                          label: isTaglish ? 'Mukha AI' : 'Face Swap',
+                          value: '${entry.faceDeepfakePercent}%',
+                          tone: entry.faceDeepfakePercent >= 60
+                              ? GuardiaTone.danger
+                              : (entry.faceDeepfakePercent >= 35
+                                  ? GuardiaTone.warning
+                                  : null),
+                        ),
+                        BentoMetricItem(
+                          label: 'AI Video',
+                          value: '${entry.aiVideoPercent}%',
+                          tone: entry.aiVideoPercent >= 60
+                              ? GuardiaTone.danger
+                              : (entry.aiVideoPercent >= 35
+                                  ? GuardiaTone.warning
+                                  : null),
+                        ),
+                        BentoMetricItem(
+                          label: isTaglish ? 'Bilis' : 'Latency',
+                          value: '${entry.latencyMs} ms',
+                        ),
+                      ],
                     ),
                   ],
                 ),

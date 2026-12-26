@@ -12,6 +12,8 @@ class SegmentedRiskMeter extends StatelessWidget {
     required this.riskLevel,
     this.label = 'RISK SCORE',
     this.compact = false,
+    this.showScore = true,
+    this.trailingLabel,
   });
 
   final int score;
@@ -22,6 +24,14 @@ class SegmentedRiskMeter extends StatelessWidget {
 
   /// Slightly slimmer vertical rhythm for dense telemetry cards.
   final bool compact;
+
+  /// Whether to show the numeric `score / 100` readout on the right.
+  /// Set `false` when the parent verdict card already displays the headline `%`.
+  final bool showScore;
+
+  /// Optional right-aligned uppercase status label shown when [showScore] is
+  /// `false` (e.g., `'LOW RISK'`, `'CAUTION'`, `'HIGH RISK'`).
+  final String? trailingLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -62,30 +72,40 @@ class SegmentedRiskMeter extends StatelessWidget {
                     Text(
                       label.toUpperCase(),
                       style: AppTypography.eyebrow.copyWith(
-                        color: palette.accent,
+                        color: showScore ? palette.accent : appPalette.muted,
                       ),
                     ),
-                    RichText(
-                      textScaler: MediaQuery.textScalerOf(context),
-                      text: TextSpan(
-                        children: [
-                          TextSpan(
-                            text: '$displayScore',
-                            style: AppTypography.monoScore.copyWith(
-                              fontSize: compact ? 19 : 22,
-                              color: palette.accent,
+                    if (showScore)
+                      RichText(
+                        textScaler: MediaQuery.textScalerOf(context),
+                        text: TextSpan(
+                          children: [
+                            TextSpan(
+                              text: '$displayScore',
+                              style: AppTypography.monoScore.copyWith(
+                                fontSize: compact ? 19 : 22,
+                                color: palette.accent,
+                              ),
                             ),
-                          ),
-                          TextSpan(
-                            text: ' / 100',
-                            style: AppTypography.mono.copyWith(
-                              color: appPalette.muted,
-                              fontSize: compact ? 12.5 : 13.5,
+                            TextSpan(
+                              text: ' / 100',
+                              style: AppTypography.mono.copyWith(
+                                color: appPalette.muted,
+                                fontSize: compact ? 12.5 : 13.5,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                      )
+                    else if (trailingLabel != null &&
+                        trailingLabel!.trim().isNotEmpty)
+                      Text(
+                        trailingLabel!.toUpperCase(),
+                        style: AppTypography.eyebrow.copyWith(
+                          color: palette.accent,
+                          letterSpacing: 0.9,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),

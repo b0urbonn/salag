@@ -5,13 +5,15 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/bubble/deepfake_bubble_controller.dart';
 import '../core/models/scam_models.dart';
 import '../core/platform/android_bridge.dart';
 import '../core/pro/pro_entitlement.dart';
 import '../theme/app_tokens.dart';
+import '../widgets/bubble_disclosure_dialog.dart';
 import '../widgets/face_region_overlay.dart';
-import '../widgets/pixel_icon.dart';
 import '../widgets/guardia_ui_kit.dart';
+import '../widgets/pixel_icon.dart';
 import '../widgets/segmented_risk_meter.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/surface_card.dart';
@@ -19,16 +21,17 @@ import 'pro_paywall_screen.dart';
 
 /// Dedicated on-device Video Call Deepfake Guard screen.
 ///
-/// Follows a calm, single-focus detection layout:
-/// - Clean minimal top bar (`Back` + `GuardiaLogo` + `"Video Call Guard"` + `History`)
-/// - Unmistakable `188px` circular `Start Call Guard` detection orb on an airy
-///   radar backdrop, plain-language explanation, and inline quick links
-/// - Full-width hairline floating-button toggle row (`Switch.adaptive` + `ⓘ` primer)
-/// - Open-canvas local `Recent Call & Photo Scans` history + interactive 4-step
-///   `Quick Live Caller Tests` checklist
-/// - Transitions smoothly into a live/photo forensic console powered by
-///   [GuardiaVerdictHeader], [FaceRegionOverlay], [SegmentedRiskMeter], and
-///   [BentoMetricStrip] when active.
+/// Unified single-tone theme surface (Light / Warm / OLED Dark / High-Contrast):
+/// - Pinned minimal top bar (`Back` or `GuardiaBrandMark` + `"Video Call Guard"`
+///   + `History` + `Settings`) on `palette.canvas`
+/// - Idle Hero Card: centered animated sonar-pulse detection orb (`Start Call
+///   Guard`) as the single dominant CTA, calm centered copy, hairline secondary
+///   `Scan a Screenshot` button, and a whisper-quiet daily quota strip
+/// - Active Live / Photo Scan Card: crisp status strip, ambient-framed
+///   [FaceRegionOverlay], single bold `%` verdict header, 10-segment risk bar,
+///   non-truncating 3-column metrics, and Start/Stop + Screenshot controls
+/// - Clean grouped `Floating Bubble` card, local `Recent Call & Photo Scans`,
+///   and interactive 4-step `Quick Live Caller Tests` checklist.
 class CallGuardScreen extends StatefulWidget {
   const CallGuardScreen({
     super.key,
@@ -43,6 +46,8 @@ class CallGuardScreen extends StatefulWidget {
     this.onDeleteCallGuardEntry,
     this.showBackButton = true,
     this.onOpenSettings,
+    this.autoStartNonce = 0,
+    this.alertDetailNonce = 0,
   });
 
   final AppSettings settings;
@@ -57,6 +62,16 @@ class CallGuardScreen extends StatefulWidget {
   final bool showBackButton;
   final VoidCallback? onOpenSettings;
 
+  /// Incremented by the host when the Floating Deepfake Bubble's "Start
+  /// detection" action routes here — triggers the normal guarded start flow
+  /// (quota check -> paywall -> MediaProjection consent). Never bypasses it.
+  final int autoStartNonce;
+
+  /// Incremented by the host when the Floating Deepfake Bubble's "Show
+  /// alert result" action routes here — opens the detail sheet of the most
+  /// recent detected deepfake/caution entry (never a `natural` result).
+  final int alertDetailNonce;
+
   @override
   State<CallGuardScreen> createState() => _CallGuardScreenState();
 }
@@ -64,15 +79,15 @@ class CallGuardScreen extends StatefulWidget {
 class _CallGuardScreenState extends State<CallGuardScreen>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late CallGuardStatus _status;
+  late DeepfakeBubbleController _bubbleController;
   CallGuardUpdate? _latestUpdate;
   StreamSubscription<CallGuardUpdate>? _updateSubscription;
   late final AnimationController _orbPulseController;
-  final GlobalKey _challengeSectionKey = GlobalKey();
 
   bool _isOneShotResult = false;
   bool _isTogglingGuard = false;
   bool _isScanningImage = false;
-  bool _isRequestingOverlay = false;
+  bool _togglingBubble = false;
   final Set<int> _checkedChallengeSteps = <int>{};
 
   bool get _isTaglish => widget.settings.language == AppLanguage.taglish;
@@ -83,14 +98,27 @@ class _CallGuardScreenState extends State<CallGuardScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _status = widget.initialStatus ?? const CallGuardStatus();
+    _bubbleController = DeepfakeBubbleController(bridge: widget.androidBridge);
+    _bubbleController.addListener(_onBubbleChanged);
+    unawaited(_bubbleController.refresh());
     _latestUpdate = widget.initialUpdate;
     _orbPulseController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2600),
+      duration: const Duration(milliseconds: 2800),
     );
     _updateSubscription =
         widget.androidBridge.callGuardEventStream.listen(_handleStreamUpdate);
     unawaited(_refreshStatus());
+    if (widget.autoStartNonce != 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _maybeAutoStartScan();
+      });
+    }
+    if (widget.alertDetailNonce != 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _maybeOpenLatestAlertDetail();
+      });
+    }
   }
 
   @override
@@ -100,9 +128,29 @@ class _CallGuardScreenState extends State<CallGuardScreen>
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+  void didUpdateWidget(covariant CallGuardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.androidBridge != widget.androidBridge) {
+      unawaited(_updateSubscription?.cancel());
+      _updateSubscription =
+          widget.androidBridge.callGuardEventStream.listen(_handleStreamUpdate);
+      _bubbleController.removeListener(_onBubbleChanged);
+      _bubbleController.dispose();
+      _bubbleController =
+          DeepfakeBubbleController(bridge: widget.androidBridge);
+      _bubbleController.addListener(_onBubbleChanged);
+      unawaited(_bubbleController.refresh());
       unawaited(_refreshStatus());
+    }
+    if (widget.autoStartNonce != oldWidget.autoStartNonce) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _maybeAutoStartScan();
+      });
+    }
+    if (widget.alertDetailNonce != oldWidget.alertDetailNonce) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _maybeOpenLatestAlertDetail();
+      });
     }
   }
 
@@ -119,6 +167,134 @@ class _CallGuardScreenState extends State<CallGuardScreen>
       _orbPulseController
         ..stop()
         ..value = 0.0;
+    }
+  }
+
+  /// Bubble "Show alert result": surface the newest chronological detected
+  /// entry (`deepfake_alert` or `caution`). `natural` and `no_face` results
+  /// are never auto-opened.
+  void _maybeOpenLatestAlertDetail() {
+    if (!mounted) return;
+    CallGuardHistoryEntry? latest;
+    for (final candidate in widget.callGuardHistory) {
+      if (candidate.verdict != 'deepfake_alert' &&
+          candidate.verdict != 'caution') {
+        continue;
+      }
+      if (latest == null || candidate.timestamp.isAfter(latest.timestamp)) {
+        latest = candidate;
+      }
+    }
+    if (latest == null) return;
+    _openEntryDetail(latest);
+  }
+
+  /// Bubble "Start detection" entry point. Reuses [_handleToggleCallGuard]
+  /// verbatim so quota gating (free 10/day -> paywall) and the per-session
+  /// MediaProjection consent flow stay identical to an in-app tap.
+  void _maybeAutoStartScan() {
+    if (!mounted || _isRunning || _isTogglingGuard || _isScanningImage) {
+      return;
+    }
+    unawaited(_handleToggleCallGuard());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshStatus());
+      unawaited(_bubbleController.refresh());
+      unawaited(ProEntitlement.instance.refreshDeepfakeQuota());
+    }
+  }
+
+  void _onBubbleChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Floating Bubble toggle: disclosure -> overlay permission -> enable flow.
+  /// If enabled while overlay permission was revoked, re-requests overlay
+  /// permission (and offers a clean disable action if declined).
+  /// Disabling stops the bubble service completely.
+  Future<void> _toggleBubble() async {
+    if (_togglingBubble) return;
+    _togglingBubble = true;
+    if (mounted) setState(() {});
+    try {
+      if (widget.settings.hapticsEnabled) {
+        HapticFeedback.selectionClick();
+      }
+      final bubble = _bubbleController;
+      final isTl = _isTaglish;
+      if (!bubble.loaded) {
+        await bubble.refresh();
+        if (!mounted) return;
+      }
+      if (bubble.enabled) {
+        if (!bubble.hasOverlayPermission) {
+          final granted = await widget.androidBridge.requestOverlayPermission();
+          await bubble.refresh();
+          if (!mounted) return;
+          if (!granted && !bubble.hasOverlayPermission) {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(
+                    isTl
+                        ? 'Kailangan ng "Appear on top" permission para gumana ang bubble.'
+                        : 'The "Appear on top" permission is required for the bubble.',
+                  ),
+                  action: SnackBarAction(
+                    label: isTl ? 'I-off' : 'Turn off',
+                    onPressed: () => unawaited(_bubbleController.disable()),
+                  ),
+                ),
+              );
+            return;
+          }
+          final ok = await bubble.enable();
+          if (!mounted) return;
+          if (!ok) {
+            _showSnackBar(
+              isTl
+                  ? 'Hindi masimulan ang bubble sa device na ito.'
+                  : 'The bubble could not be started on this device.',
+            );
+          }
+          return;
+        }
+        await bubble.disable();
+        return;
+      }
+      final consented = await showBubbleDisclosureDialog(
+        context: context,
+        isTaglish: isTl,
+      );
+      if (!consented || !mounted) return;
+      final granted = await widget.androidBridge.requestOverlayPermission();
+      await bubble.refresh();
+      if (!mounted) return;
+      if (!granted && !bubble.hasOverlayPermission) {
+        _showSnackBar(
+          isTl
+              ? 'Kailangan ng "Appear on top" permission para gumana ang bubble.'
+              : 'The "Appear on top" permission is required for the bubble.',
+        );
+        return;
+      }
+      final ok = await bubble.enable();
+      if (!mounted) return;
+      if (!ok) {
+        _showSnackBar(
+          isTl
+              ? 'Hindi masimulan ang bubble sa device na ito.'
+              : 'The bubble could not be started on this device.',
+        );
+      }
+    } finally {
+      _togglingBubble = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -176,7 +352,7 @@ class _CallGuardScreenState extends State<CallGuardScreen>
       } else {
         final pro = ProEntitlement.instance;
         if (!pro.isPro) {
-          await pro.ensureInitialized();
+          await pro.refreshDeepfakeQuota();
           if (!mounted) return;
         }
         if (!pro.canUseDeepfake &&
@@ -223,7 +399,7 @@ class _CallGuardScreenState extends State<CallGuardScreen>
     if (_isScanningImage) return;
     final pro = ProEntitlement.instance;
     if (!pro.isPro) {
-      await pro.ensureInitialized();
+      await pro.refreshDeepfakeQuota();
       if (!mounted) return;
     }
     if (!pro.canUseDeepfake &&
@@ -260,32 +436,6 @@ class _CallGuardScreenState extends State<CallGuardScreen>
     }
   }
 
-  Future<void> _handleRequestOverlayPermission() async {
-    if (_isRequestingOverlay) return;
-    if (widget.settings.hapticsEnabled) {
-      HapticFeedback.selectionClick();
-    }
-    setState(() => _isRequestingOverlay = true);
-    try {
-      final granted = await widget.androidBridge.requestOverlayPermission();
-      if (!mounted) return;
-      if (granted) {
-        setState(() {
-          _status = CallGuardStatus(
-            isRunning: _status.isRunning,
-            hasOverlayPermission: true,
-            modelReady: _status.modelReady,
-          );
-        });
-      }
-      await _refreshStatus();
-    } finally {
-      if (mounted) {
-        setState(() => _isRequestingOverlay = false);
-      }
-    }
-  }
-
   void _clearOneShotResult() {
     if (widget.settings.hapticsEnabled) {
       HapticFeedback.lightImpact();
@@ -318,24 +468,6 @@ class _CallGuardScreenState extends State<CallGuardScreen>
     setState(() => _checkedChallengeSteps.clear());
   }
 
-  void _scrollToCallerTests() {
-    if (widget.settings.hapticsEnabled) {
-      HapticFeedback.selectionClick();
-    }
-    final targetCtx = _challengeSectionKey.currentContext;
-    if (targetCtx == null) return;
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    unawaited(
-      Scrollable.ensureVisible(
-        targetCtx,
-        duration:
-            disableAnimations ? Duration.zero : const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-        alignment: 0.1,
-      ),
-    );
-  }
-
   void _showFloatingButtonInfoSheet() {
     if (widget.settings.hapticsEnabled) {
       HapticFeedback.selectionClick();
@@ -346,6 +478,7 @@ class _CallGuardScreenState extends State<CallGuardScreen>
     unawaited(
       showModalBottomSheet<void>(
         context: context,
+        isScrollControlled: true,
         useSafeArea: true,
         backgroundColor: palette.surface,
         shape: const RoundedRectangleBorder(
@@ -355,7 +488,7 @@ class _CallGuardScreenState extends State<CallGuardScreen>
           final sp = sheetCtx.palette;
           return SafeArea(
             top: false,
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -374,7 +507,7 @@ class _CallGuardScreenState extends State<CallGuardScreen>
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      TintedIconBadge(
+                      const TintedIconBadge(
                         iconName: 'layers',
                         size: 38,
                         tone: GuardiaTone.brand,
@@ -382,9 +515,7 @@ class _CallGuardScreenState extends State<CallGuardScreen>
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          isTl
-                              ? 'Floating Pill sa Video Call'
-                              : 'Floating Pill Over Calls',
+                          'Floating Bubble',
                           style: AppTypography.title.copyWith(color: sp.ink),
                         ),
                       ),
@@ -393,8 +524,8 @@ class _CallGuardScreenState extends State<CallGuardScreen>
                   const SizedBox(height: 12),
                   Text(
                     isTl
-                        ? 'Nagpapakita ng maliit na live deepfake indicator sa ibabaw ng Messenger, WhatsApp, Viber, o Zoom para makita mo agad ang status nang hindi lumalabas sa tawag. Walang nire-record o ina-upload na frame.'
-                        : 'Displays a compact live deepfake status pill over Messenger, WhatsApp, Viber, or Zoom so you can monitor a call without leaving the app. Frames are analyzed in memory and never recorded.',
+                        ? 'Maliit na bubble na lumulutang sa ibabaw ng ibang apps — puwede kang mag-start ng Deepfake detection, mag-scan ng text, o tingnan ang alert result nang hindi umaalis sa tawag. Live ang % at may stop control. Walang nire-record o ina-upload na frame.'
+                        : 'A small bubble that floats over other apps — start Deepfake detection, scan suspicious text, or view the alert result without leaving the call. Live percentage and stop control included. Frames are analyzed on-device and never recorded.',
                     style: AppTypography.bodySoft.copyWith(
                       fontSize: 14,
                       height: 1.46,
@@ -402,15 +533,14 @@ class _CallGuardScreenState extends State<CallGuardScreen>
                     ),
                   ),
                   const SizedBox(height: 18),
-                  if (!_status.hasOverlayPermission)
+                  if (!_bubbleController.enabled ||
+                      !_bubbleController.hasOverlayPermission)
                     PrimaryButton(
-                      label: isTl
-                          ? 'Payagan ang Floating Pill'
-                          : 'Enable Floating Pill',
+                      label: isTl ? 'I-enable ang Bubble' : 'Enable Bubble',
                       minHeight: 48,
                       onPressed: () {
                         Navigator.of(sheetCtx).pop();
-                        unawaited(_handleRequestOverlayPermission());
+                        unawaited(_toggleBubble());
                       },
                     )
                   else
@@ -451,6 +581,8 @@ class _CallGuardScreenState extends State<CallGuardScreen>
 
   @override
   void dispose() {
+    _bubbleController.removeListener(_onBubbleChanged);
+    _bubbleController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _updateSubscription?.cancel();
     _orbPulseController.dispose();
@@ -463,9 +595,9 @@ class _CallGuardScreenState extends State<CallGuardScreen>
     final haptics = widget.settings.hapticsEnabled;
     final isTaglish = _isTaglish;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16.0;
     final showTelemetry =
         _isRunning || (_isOneShotResult && _latestUpdate != null);
-    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16.0;
     final recentScans =
         widget.callGuardHistory.take(4).toList(growable: false);
     final visual = showTelemetry
@@ -486,128 +618,115 @@ class _CallGuardScreenState extends State<CallGuardScreen>
       child: Scaffold(
         backgroundColor: palette.canvas,
         body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 1. Clean Minimal Top Bar (Back or Tab Mode + GuardiaLogo + Video Call Guard + History + Settings)
-            _MinimalCallGuardTopBar(
+            // 1. Unified Pinned Minimal Top Bar on palette.canvas
+            _CallGuardTopBar(
               backLabel: isTaglish ? 'Bumalik' : 'Back',
               title: isTaglish ? 'Bantay sa Video Call' : 'Video Call Guard',
-              hapticsEnabled: haptics,
-              hasHistory: widget.callGuardHistory.isNotEmpty,
               showBackButton: widget.showBackButton,
+              hasHistory: widget.callGuardHistory.isNotEmpty,
+              hapticsEnabled: haptics,
               onOpenHistory: widget.onOpenHistory,
               onOpenSettings: widget.onOpenSettings,
             ),
 
-            // 2. Scrollable Body
+            // 2. Unified Single-Tone Canvas Scroll Body
             Expanded(
               child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!showTelemetry)
-                      // Idle Centerpiece Hero: 188px circular Start Detection orb
-                      // + 2-line explanation + inline links on airy surface stage
-                      _IdleCenterpieceHero(
-                        modelReady: _status.modelReady,
-                        orbAnimation: _orbPulseController,
-                        animated: !disableAnimations,
-                        isTaglish: isTaglish,
-                        isTogglingGuard: _isTogglingGuard,
-                        isScanningImage: _isScanningImage,
-                        hapticsEnabled: haptics,
-                        checkedChallengeCount: _checkedChallengeSteps.length,
-                        textScale: textScale,
-                        onStartGuard: _handleToggleCallGuard,
-                        onPickAndScanImage: _handlePickAndScanImage,
-                        onTapCallerTests: _scrollToCallerTests,
-                      )
-                    else if (visual != null)
-                      // Active Live / Photo Scan Forensic Console
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 640),
-                            child: _ForensicVerdictConsole(
-                              visual: visual,
-                              isRunning: _isRunning,
-                              isOneShotResult: _isOneShotResult,
-                              syntheticPercent: syntheticPercent,
-                              update: _latestUpdate,
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 36),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 640),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (!showTelemetry)
+                              _IdleSonarHeroCard(
+                                modelReady: _status.modelReady,
+                                orbAnimation: _orbPulseController,
+                                animated: !disableAnimations,
+                                textScale: textScale,
+                                isTaglish: isTaglish,
+                                isTogglingGuard: _isTogglingGuard,
+                                isScanningImage: _isScanningImage,
+                                hapticsEnabled: haptics,
+                                onStartGuard: _handleToggleCallGuard,
+                                onPickAndScanImage: _handlePickAndScanImage,
+                              )
+                            else if (visual != null)
+                              _ActiveScanCard(
+                                visual: visual,
+                                isRunning: _isRunning,
+                                isOneShotResult: _isOneShotResult,
+                                syntheticPercent: syntheticPercent,
+                                update: _latestUpdate,
+                                isTaglish: isTaglish,
+                                hapticsEnabled: haptics,
+                                isTogglingGuard: _isTogglingGuard,
+                                isScanningImage: _isScanningImage,
+                                onToggleGuard: _handleToggleCallGuard,
+                                onPickAndScanImage: _handlePickAndScanImage,
+                                onClearOneShot: _clearOneShotResult,
+                              ),
+                            const SizedBox(height: 14),
+
+                            // Floating Bubble Shortcut Control
+                            _FloatingBubbleCard(
+                              enabled: _bubbleController.enabled,
+                              hidden: _bubbleController.hidden,
+                              hasOverlayPermission:
+                                  _bubbleController.hasOverlayPermission,
+                              busy: _bubbleController.busy || _togglingBubble,
                               isTaglish: isTaglish,
                               hapticsEnabled: haptics,
-                              isTogglingGuard: _isTogglingGuard,
-                              isScanningImage: _isScanningImage,
-                              onToggleGuard: _handleToggleCallGuard,
-                              onPickAndScanImage: _handlePickAndScanImage,
-                              onClearOneShot: _clearOneShotResult,
+                              onToggle: _toggleBubble,
+                              onTapInfo: _showFloatingButtonInfoSheet,
                             ),
-                          ),
-                        ),
-                      ),
+                            const SizedBox(height: 20),
 
-                    // 3. Clean Full-Width Hairline Floating Button Toggle Row
-                    _FloatingButtonHairlineRow(
-                      hasOverlayPermission: _status.hasOverlayPermission,
-                      isRequesting: _isRequestingOverlay,
-                      isTaglish: isTaglish,
-                      hapticsEnabled: haptics,
-                      stackControls: textScale > 1.45,
-                      onToggle: _handleRequestOverlayPermission,
-                      onTapInfo: _showFloatingButtonInfoSheet,
-                    ),
-
-                    // 4. Open-Canvas History + Interactive 4-Step Live Caller Tests
-                    SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 44),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 640),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _RecentCallScansSection(
-                                  entries: recentScans,
-                                  isTaglish: isTaglish,
-                                  onSeeAll: widget.onOpenHistory,
-                                  onTapEntry: _openEntryDetail,
-                                ),
-                                const SizedBox(height: 24),
-                                KeyedSubtree(
-                                  key: _challengeSectionKey,
-                                  child: _LiveCallerChallengeSection(
-                                    isTaglish: isTaglish,
-                                    hapticsEnabled: haptics,
-                                    checkedSteps: _checkedChallengeSteps,
-                                    onToggleStep: _toggleChallengeStep,
-                                    onReset: _resetChallengeSteps,
-                                  ),
-                                ),
-                                const SizedBox(height: 20),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                  ),
-                                  child: Text(
-                                    isTaglish
-                                        ? '100% lokal sa phone mo · Offline ang video scan · Hindi nagre-record ng tawag.'
-                                        : '100% on-device · Offline video analysis · Video calls are never recorded.',
-                                    textAlign: TextAlign.center,
-                                    style: AppTypography.meta.copyWith(
-                                      fontSize: 12,
-                                      color: palette.muted,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            // Local Call & Photo Scan History
+                            _RecentCallScansSection(
+                              entries: recentScans,
+                              isTaglish: isTaglish,
+                              onSeeAll: widget.onOpenHistory,
+                              onTapEntry: _openEntryDetail,
                             ),
-                          ),
+                            const SizedBox(height: 20),
+
+                            // Interactive 4-Step Anti-Deepfake Caller Checklist
+                            _LiveCallerChallengeSection(
+                              isTaglish: isTaglish,
+                              hapticsEnabled: haptics,
+                              checkedSteps: _checkedChallengeSteps,
+                              onToggleStep: _toggleChallengeStep,
+                              onReset: _resetChallengeSteps,
+                            ),
+                            const SizedBox(height: 18),
+
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              child: Text(
+                                isTaglish
+                                    ? '100% lokal sa phone mo · Offline ang video scan · Hindi nagre-record ng tawag.'
+                                    : '100% on-device · Offline video analysis · Video calls are never recorded.',
+                                textAlign: TextAlign.center,
+                                style: AppTypography.meta.copyWith(
+                                  fontSize: 12,
+                                  color: palette.muted,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -618,24 +737,23 @@ class _CallGuardScreenState extends State<CallGuardScreen>
   }
 }
 
-/// Clean minimal top bar (`Back` + `GuardiaLogo` + `"Video Call Guard"` + `History`)
-/// separated from the hero stage by a crisp `1px` bottom hairline.
-class _MinimalCallGuardTopBar extends StatelessWidget {
-  const _MinimalCallGuardTopBar({
+/// Clean pinned top bar flush with `palette.canvas` (matches CallBlock & Messages).
+class _CallGuardTopBar extends StatelessWidget {
+  const _CallGuardTopBar({
     required this.backLabel,
     required this.title,
-    required this.hapticsEnabled,
+    required this.showBackButton,
     required this.hasHistory,
-    this.showBackButton = true,
+    required this.hapticsEnabled,
     this.onOpenHistory,
     this.onOpenSettings,
   });
 
   final String backLabel;
   final String title;
-  final bool hapticsEnabled;
-  final bool hasHistory;
   final bool showBackButton;
+  final bool hasHistory;
+  final bool hapticsEnabled;
   final VoidCallback? onOpenHistory;
   final VoidCallback? onOpenSettings;
 
@@ -644,144 +762,59 @@ class _MinimalCallGuardTopBar extends StatelessWidget {
     final palette = context.palette;
 
     return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: palette.surface,
-        border: Border(
-          bottom: BorderSide(
-            color: palette.line,
-            width: palette.cardBorderWidth,
-          ),
-        ),
-      ),
+      color: palette.canvas,
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   if (showBackButton) ...[
-                    Tooltip(
-                      message: backLabel,
-                      child: SpringButton(
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        haptic: hapticsEnabled,
-                        borderRadius: AppRadius.borderPill,
-                        semanticLabel: backLabel,
-                        child: SizedBox(
-                          width: 40,
-                          height: 40,
-                          child: Center(
-                            child: PixelIcon(
-                              'arrow-right',
-                              size: 19,
-                              color: palette.ink,
-                              flipX: true,
-                            ),
-                          ),
-                        ),
-                      ),
+                    _TopBarIconButton(
+                      iconName: 'arrow-right',
+                      flipX: true,
+                      tooltip: backLabel,
+                      hapticsEnabled: hapticsEnabled,
+                      onPressed: () => Navigator.of(context).maybePop(),
                     ),
-                    const SizedBox(width: 4),
-                  ] else
-                    const SizedBox(width: 6),
-                  const GuardiaBrandMark(),
-                  const SizedBox(width: 9),
+                    const SizedBox(width: 10),
+                  ] else ...[
+                    const GuardiaBrandMark(size: 26),
+                    const SizedBox(width: 10),
+                  ],
                   Expanded(
                     child: Text(
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTypography.h2.copyWith(
-                        fontSize: 19,
-                        letterSpacing: -0.4,
+                      style: AppTypography.h1.copyWith(
+                        fontSize: 21,
+                        letterSpacing: -0.5,
                         color: palette.ink,
                       ),
                     ),
                   ),
-                  if (onOpenSettings != null) ...[
-                    const SizedBox(width: 8),
-                    Tooltip(
-                      message: 'Settings',
-                      child: SpringButton(
-                        onPressed: onOpenSettings,
-                        haptic: hapticsEnabled,
-                        borderRadius: BorderRadius.circular(11),
-                        semanticLabel: 'Settings',
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: palette.surface,
-                            borderRadius: BorderRadius.circular(11),
-                            border: Border.all(
-                              color: palette.lineStrong,
-                              width: palette.cardBorderWidth,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: PixelIcon(
-                            'settings',
-                            size: 18,
-                            color: palette.ink,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
                   if (onOpenHistory != null) ...[
                     const SizedBox(width: 8),
-                    Tooltip(
-                      message: 'History',
-                      child: SpringButton(
-                        onPressed: onOpenHistory,
-                        haptic: hapticsEnabled,
-                        borderRadius: BorderRadius.circular(11),
-                        semanticLabel: 'History',
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: palette.surface,
-                            borderRadius: BorderRadius.circular(11),
-                            border: Border.all(
-                              color: palette.lineStrong,
-                              width: palette.cardBorderWidth,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              PixelIcon(
-                                'clock',
-                                size: 18,
-                                color: palette.inkSoft,
-                              ),
-                              if (hasHistory)
-                                Positioned(
-                                  right: -3,
-                                  top: -3,
-                                  child: Container(
-                                    width: 8.5,
-                                    height: 8.5,
-                                    decoration: BoxDecoration(
-                                      color: palette.brand,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: palette.surface,
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
+                    _TopBarIconButton(
+                      iconName: 'clock',
+                      tooltip: 'History',
+                      showIndicatorDot: hasHistory,
+                      hapticsEnabled: hapticsEnabled,
+                      onPressed: onOpenHistory!,
+                    ),
+                  ],
+                  if (onOpenSettings != null) ...[
+                    const SizedBox(width: 8),
+                    _TopBarIconButton(
+                      iconName: 'settings',
+                      tooltip: 'Settings',
+                      hapticsEnabled: hapticsEnabled,
+                      onPressed: onOpenSettings!,
                     ),
                   ],
                 ],
@@ -794,276 +827,75 @@ class _MinimalCallGuardTopBar extends StatelessWidget {
   }
 }
 
-/// Airy idle centerpiece hero featuring a single `188px` circular `Start Call Guard`
-/// orb on a soft radar backdrop, followed by plain-language guidance and
-/// inline quick-action links.
-class _IdleCenterpieceHero extends StatelessWidget {
-  const _IdleCenterpieceHero({
-    required this.modelReady,
-    required this.orbAnimation,
-    required this.animated,
-    required this.isTaglish,
-    required this.isTogglingGuard,
-    required this.isScanningImage,
+class _TopBarIconButton extends StatelessWidget {
+  const _TopBarIconButton({
+    required this.iconName,
+    required this.tooltip,
     required this.hapticsEnabled,
-    required this.checkedChallengeCount,
-    required this.textScale,
-    required this.onStartGuard,
-    required this.onPickAndScanImage,
-    required this.onTapCallerTests,
+    required this.onPressed,
+    this.flipX = false,
+    this.showIndicatorDot = false,
   });
 
-  final bool modelReady;
-  final Animation<double> orbAnimation;
-  final bool animated;
-  final bool isTaglish;
-  final bool isTogglingGuard;
-  final bool isScanningImage;
+  final String iconName;
+  final String tooltip;
   final bool hapticsEnabled;
-  final int checkedChallengeCount;
-  final double textScale;
-  final VoidCallback onStartGuard;
-  final VoidCallback onPickAndScanImage;
-  final VoidCallback onTapCallerTests;
+  final VoidCallback onPressed;
+  final bool flipX;
+  final bool showIndicatorDot;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final double orbDiameter =
-        (188.0 * textScale.clamp(1.0, 1.16)).roundToDouble();
 
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: palette.surface,
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: const [0.0, 0.58, 1.0],
-          colors: [
-            Color.lerp(
-              palette.surface,
-              palette.brandTint,
-              palette.isDark ? 0.34 : 0.42,
-            )!,
-            palette.surface,
-            palette.surface,
-          ],
-        ),
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Tooltip(
+      message: tooltip,
+      child: SpringButton(
+        onPressed: onPressed,
+        haptic: hapticsEnabled,
+        borderRadius: AppRadius.borderPill,
+        semanticLabel: tooltip,
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: palette.surface,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: palette.showDefaultCardBorder
+                  ? palette.lineStrong
+                  : palette.line.withValues(alpha: 0.9),
+              width: palette.cardBorderWidth,
+            ),
+            boxShadow: palette.cardShadows,
+          ),
+          alignment: Alignment.center,
+          child: Stack(
+            clipBehavior: Clip.none,
             children: [
-              // 1. Airy Radar Backdrop + 188px Circular Start Detection Orb
-              SizedBox(
-                height: orbDiameter + 34,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: animated
-                            ? AnimatedBuilder(
-                                animation: orbAnimation,
-                                builder: (context, _) {
-                                  return CustomPaint(
-                                    painter: _OrbBackdropPainter(
-                                      palette: palette,
-                                      progress: orbAnimation.value,
-                                      orbRadius: orbDiameter / 2,
-                                    ),
-                                  );
-                                },
-                              )
-                            : CustomPaint(
-                                painter: _OrbBackdropPainter(
-                                  palette: palette,
-                                  progress: 0.25,
-                                  orbRadius: orbDiameter / 2,
-                                  staticMode: true,
-                                ),
-                              ),
-                      ),
-                    ),
-                    _DetectionOrbButton(
-                      diameter: orbDiameter,
-                      label: isTaglish
-                          ? 'Simulan ang Call Guard'
-                          : 'Start Call Guard',
-                      pillLabel: modelReady
-                          ? (isTaglish ? 'On-Device' : 'On-Device')
-                          : 'Preview',
-                      isLoading: isTogglingGuard,
-                      hapticsEnabled: hapticsEnabled,
-                      onPressed: onStartGuard,
-                    ),
-                  ],
-                ),
+              PixelIcon(
+                iconName,
+                size: 17.5,
+                color: palette.ink,
+                flipX: flipX,
               ),
-
-              // 2. Short Plain-Language Copy + Crisp Inline Link Actions
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 2, 20, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isTaglish
-                          ? 'Tukuyin ang deepfake sa video call'
-                          : 'Detect deepfakes during video calls',
-                      style: AppTypography.title.copyWith(
-                        fontSize: 17,
-                        height: 1.28,
-                        color: palette.ink,
+              if (showIndicatorDot)
+                Positioned(
+                  right: -2,
+                  top: -2,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: palette.riskLow,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: palette.surface,
+                        width: 1.5,
                       ),
                     ),
-                    const SizedBox(height: 5),
-                    Text(
-                      isTaglish
-                          ? 'Suriin kung gumagamit ng AI face-swap ang kausap mo sa Messenger, WhatsApp, Viber, o Zoom. Nasa memory lang ang frame at hindi nire-record.'
-                          : 'Check if the person on your video call is using an AI face-swap. Frames stay in memory and are never recorded.',
-                      style: AppTypography.bodySoft.copyWith(
-                        fontSize: 14.5,
-                        height: 1.44,
-                        color: palette.inkSoft,
-                      ),
-                    ),
-                    ListenableBuilder(
-                      listenable: ProEntitlement.instance,
-                      builder: (context, _) {
-                        final pro = ProEntitlement.instance;
-                        if (pro.isPro) return const SizedBox.shrink();
-                        final cap = ProEntitlement.deepfakeDailyCapFree;
-                        final remaining = pro.deepfakeRemainingToday;
-                        final exhausted = remaining <= 0;
-                        final accent =
-                            exhausted ? palette.riskHigh : palette.brand;
-                        final accentTint =
-                            exhausted ? palette.riskHighTint : palette.brandTint;
-                        final isLargeText =
-                            MediaQuery.textScalerOf(context).scale(14) >= 20;
-                        final unlockBtn = SecondaryButton(
-                          label: 'Unlock',
-                          leadingIcon: 'sparkles',
-                          minHeight: 36,
-                          fullWidth: isLargeText,
-                          onPressed: () => unawaited(showProPaywall(
-                            context,
-                            isTaglish: isTaglish,
-                          )),
-                        );
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: SurfaceCard(
-                            radius: AppRadius.md,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      width: 32,
-                                      height: 32,
-                                      decoration: BoxDecoration(
-                                        color: accentTint,
-                                        borderRadius: BorderRadius.circular(9),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: PixelIcon(
-                                        'sparkles',
-                                        size: 16,
-                                        color: accent,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            exhausted
-                                                ? (isTaglish
-                                                    ? 'Naubos na ang $cap libreng scan ngayong araw'
-                                                    : 'Today\'s $cap free scans are used up')
-                                                : (isTaglish
-                                                    ? '$remaining/$cap libreng scan na lang ngayon'
-                                                    : '$remaining of $cap free scans left today'),
-                                            style: AppTypography.label.copyWith(
-                                              fontSize: 13.5,
-                                              color: palette.ink,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 1),
-                                          Text(
-                                            isTaglish
-                                                ? 'Lifetime = unlimited'
-                                                : 'Lifetime = unlimited scans',
-                                            style: AppTypography.meta.copyWith(
-                                              fontSize: 11.5,
-                                              color: palette.muted,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (!isLargeText) ...[
-                                      const SizedBox(width: 8),
-                                      unlockBtn,
-                                    ],
-                                  ],
-                                ),
-                                if (isLargeText) ...[
-                                  const SizedBox(height: 10),
-                                  unlockBtn,
-                                ],
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 13),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SecondaryButton(
-                            label: isScanningImage
-                                ? (isTaglish
-                                    ? 'Sinusuri...'
-                                    : 'Scanning...')
-                                : (isTaglish
-                                    ? 'I-scan ang Screenshot'
-                                    : 'Scan a Screenshot'),
-                            leadingIcon: 'camera',
-                            minHeight: 46,
-                            onPressed:
-                                isScanningImage ? null : onPickAndScanImage,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: SecondaryButton(
-                            label: isTaglish
-                                ? 'Caller Tests ($checkedChallengeCount/4)'
-                                : 'Caller Tests ($checkedChallengeCount/4)',
-                            leadingIcon: 'list-checks',
-                            minHeight: 46,
-                            onPressed: onTapCallerTests,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -1072,14 +904,197 @@ class _IdleCenterpieceHero extends StatelessWidget {
   }
 }
 
-/// Large `188px` circular centerpiece detection button encircled by a vibrant
-/// brand-hue gradient ring with an inner emblem, bold CTA title, and soft
-/// status capsule (`On-Device` / `Preview`).
-class _DetectionOrbButton extends StatelessWidget {
-  const _DetectionOrbButton({
+/// Symmetrical, calm idle hero card centered around the animated sonar
+/// detection orb (`Start Call Guard` as the single dominant CTA), followed by
+/// balanced copy, a clean hairline secondary `Scan a Screenshot` button, and a
+/// whisper-quiet free-tier quota strip.
+class _IdleSonarHeroCard extends StatelessWidget {
+  const _IdleSonarHeroCard({
+    required this.modelReady,
+    required this.orbAnimation,
+    required this.animated,
+    required this.textScale,
+    required this.isTaglish,
+    required this.isTogglingGuard,
+    required this.isScanningImage,
+    required this.hapticsEnabled,
+    required this.onStartGuard,
+    required this.onPickAndScanImage,
+  });
+
+  final bool modelReady;
+  final Animation<double> orbAnimation;
+  final bool animated;
+  final double textScale;
+  final bool isTaglish;
+  final bool isTogglingGuard;
+  final bool isScanningImage;
+  final bool hapticsEnabled;
+  final VoidCallback onStartGuard;
+  final VoidCallback onPickAndScanImage;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final double orbDiameter =
+        (164.0 * textScale.clamp(1.0, 1.14)).roundToDouble();
+
+    return SurfaceCard(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      radius: AppRadius.xl,
+      elevated: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. Clean top hardware-style posture strip
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ProtectionStatusPill(
+                label: modelReady ? 'On-Device' : 'Preview',
+                tone: modelReady ? GuardiaTone.success : GuardiaTone.warning,
+                showDot: true,
+                compact: true,
+              ),
+              Text(
+                isTaglish
+                    ? 'Offline · Walang record'
+                    : 'Offline · Never recorded',
+                style: AppTypography.meta.copyWith(
+                  fontSize: 12,
+                  color: palette.muted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+
+          // 2. Animated Concentric Sonar Stage + Solid Carbon Primary Orb
+          SizedBox(
+            height: orbDiameter + 44,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: animated
+                        ? AnimatedBuilder(
+                            animation: orbAnimation,
+                            builder: (context, _) {
+                              return CustomPaint(
+                                painter: _SonarPulsePainter(
+                                  palette: palette,
+                                  progress: orbAnimation.value,
+                                  orbRadius: orbDiameter / 2,
+                                ),
+                              );
+                            },
+                          )
+                        : CustomPaint(
+                            painter: _SonarPulsePainter(
+                              palette: palette,
+                              progress: 0.35,
+                              orbRadius: orbDiameter / 2,
+                              staticMode: true,
+                            ),
+                          ),
+                  ),
+                ),
+                _SonarOrbButton(
+                  diameter: orbDiameter,
+                  label:
+                      isTaglish ? 'Simulan ang Call Guard' : 'Start Call Guard',
+                  hintLabel: isTaglish ? 'I-tap para bantayan' : 'Tap to scan',
+                  animation: orbAnimation,
+                  animated: animated,
+                  isLoading: isTogglingGuard,
+                  hapticsEnabled: hapticsEnabled,
+                  onPressed: onStartGuard,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+
+          // 3. Symmetrical centered headline & concise 2-line caption
+          Text(
+            isTaglish
+                ? 'Tukuyin ang deepfake sa video call'
+                : 'Detect deepfakes during video calls',
+            textAlign: TextAlign.center,
+            style: AppTypography.title.copyWith(
+              fontSize: 17.5,
+              letterSpacing: -0.4,
+              height: 1.22,
+              color: palette.ink,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: Text(
+                isTaglish
+                    ? 'Suriin ang AI face-swap sa Messenger, WhatsApp, Viber, o Zoom. Nasa memory lang ang frame.'
+                    : 'Spots AI face-swaps on Messenger, WhatsApp, Viber, or Zoom. Frames stay in memory.',
+                textAlign: TextAlign.center,
+                style: AppTypography.meta.copyWith(
+                  fontSize: 13,
+                  height: 1.44,
+                  color: palette.muted,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // 4. Clean hairline secondary CTA (never competes with the primary orb)
+          SecondaryButton(
+            label: isScanningImage
+                ? (isTaglish ? 'Sinusuri...' : 'Scanning...')
+                : (isTaglish ? 'I-scan ang Screenshot' : 'Scan a Screenshot'),
+            leadingIcon: 'camera',
+            minHeight: 46,
+            isLoading: isScanningImage,
+            onPressed: isScanningImage ? null : onPickAndScanImage,
+          ),
+
+          // 5. Whisper-quiet daily quota strip for free-tier users
+          ListenableBuilder(
+            listenable: ProEntitlement.instance,
+            builder: (context, _) {
+              final pro = ProEntitlement.instance;
+              if (pro.isPro) return const SizedBox.shrink();
+              return _QuotaFooterStrip(
+                remaining: pro.deepfakeRemainingToday,
+                cap: ProEntitlement.deepfakeDailyCapFree,
+                isTaglish: isTaglish,
+                hapticsEnabled: hapticsEnabled,
+                onUnlock: () => unawaited(
+                  showProPaywall(context, isTaglish: isTaglish),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Crisp, tactile circular centerpiece CTA (`palette.ctaFill`) with a subtle
+/// rotating scanner arc inside the rim — clean monochrome authority, zero pink
+/// blobs or neon halos.
+class _SonarOrbButton extends StatelessWidget {
+  const _SonarOrbButton({
     required this.diameter,
     required this.label,
-    required this.pillLabel,
+    required this.hintLabel,
+    required this.animation,
+    required this.animated,
     required this.isLoading,
     required this.hapticsEnabled,
     required this.onPressed,
@@ -1087,119 +1102,105 @@ class _DetectionOrbButton extends StatelessWidget {
 
   final double diameter;
   final String label;
-  final String pillLabel;
+  final String hintLabel;
+  final Animation<double> animation;
+  final bool animated;
   final bool isLoading;
   final bool hapticsEnabled;
   final VoidCallback onPressed;
 
-  List<Color> _ringGradientColors(AppPalette palette) {
-    return switch (palette.id) {
-      AppThemeId.sage => const [
-          Color(0xFF121316),
-          Color(0xFF454852),
-          Color(0xFFD4D2CB),
-          Color(0xFF1E2026),
-          Color(0xFF121316),
-        ],
-      AppThemeId.manila => const [
-          Color(0xFF231F1D),
-          Color(0xFF57504B),
-          Color(0xFFD7CCC0),
-          Color(0xFF2E2926),
-          Color(0xFF231F1D),
-        ],
-      AppThemeId.gabi => const [
-          Color(0xFFFAFAFA),
-          Color(0xFF7A7A86),
-          Color(0xFF24242B),
-          Color(0xFFD0D0DA),
-          Color(0xFFFAFAFA),
-        ],
-      AppThemeId.araw => const [
-          Color(0xFF000000),
-          Color(0xFF666670),
-          Color(0xFF000000),
-        ],
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final ringColors = _ringGradientColors(palette);
-    final pillTextColor =
-        palette.isDark ? palette.brandLight : palette.brandDark;
 
     return SpringButton(
       onPressed: isLoading ? null : onPressed,
       enabled: !isLoading,
       haptic: hapticsEnabled,
-      scaleDown: 0.965,
+      scaleDown: 0.96,
       borderRadius: AppRadius.borderPill,
       child: Container(
         width: diameter,
         height: diameter,
         decoration: BoxDecoration(
-          color: palette.surface,
+          color: palette.ctaFill,
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: palette.brand.withValues(
-                alpha: palette.isDark ? 0.24 : 0.14,
-              ),
+              color: palette.isDark
+                  ? Colors.black.withValues(alpha: 0.45)
+                  : palette.ink.withValues(alpha: 0.18),
               blurRadius: 24,
-              spreadRadius: 1,
-              offset: const Offset(0, 8),
+              spreadRadius: -2,
+              offset: const Offset(0, 10),
             ),
-            ...palette.elevatedShadows,
+            ...palette.cardShadows,
           ],
           border: Border.all(
-            color: palette.isDark ? palette.lineStrong : Colors.white,
-            width: 3.5,
+            color: palette.isDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : palette.surface,
+            width: 3,
           ),
         ),
-        child: CustomPaint(
-          painter: _OrbRingPainter(
-            colors: ringColors,
-            strokeWidth: 5.5,
-            inset: 4.5,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: Center(
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            // Precision animated scanner sweep arc inset cleanly inside the orb
+            Positioned.fill(
+              child: IgnorePointer(
+                child: animated
+                    ? AnimatedBuilder(
+                        animation: animation,
+                        builder: (context, _) {
+                          return CustomPaint(
+                            painter: _OrbScannerArcPainter(
+                              inkColor: palette.ctaInk,
+                              progress: animation.value,
+                            ),
+                          );
+                        },
+                      )
+                    : CustomPaint(
+                        painter: _OrbScannerArcPainter(
+                          inkColor: palette.ctaInk,
+                          progress: 0.15,
+                        ),
+                      ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 146),
+                  constraints: const BoxConstraints(maxWidth: 132),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (isLoading)
                         SizedBox(
-                          width: 32,
-                          height: 32,
+                          width: 28,
+                          height: 28,
                           child: CircularProgressIndicator(
-                            strokeWidth: 2.6,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              palette.brand,
-                            ),
+                            strokeWidth: 2.4,
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(palette.ctaInk),
                           ),
                         )
                       else
                         Container(
-                          width: 46,
-                          height: 46,
+                          width: 42,
+                          height: 42,
                           decoration: BoxDecoration(
-                            color: palette.brandTint.withValues(
-                              alpha: palette.isDark ? 0.9 : 0.72,
-                            ),
+                            color: palette.ctaInk.withValues(alpha: 0.12),
                             shape: BoxShape.circle,
                           ),
                           alignment: Alignment.center,
                           child: PixelIcon(
                             'scan-face',
-                            size: 25,
-                            color: palette.brand,
+                            size: 22,
+                            color: palette.ctaInk,
                           ),
                         ),
                       const SizedBox(height: 10),
@@ -1208,35 +1209,21 @@ class _DetectionOrbButton extends StatelessWidget {
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         style: AppTypography.h2.copyWith(
-                          fontSize: 16.5,
-                          height: 1.18,
+                          fontSize: 15.5,
+                          height: 1.16,
                           letterSpacing: -0.35,
-                          color: palette.ink,
+                          color: palette.ctaInk,
                         ),
                       ),
-                      const SizedBox(height: 7),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 3.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.brandTint,
-                          borderRadius: AppRadius.borderPill,
-                          border: palette.showDefaultCardBorder
-                              ? Border.all(
-                                  color: palette.brandBorder,
-                                  width: 0.75,
-                                )
-                              : null,
-                        ),
-                        child: Text(
-                          pillLabel,
-                          style: AppTypography.label.copyWith(
-                            fontSize: 11.5,
-                            height: 1.15,
-                            color: pillTextColor,
-                          ),
+                      const SizedBox(height: 4),
+                      Text(
+                        hintLabel,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        style: AppTypography.meta.copyWith(
+                          fontSize: 11,
+                          height: 1.2,
+                          color: palette.ctaInk.withValues(alpha: 0.65),
                         ),
                       ),
                     ],
@@ -1244,55 +1231,69 @@ class _DetectionOrbButton extends StatelessWidget {
                 ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _OrbRingPainter extends CustomPainter {
-  const _OrbRingPainter({
-    required this.colors,
-    required this.strokeWidth,
-    required this.inset,
+/// Subtle inset scanner rim + smooth rotating arc inside the detection orb.
+class _OrbScannerArcPainter extends CustomPainter {
+  const _OrbScannerArcPainter({
+    required this.inkColor,
+    required this.progress,
   });
 
-  final List<Color> colors;
-  final double strokeWidth;
-  final double inset;
+  final Color inkColor;
+  final double progress;
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = (math.min(size.width, size.height) / 2) - inset;
-    if (radius <= 4) return;
+    final radius = (math.min(size.width, size.height) / 2) - 8.5;
+    if (radius <= 6) return;
 
+    // Ultra-fine static calibration track
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = inkColor.withValues(alpha: 0.12)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..isAntiAlias = true,
+    );
+
+    // Smooth rotating scanner arc (1 full rotation per 2.8s cycle)
+    final startAngle = (progress * math.pi * 2) - (math.pi / 2);
+    const sweepAngle = math.pi * 0.42;
     final rect = Rect.fromCircle(center: center, radius: radius);
-    final paint = Paint()
-      ..shader = SweepGradient(
-        colors: colors,
-        transform: const GradientRotation(-math.pi / 2),
-      ).createShader(rect)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..isAntiAlias = true;
-
-    canvas.drawCircle(center, radius, paint);
+    canvas.drawArc(
+      rect,
+      startAngle,
+      sweepAngle,
+      false,
+      Paint()
+        ..color = inkColor.withValues(alpha: 0.55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.75
+        ..strokeCap = StrokeCap.round
+        ..isAntiAlias = true,
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _OrbRingPainter oldDelegate) {
-    return oldDelegate.strokeWidth != strokeWidth ||
-        oldDelegate.inset != inset ||
-        oldDelegate.colors != colors;
+  bool shouldRepaint(covariant _OrbScannerArcPainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.inkColor != inkColor;
   }
 }
 
-/// Delicate concentric sonar rings and soft architectural micro-accents around
-/// the centered detection orb (zero visual clutter, reduced-motion safe).
-class _OrbBackdropPainter extends CustomPainter {
-  const _OrbBackdropPainter({
+/// Clean concentric breathing sonar rings radiating smoothly from the orb
+/// (zero decorative rectangles or confetti clutter).
+class _SonarPulsePainter extends CustomPainter {
+  const _SonarPulsePainter({
     required this.palette,
     required this.progress,
     required this.orbRadius,
@@ -1307,16 +1308,33 @@ class _OrbBackdropPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
+    final maxExpand =
+        math.min(size.width, size.height) / 2 - orbRadius - 4;
+    final expand = maxExpand.clamp(18.0, 44.0);
 
-    // 1. Gentle breathing sonar pulse ring outside the circular medallion
+    // Subtle steady resting ring just outside the orb
+    canvas.drawCircle(
+      center,
+      orbRadius + 7,
+      Paint()
+        ..color = palette.brand.withValues(
+          alpha: palette.isDark ? 0.14 : 0.08,
+        )
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..isAntiAlias = true,
+    );
+
+    // 2 staggered smooth expanding sonar rings
     for (var i = 0; i < 2; i++) {
       final phase =
-          staticMode ? (0.28 + i * 0.34) : ((progress + i * 0.5) % 1.0);
+          staticMode ? (0.30 + i * 0.40) : ((progress + i * 0.5) % 1.0);
       final eased = Curves.easeOutCubic.transform(phase);
-      final radius = orbRadius + 8 + (38 * eased);
+      final radius = orbRadius + 6 + (expand * eased);
+      final baseAlpha = palette.isDark ? 0.28 : 0.22;
       final alpha = staticMode
-          ? (0.14 - i * 0.05)
-          : ((1.0 - eased) * (palette.isDark ? 0.24 : 0.18)).clamp(0.0, 0.24);
+          ? (baseAlpha * (1.0 - phase) * 0.9)
+          : ((1.0 - eased) * baseAlpha).clamp(0.0, baseAlpha);
 
       canvas.drawCircle(
         center,
@@ -1324,72 +1342,14 @@ class _OrbBackdropPainter extends CustomPainter {
         Paint()
           ..color = palette.brand.withValues(alpha: alpha)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2
+          ..strokeWidth = 1.35
           ..isAntiAlias = true,
-      );
-    }
-
-    // 2. Subtle floating soft-tinted geometric micro-tiles flanking the orb
-    if (size.width >= 300) {
-      final tileAlpha = palette.isDark ? 0.14 : 0.55;
-      final accentAlpha = palette.isDark ? 0.12 : 0.14;
-      final softFill =
-          Paint()..color = palette.brandTint.withValues(alpha: tileAlpha);
-      final warmAccentFill =
-          Paint()..color = palette.brand.withValues(alpha: accentAlpha);
-
-      // Left cluster
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset(center.dx - orbRadius - 36, center.dy - 14),
-            width: 30,
-            height: 24,
-          ),
-          const Radius.circular(7),
-        ),
-        softFill,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset(center.dx - orbRadius - 20, center.dy + 34),
-            width: 16,
-            height: 16,
-          ),
-          const Radius.circular(5),
-        ),
-        warmAccentFill,
-      );
-
-      // Right cluster
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset(center.dx + orbRadius + 34, center.dy - 24),
-            width: 22,
-            height: 22,
-          ),
-          const Radius.circular(6),
-        ),
-        softFill,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset(center.dx + orbRadius + 28, center.dy + 26),
-            width: 26,
-            height: 20,
-          ),
-          const Radius.circular(6),
-        ),
-        warmAccentFill,
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _OrbBackdropPainter oldDelegate) {
+  bool shouldRepaint(covariant _SonarPulsePainter oldDelegate) {
     return oldDelegate.progress != progress ||
         oldDelegate.orbRadius != orbRadius ||
         oldDelegate.staticMode != staticMode ||
@@ -1397,11 +1357,149 @@ class _OrbBackdropPainter extends CustomPainter {
   }
 }
 
-/// Active Live / One-Shot Photo Forensic Console:
-/// Two-tone [GuardiaVerdictHeader] + biometric [FaceRegionOverlay] viewfinder +
-/// [SegmentedRiskMeter] + 3-column [BentoMetricStrip] + Stop/Scan actions.
-class _ForensicVerdictConsole extends StatelessWidget {
-  const _ForensicVerdictConsole({
+class _QuotaFooterStrip extends StatelessWidget {
+  const _QuotaFooterStrip({
+    required this.remaining,
+    required this.cap,
+    required this.isTaglish,
+    required this.hapticsEnabled,
+    required this.onUnlock,
+  });
+
+  final int remaining;
+  final int cap;
+  final bool isTaglish;
+  final bool hapticsEnabled;
+  final VoidCallback onUnlock;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final exhausted = remaining <= 0;
+    final clamped = remaining.clamp(0, cap);
+    final accent = exhausted ? palette.riskHigh : palette.riskLow;
+    final labelText = exhausted
+        ? (isTaglish
+            ? 'Naubos na ang $cap libreng scan ngayon'
+            : '$cap of $cap free scans used today')
+        : (isTaglish
+            ? '$clamped / $cap libreng scan na lang ngayon'
+            : '$clamped / $cap free scans left today');
+
+    final unlockChip = SpringButton(
+      onPressed: onUnlock,
+      haptic: hapticsEnabled,
+      borderRadius: AppRadius.borderPill,
+      semanticLabel: 'Unlock Lifetime',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: exhausted ? palette.riskHighTint : palette.tint,
+          borderRadius: AppRadius.borderPill,
+          border: Border.all(
+            color: exhausted ? palette.riskHighBorder : palette.line,
+            width: palette.cardBorderWidth,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PixelIcon(
+              'sparkles',
+              size: 12.5,
+              color: exhausted ? palette.riskHigh : palette.ink,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              'Unlock',
+              style: AppTypography.label.copyWith(
+                fontSize: 12,
+                color: exhausted ? palette.riskHigh : palette.ink,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final statusColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          labelText,
+          style: AppTypography.meta.copyWith(
+            fontSize: 12,
+            color: exhausted ? palette.riskHigh : palette.muted,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          width: 148,
+          child: Row(
+            children: List.generate(cap, (index) {
+              final filled = index < clamped;
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: index < cap - 1 ? 3 : 0),
+                  child: Container(
+                    height: 3.5,
+                    decoration: BoxDecoration(
+                      color: filled ? accent : palette.tintStrong,
+                      borderRadius: AppRadius.borderPill,
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Container(
+        padding: const EdgeInsets.only(top: 12),
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: palette.line, width: 1),
+          ),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isLargeText =
+                MediaQuery.textScalerOf(context).scale(14) >= 19.5;
+            if (isLargeText || constraints.maxWidth < 260) {
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [statusColumn, unlockChip],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: statusColumn),
+                const SizedBox(width: 12),
+                unlockChip,
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Clean unified Active Live / Photo Scan card on `palette.surface`:
+/// status strip + ambient-framed [FaceRegionOverlay] + crisp verdict header +
+/// 10-segment risk meter + non-truncating 3-column metrics + actions.
+class _ActiveScanCard extends StatelessWidget {
+  const _ActiveScanCard({
     required this.visual,
     required this.isRunning,
     required this.isOneShotResult,
@@ -1433,184 +1531,279 @@ class _ForensicVerdictConsole extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final onDangerInk = palette.isDark ? palette.canvas : Colors.white;
+    final isLargeText = MediaQuery.textScalerOf(context).scale(14) >= 20;
     final framesCount = update?.framesAnalyzed ?? 0;
 
-    final String eyebrow = isRunning
+    final String statusText = isRunning
         ? '${isTaglish ? 'LIVE NA BANTAY' : 'LIVE GUARD'}'
             '${framesCount > 0 ? ' · $framesCount ${framesCount == 1 ? 'FRAME' : 'FRAMES'}' : ''}'
         : (isTaglish ? 'SURI NG LARAWAN' : 'PHOTO SCAN');
 
-    final Widget? clearTrailing = (isOneShotResult && !isRunning)
-        ? SpringButton(
-            onPressed: onClearOneShot,
-            haptic: hapticsEnabled,
-            borderRadius: AppRadius.borderPill,
-            semanticLabel: isTaglish ? 'Burahin' : 'Clear',
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.16),
-                borderRadius: AppRadius.borderPill,
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.26),
-                  width: 0.75,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const PixelIcon(
-                    'x-circle',
-                    size: 13,
-                    color: Colors.white,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    isTaglish ? 'Burahin' : 'Clear',
-                    style: AppTypography.label.copyWith(
-                      fontSize: 12,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
+    final previewPath = update?.previewImagePath?.trim();
+    final hasPreview = previewPath != null && previewPath.isNotEmpty;
+    final clearLabel = isTaglish ? 'Burahin' : 'Clear';
+
+    final titleColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          visual.label,
+          style: AppTypography.h2.copyWith(
+            fontSize: 20,
+            letterSpacing: -0.45,
+            color: palette.ink,
+          ),
+        ),
+        const SizedBox(height: 1),
+        Text(
+          isRunning
+              ? (isTaglish ? 'Live na pagsusuri' : 'Live video analysis')
+              : (isTaglish ? 'Resulta ng larawan' : 'Photo scan result'),
+          style: AppTypography.meta.copyWith(
+            fontSize: 12,
+            color: palette.muted,
+          ),
+        ),
+      ],
+    );
+
+    final Widget? scoreText = visual.hasReading
+        ? Text(
+            '$syntheticPercent%',
+            style: AppTypography.monoScore.copyWith(
+              fontSize: 24,
+              color: visual.accent,
             ),
           )
         : null;
 
     return SurfaceCard(
-      padding: EdgeInsets.zero,
-      elevated: true,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       radius: AppRadius.xl,
+      elevated: true,
+      accentTopBorder: visual.hasReading ? visual.accent : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          GuardiaVerdictHeader(
-            color: visual.bannerColor,
-            eyebrow: eyebrow,
-            title: visual.label,
-            scoreLabel: visual.hasReading ? '$syntheticPercent%' : null,
-            iconName: visual.iconName,
-            trailing: clearTrailing,
-            topRadius: AppRadius.xl,
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Full-width Biometric Neural Face Viewfinder
-                FaceRegionOverlay(
-                  verdict: update?.verdict ?? 'no_face',
-                  faceDetected: update?.faceDetected ?? false,
-                  syntheticPercent: syntheticPercent,
-                  faceBox: update?.faceBox,
-                  cropBox: update?.cropBox,
-                  imageWidth: update?.imageWidth ?? 0,
-                  imageHeight: update?.imageHeight ?? 0,
-                  regionLabel: update?.regionLabel ?? '',
-                  captureScope: update?.captureScope ??
-                      (isRunning ? '' : 'Photo / Screenshot'),
-                  previewImagePath: update?.previewImagePath,
-                  isLive: isRunning,
-                  isTaglish: isTaglish,
-                  maxHeight: 208,
-                ),
-                const SizedBox(height: 14),
-
+          // 1. Top status eyebrow + contextual Clear action
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ProtectionStatusPill(
+                label: statusText,
+                tone: isRunning || visual.hasReading
+                    ? visual.tone
+                    : GuardiaTone.neutral,
+                pulsing: isRunning,
+                showDot: true,
+                compact: true,
+              ),
+              if (isOneShotResult && !isRunning)
+                SpringButton(
+                  onPressed: onClearOneShot,
+                  haptic: hapticsEnabled,
+                  borderRadius: AppRadius.borderPill,
+                  semanticLabel: clearLabel,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceMuted,
+                      borderRadius: AppRadius.borderPill,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        PixelIcon(
+                          'x-circle',
+                          size: 12.5,
+                          color: palette.inkSoft,
+                        ),
+                        const SizedBox(width: 4.5),
+                        Text(
+                          clearLabel,
+                          style: AppTypography.label.copyWith(
+                            fontSize: 12,
+                            color: palette.inkSoft,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
                 Text(
-                  visual.guidance,
-                  style: AppTypography.bodySoft.copyWith(
-                    fontSize: 13.5,
-                    height: 1.44,
-                    color: palette.inkSoft,
+                  isTaglish ? 'Lokal · On-Device' : 'On-Device',
+                  style: AppTypography.monoSmall.copyWith(
+                    fontSize: 10.5,
+                    letterSpacing: 0.25,
+                    color: palette.muted,
                   ),
                 ),
-                const SizedBox(height: 14),
+            ],
+          ),
+          const SizedBox(height: 10),
 
-                if (visual.hasReading)
-                  SegmentedRiskMeter(
-                    label: isTaglish ? 'PANGANIB NA PEKE' : 'SYNTHETIC RISK',
-                    score: syntheticPercent,
-                    riskLevel: visual.riskLevel,
-                    compact: true,
-                  )
-                else
-                  _LiveStandbyMeter(
-                    label: isTaglish ? 'PANGANIB NA PEKE' : 'SYNTHETIC RISK',
-                    accent: visual.accent,
-                  ),
-                const SizedBox(height: 14),
+          // 2. Clean ambient-framed biometric face viewfinder
+          FaceRegionOverlay(
+            verdict: update?.verdict ?? 'no_face',
+            faceDetected: update?.faceDetected ?? false,
+            syntheticPercent: syntheticPercent,
+            faceBox: update?.faceBox,
+            cropBox: update?.cropBox,
+            imageWidth: update?.imageWidth ?? 0,
+            imageHeight: update?.imageHeight ?? 0,
+            regionLabel: update?.regionLabel ?? '',
+            captureScope: update?.captureScope ??
+                (isRunning ? '' : 'Photo / Screenshot'),
+            previewImagePath: update?.previewImagePath,
+            isLive: isRunning,
+            isTaglish: isTaglish,
+            maxHeight: 184,
+            onImageTap: hasPreview
+                ? () => showCallGuardFullscreenImage(
+                      context: context,
+                      imagePath: previewPath,
+                      caption: '${visual.label} · $statusText',
+                    )
+                : null,
+          ),
+          const SizedBox(height: 12),
 
-                BentoMetricStrip(
-                  tinted: true,
-                  radius: AppRadius.md,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  animateCountUp: false,
-                  items: [
-                    BentoMetricItem(
-                      label: 'Face Deepfake',
-                      value: update != null
-                          ? '${update!.faceDeepfakePercent}%'
-                          : '--',
-                      tone: (update?.faceDeepfakePercent ?? 0) >= 60
-                          ? GuardiaTone.danger
-                          : ((update?.faceDeepfakePercent ?? 0) >= 35
-                              ? GuardiaTone.warning
-                              : null),
+          // 3. Crisp editorial verdict row (single bold % readout, no banner slop)
+          if (isLargeText)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    TintedIconBadge(
+                      iconName: visual.iconName,
+                      size: 38,
+                      iconSize: 19,
+                      tone: visual.tone,
                     ),
-                    BentoMetricItem(
-                      label: 'AI Video',
-                      value:
-                          update != null ? '${update!.aiVideoPercent}%' : '--',
-                      tone: (update?.aiVideoPercent ?? 0) >= 60
-                          ? GuardiaTone.danger
-                          : ((update?.aiVideoPercent ?? 0) >= 35
-                              ? GuardiaTone.warning
-                              : null),
-                    ),
-                    BentoMetricItem(
-                      label: isTaglish ? 'Bilis' : 'Latency',
-                      value: update != null ? '${update!.latencyMs} ms' : '--',
-                    ),
+                    const SizedBox(width: 11),
+                    Expanded(child: titleColumn),
                   ],
                 ),
-                const SizedBox(height: 16),
-
-                PrimaryButton(
-                  label: isRunning
-                      ? (isTaglish
-                          ? 'Ihinto ang Call Guard'
-                          : 'Stop Call Guard')
-                      : (isTaglish
-                          ? 'Simulan ang Call Guard'
-                          : 'Start Call Guard'),
-                  leadingIcon: isRunning ? 'x-circle' : 'video',
-                  minHeight: 50,
-                  isLoading: isTogglingGuard,
-                  backgroundColor: isRunning ? palette.riskHigh : null,
-                  foregroundColor: isRunning ? onDangerInk : null,
-                  onPressed: onToggleGuard,
+                if (scoreText != null) ...[
+                  const SizedBox(height: 8),
+                  scoreText,
+                ],
+              ],
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                TintedIconBadge(
+                  iconName: visual.iconName,
+                  size: 40,
+                  iconSize: 19,
+                  tone: visual.tone,
                 ),
-                const SizedBox(height: 9),
-
-                SecondaryButton(
-                  label: isScanningImage
-                      ? (isTaglish
-                          ? 'Sinusuri ang larawan...'
-                          : 'Scanning photo...')
-                      : (isTaglish
-                          ? 'I-scan ang Screenshot'
-                          : 'Scan a Screenshot'),
-                  leadingIcon: 'camera',
-                  minHeight: 44,
-                  onPressed: isScanningImage ? null : onPickAndScanImage,
-                ),
+                const SizedBox(width: 11),
+                Expanded(child: titleColumn),
+                if (scoreText != null) ...[
+                  const SizedBox(width: 10),
+                  scoreText,
+                ],
               ],
             ),
+          const SizedBox(height: 8),
+
+          Text(
+            visual.guidance,
+            style: AppTypography.bodySoft.copyWith(
+              fontSize: 13.5,
+              height: 1.42,
+              color: palette.inkSoft,
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 4. Clean 10-segment risk bar without duplicated score number
+          if (visual.hasReading)
+            SegmentedRiskMeter(
+              label: isTaglish ? 'PANGANIB NA PEKE' : 'SYNTHETIC RISK',
+              score: syntheticPercent,
+              riskLevel: visual.riskLevel,
+              compact: true,
+              showScore: false,
+              trailingLabel: visual.shortBadge,
+            )
+          else
+            _LiveStandbyMeter(
+              label: isTaglish ? 'PANGANIB NA PEKE' : 'SYNTHETIC RISK',
+              accent: visual.accent,
+            ),
+          const SizedBox(height: 12),
+
+          // 5. Crisp 3-column metrics with zero label truncation
+          BentoMetricStrip(
+            tinted: true,
+            radius: AppRadius.md,
+            padding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 10,
+            ),
+            animateCountUp: false,
+            items: [
+              BentoMetricItem(
+                label: isTaglish ? 'Mukha AI' : 'Face Swap',
+                value: update != null ? '${update!.faceDeepfakePercent}%' : '--',
+                tone: (update?.faceDeepfakePercent ?? 0) >= 60
+                    ? GuardiaTone.danger
+                    : ((update?.faceDeepfakePercent ?? 0) >= 35
+                        ? GuardiaTone.warning
+                        : null),
+              ),
+              BentoMetricItem(
+                label: 'AI Video',
+                value: update != null ? '${update!.aiVideoPercent}%' : '--',
+                tone: (update?.aiVideoPercent ?? 0) >= 60
+                    ? GuardiaTone.danger
+                    : ((update?.aiVideoPercent ?? 0) >= 35
+                        ? GuardiaTone.warning
+                        : null),
+              ),
+              BentoMetricItem(
+                label: isTaglish ? 'Bilis' : 'Latency',
+                value: update != null ? '${update!.latencyMs} ms' : '--',
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // 6. Balanced Primary + Secondary action controls
+          PrimaryButton(
+            label: isRunning
+                ? (isTaglish ? 'Ihinto ang Call Guard' : 'Stop Call Guard')
+                : (isTaglish ? 'Simulan ang Call Guard' : 'Start Call Guard'),
+            leadingIcon: isRunning ? 'stop-circle' : 'video',
+            minHeight: 48,
+            isLoading: isTogglingGuard,
+            backgroundColor: isRunning ? palette.riskHigh : null,
+            foregroundColor: isRunning ? onDangerInk : null,
+            onPressed: onToggleGuard,
+          ),
+          const SizedBox(height: 8),
+          SecondaryButton(
+            label: isScanningImage
+                ? (isTaglish ? 'Sinusuri ang larawan...' : 'Scanning photo...')
+                : (isTaglish ? 'I-scan ang Screenshot' : 'Scan a Screenshot'),
+            leadingIcon: 'camera',
+            minHeight: 44,
+            isLoading: isScanningImage,
+            onPressed: isScanningImage ? null : onPickAndScanImage,
           ),
         ],
       ),
@@ -1643,12 +1836,12 @@ class _LiveStandbyMeter extends StatelessWidget {
             children: [
               Text(
                 label.toUpperCase(),
-                style: AppTypography.eyebrow.copyWith(color: accent),
+                style: AppTypography.eyebrow.copyWith(color: palette.muted),
               ),
               Text(
                 '--%',
                 style: AppTypography.monoScore.copyWith(
-                  fontSize: 19,
+                  fontSize: 18,
                   color: palette.muted,
                 ),
               ),
@@ -1679,66 +1872,91 @@ class _LiveStandbyMeter extends StatelessWidget {
   }
 }
 
-/// Clean full-width hairline row (zero boxy card!) with label + `ⓘ` primer
-/// button on the left and compact status chip + native `Switch.adaptive` on
-/// the right.
-class _FloatingButtonHairlineRow extends StatelessWidget {
-  const _FloatingButtonHairlineRow({
+/// Clean grouped card for enabling the Floating Deepfake Bubble shortcut.
+/// Single clear toggle control (no redundant Allow chip beside an off switch).
+class _FloatingBubbleCard extends StatelessWidget {
+  const _FloatingBubbleCard({
+    required this.enabled,
+    required this.hidden,
     required this.hasOverlayPermission,
-    required this.isRequesting,
+    required this.busy,
     required this.isTaglish,
     required this.hapticsEnabled,
-    required this.stackControls,
     required this.onToggle,
     required this.onTapInfo,
   });
 
+  final bool enabled;
+  final bool hidden;
   final bool hasOverlayPermission;
-  final bool isRequesting;
+  final bool busy;
   final bool isTaglish;
   final bool hapticsEnabled;
-  final bool stackControls;
   final VoidCallback onToggle;
   final VoidCallback onTapInfo;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16.0;
+    final stackControls = textScale > 1.5;
 
-    final Widget labelCluster = Row(
+    final bool needsPermission = enabled && !hasOverlayPermission;
+    final bool isActiveOverlay = enabled && hasOverlayPermission && !hidden;
+
+    final infoLabel =
+        isTaglish ? 'Tungkol sa floating bubble' : 'About the floating bubble';
+    final String subtitle;
+    if (needsPermission) {
+      subtitle = isTaglish
+          ? 'Kailangan ng overlay permission — i-tap para payagan'
+          : 'Overlay permission required — tap to allow';
+    } else if (enabled && hidden) {
+      subtitle = isTaglish
+          ? 'Nakatago · I-tap ang notification para ipakita'
+          : 'Hidden · Tap notification to show';
+    } else if (enabled) {
+      subtitle = isTaglish
+          ? 'Aktibo sa ibabaw ng ibang apps · I-tap ang bubble'
+          : 'Active over other apps · Tap bubble during a call';
+    } else {
+      subtitle = isTaglish
+          ? 'Mabilisang shortcut sa ibabaw ng Messenger, WhatsApp, o Zoom'
+          : 'Quick-scan shortcut floating over video calls';
+    }
+
+    final GuardiaTone badgeTone = needsPermission
+        ? GuardiaTone.warning
+        : (isActiveOverlay ? GuardiaTone.success : GuardiaTone.brand);
+
+    final titleRow = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Flexible(
           child: Text(
-            isTaglish
-                ? 'Floating Pill sa Video Call'
-                : 'Floating Pill Over Calls',
+            'Floating Bubble',
             style: AppTypography.label.copyWith(
               fontSize: 15,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w700,
               color: palette.ink,
             ),
           ),
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 2),
         Tooltip(
-          message: isTaglish
-              ? 'Tungkol sa floating pill'
-              : 'About floating button',
+          message: infoLabel,
           child: SpringButton(
             onPressed: onTapInfo,
             haptic: hapticsEnabled,
             borderRadius: AppRadius.borderPill,
-            semanticLabel: isTaglish
-                ? 'Impormasyon sa floating pill'
-                : 'Floating pill info',
+            semanticLabel: infoLabel,
             child: SizedBox(
-              width: 32,
-              height: 32,
+              width: 30,
+              height: 30,
               child: Center(
                 child: PixelIcon(
                   'info',
-                  size: 16,
+                  size: 15,
                   color: palette.muted,
                 ),
               ),
@@ -1748,93 +1966,97 @@ class _FloatingButtonHairlineRow extends StatelessWidget {
       ],
     );
 
-    final Widget statusAction = hasOverlayPermission
-        ? ProtectionStatusPill(
-            label: isTaglish ? 'Naka-on' : 'Enabled',
-            iconName: 'check',
-            tone: GuardiaTone.success,
-            showDot: false,
-            compact: true,
-          )
-        : SpringButton(
-            onPressed: isRequesting ? null : onToggle,
-            enabled: !isRequesting,
-            haptic: hapticsEnabled,
-            borderRadius: AppRadius.borderPill,
-            semanticLabel: isTaglish ? 'Payagan' : 'Allow',
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: palette.brandTint,
-                borderRadius: AppRadius.borderPill,
-              ),
-              child: Text(
-                isTaglish ? 'Payagan' : 'Allow',
-                style: AppTypography.label.copyWith(
-                  fontSize: 12,
-                  color:
-                      palette.isDark ? palette.brandLight : palette.brandDark,
-                ),
-              ),
-            ),
-          );
-
-    final Widget switchControl = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        statusAction,
-        const SizedBox(width: 6),
-        SizedBox(
-          height: 36,
-          child: Switch.adaptive(
-            value: hasOverlayPermission,
-            onChanged: isRequesting ? null : (_) => onToggle(),
-          ),
-        ),
-      ],
+    final switchWidget = Switch.adaptive(
+      value: enabled && hasOverlayPermission,
+      onChanged: busy ? null : (_) => onToggle(),
     );
 
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: palette.surface,
-        border: Border.symmetric(
-          horizontal: BorderSide(
-            color: palette.line,
-            width: palette.cardBorderWidth,
-          ),
-        ),
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            child: stackControls
-                ? Column(
+    final cardContent = Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      child: stackControls
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    TintedIconBadge(
+                      iconName: 'layers',
+                      size: 40,
+                      iconSize: 19,
+                      tone: badgeTone,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: titleRow),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  subtitle,
+                  style: AppTypography.meta.copyWith(
+                    fontSize: 12.5,
+                    color: palette.muted,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: switchWidget,
+                ),
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                TintedIconBadge(
+                  iconName: 'layers',
+                  size: 40,
+                  iconSize: 19,
+                  tone: badgeTone,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      labelCluster,
-                      const SizedBox(height: 6),
-                      switchControl,
-                    ],
-                  )
-                : Row(
-                    children: [
-                      Expanded(child: labelCluster),
-                      const SizedBox(width: 10),
-                      switchControl,
+                      titleRow,
+                      Text(
+                        subtitle,
+                        style: AppTypography.meta.copyWith(
+                          fontSize: 12.5,
+                          height: 1.35,
+                          color: palette.muted,
+                        ),
+                      ),
                     ],
                   ),
-          ),
-        ),
+                ),
+                const SizedBox(width: 8),
+                switchWidget,
+              ],
+            ),
+    );
+
+    return SurfaceCard(
+      padding: EdgeInsets.zero,
+      radius: AppRadius.lg,
+      child: ClipRRect(
+        borderRadius: AppRadius.borderLg,
+        child: needsPermission
+            ? Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: busy ? null : onToggle,
+                  child: cardContent,
+                ),
+              )
+            : cardContent,
       ),
     );
   }
 }
 
-/// Open-canvas history section showing recent Call & Photo scans, or a calm
-/// lightweight empty state when no scans have been recorded yet.
+/// Recent Call & Photo scans section with designed empty and populated cards.
 class _RecentCallScansSection extends StatelessWidget {
   const _RecentCallScansSection({
     required this.entries,
@@ -1859,6 +2081,7 @@ class _RecentCallScansSection extends StatelessWidget {
           title: isTaglish
               ? 'Mga Huling Call at Photo Scan'
               : 'Recent Call & Photo Scans',
+          count: entries.isNotEmpty ? entries.length : null,
           actionLabel: (entries.isNotEmpty && onSeeAll != null)
               ? (isTaglish ? 'Tingnan lahat' : 'See all')
               : null,
@@ -1866,25 +2089,43 @@ class _RecentCallScansSection extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         if (entries.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+          SurfaceCard(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+            radius: AppRadius.lg,
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                PixelIcon(
-                  'clock',
-                  size: 16,
-                  color: palette.muted,
+                const TintedIconBadge(
+                  iconName: 'clock',
+                  size: 38,
+                  iconSize: 18,
+                  radius: 11,
+                  tone: GuardiaTone.neutral,
                 ),
-                const SizedBox(width: 9),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    isTaglish
-                        ? 'Wala pang na-save na call o photo scan sa phone na ito.'
-                        : 'No call or photo scans yet. Past detections appear here locally.',
-                    style: AppTypography.meta.copyWith(
-                      fontSize: 13,
-                      color: palette.muted,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isTaglish ? 'Wala pang scan' : 'No scans yet',
+                        style: AppTypography.label.copyWith(
+                          fontSize: 14,
+                          color: palette.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        isTaglish
+                            ? 'Lilitaw dito ang mga na-save na call o photo scan sa phone mo.'
+                            : 'Live call alerts and photo scans appear here locally.',
+                        style: AppTypography.meta.copyWith(
+                          fontSize: 12.5,
+                          height: 1.38,
+                          color: palette.muted,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -2036,9 +2277,8 @@ class _ChallengeStepData {
   final String body;
 }
 
-/// Interactive, tappable anti-deepfake verification checklist with crisp
-/// split-aligned header (left eyebrow + right tabular count) and an airy
-/// whisper-shadow grouped checklist card.
+/// Interactive, tappable anti-deepfake verification checklist with split
+/// header, segmented 4-step bar, and tactile check rows.
 class _LiveCallerChallengeSection extends StatelessWidget {
   const _LiveCallerChallengeSection({
     required this.isTaglish,
@@ -2149,7 +2389,7 @@ class _LiveCallerChallengeSection extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 15, 16, 13),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 13),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -2217,7 +2457,7 @@ class _LiveCallerChallengeSection extends StatelessWidget {
                             ),
                         ],
                       ),
-                      const SizedBox(height: 11),
+                      const SizedBox(height: 10),
                       Row(
                         children: List.generate(steps.length, (i) {
                           final filled = i < checkedCount;
@@ -2247,12 +2487,11 @@ class _LiveCallerChallengeSection extends StatelessWidget {
                   ),
                 ),
                 Divider(height: 1, color: palette.line),
-
                 for (var i = 0; i < steps.length; i++) ...[
                   if (i > 0)
                     Divider(
                       height: 1,
-                      indent: 64,
+                      indent: 62,
                       color: palette.line,
                     ),
                   _ChallengeStepRow(
@@ -2304,7 +2543,7 @@ class _ChallengeStepRow extends StatelessWidget {
                     alpha: palette.isDark ? 0.42 : 0.48,
                   )
                 : Colors.transparent,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -2345,8 +2584,8 @@ class _ChallengeStepRow extends StatelessWidget {
                         ? Duration.zero
                         : AppDurations.selection,
                     curve: Curves.easeOutCubic,
-                    width: 24,
-                    height: 24,
+                    width: 22,
+                    height: 22,
                     decoration: BoxDecoration(
                       color: checked ? palette.riskLow : Colors.transparent,
                       shape: BoxShape.circle,
@@ -2359,7 +2598,7 @@ class _ChallengeStepRow extends StatelessWidget {
                     child: checked
                         ? PixelIcon(
                             'check',
-                            size: 13,
+                            size: 12,
                             color: checkInk,
                           )
                         : null,
