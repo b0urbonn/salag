@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,6 +6,16 @@ import 'package:flutter/services.dart';
 import '../core/ai/guardia_ai_models.dart';
 import '../theme/app_tokens.dart';
 import 'pixel_icon.dart';
+
+/// Live on-device RAM & active-selection state published to [EngineSelectorPill]
+/// so an open picker updates spinners, RAM badges, and active checkmarks live.
+typedef EngineRamState = ({
+  String? loadedId,
+  bool busy,
+  String? busyId,
+  String? activeId,
+  AiEngineMode? activeMode,
+});
 
 /// Compact engine selector pill for the Guardia Scam Check header.
 /// Tapping opens a crisp floating sheet to switch between:
@@ -24,8 +35,7 @@ class EngineSelectorPill extends StatelessWidget {
     this.hasPendingImage = false,
     this.isTaglish = false,
     this.hapticsEnabled = true,
-    this.modelRamLoaded = false,
-    this.modelRamBusy = false,
+    this.ramState,
     this.onToggleModelRam,
   });
 
@@ -40,11 +50,11 @@ class EngineSelectorPill extends StatelessWidget {
   final bool isTaglish;
   final bool hapticsEnabled;
 
-  /// On-device brain RAM state + toggle, surfaced inside the brain picker
-  /// only while the On-Device engine is selected.
-  final bool modelRamLoaded;
-  final bool modelRamBusy;
-  final VoidCallback? onToggleModelRam;
+  /// Live on-device RAM state (`loadedId` = resident brain, `busy` = a
+  /// load/unload is in flight, `busyId` = specific target brain, `activeId` &
+  /// `activeMode` = latest active selection) so the open picker refreshes live.
+  final ValueListenable<EngineRamState>? ramState;
+  final void Function(String modelId)? onToggleModelRam;
 
   String get _currentLabel {
     if (isLoading) return isTaglish ? 'Nilo-load...' : 'Loading...';
@@ -73,8 +83,7 @@ class EngineSelectorPill extends StatelessWidget {
         downloadedModelIds: downloadedModelIds,
         hasPendingImage: hasPendingImage,
         isTaglish: isTaglish,
-        modelRamLoaded: modelRamLoaded,
-        modelRamBusy: modelRamBusy,
+        ramState: ramState,
         onToggleModelRam: onToggleModelRam,
         onSelect: (mode, {modelId}) {
           Navigator.of(dialogContext).pop();
@@ -164,8 +173,7 @@ class _EngineSelectorDialog extends StatefulWidget {
     required this.onSelect,
     required this.onOpenBrainSettings,
     this.onOpenEngineSettings,
-    this.modelRamLoaded = false,
-    this.modelRamBusy = false,
+    this.ramState,
     this.onToggleModelRam,
   });
 
@@ -177,9 +185,8 @@ class _EngineSelectorDialog extends StatefulWidget {
   final void Function(AiEngineMode mode, {String? modelId}) onSelect;
   final VoidCallback onOpenBrainSettings;
   final VoidCallback? onOpenEngineSettings;
-  final bool modelRamLoaded;
-  final bool modelRamBusy;
-  final VoidCallback? onToggleModelRam;
+  final ValueListenable<EngineRamState>? ramState;
+  final void Function(String modelId)? onToggleModelRam;
 
   @override
   State<_EngineSelectorDialog> createState() => _EngineSelectorDialogState();
@@ -192,10 +199,10 @@ class _EngineSelectorDialogState extends State<_EngineSelectorDialog> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final isTl = widget.isTaglish;
-    final activeSpec = findLocalModelSpec(widget.activeModelId);
     final downloadedSpecs = kGuardiaLocalModels
         .where((m) => widget.downloadedModelIds.contains(m.id))
         .toList(growable: false);
+    final maxDialogHeight = MediaQuery.sizeOf(context).height * 0.78;
 
     return Align(
       alignment: Alignment.topCenter,
@@ -207,7 +214,10 @@ class _EngineSelectorDialogState extends State<_EngineSelectorDialog> {
           elevation: 14,
           shadowColor: Colors.black.withValues(alpha: 0.28),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: BoxConstraints(
+              maxWidth: 440,
+              maxHeight: maxDialogHeight,
+            ),
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(22),
@@ -291,247 +301,241 @@ class _EngineSelectorDialogState extends State<_EngineSelectorDialog> {
                   ),
                   Divider(height: 1, color: palette.line),
 
-                  // Body
-                  Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: !_showingModels
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _EngineOptionRow(
-                                icon: 'wifi-off',
-                                label: 'Offline',
-                                tag: isTl ? 'Rules + Deepfake' : 'Instant · Zero Net',
-                                subtitle: isTl
-                                    ? 'Scam rules, Link X-Ray at photo deepfake · walang internet'
-                                    : 'Scam rules, Link X-Ray & face check · zero network',
-                                selected:
-                                    widget.currentMode == AiEngineMode.offline,
-                                onTap: () => widget.onSelect(AiEngineMode.offline),
-                              ),
-                              const SizedBox(height: 8),
-                              _EngineOptionRow(
-                                icon: 'cpu',
-                                label: 'On-Device',
-                                tag: activeSpec != null &&
-                                        widget.downloadedModelIds
-                                            .contains(activeSpec.id)
-                                    ? (activeSpec.supportsVision
-                                        ? 'Text & Vision'
-                                        : 'Text only')
-                                    : '${downloadedSpecs.length} installed',
-                                subtitle: widget.currentMode ==
-                                            AiEngineMode.local &&
-                                        activeSpec != null &&
-                                        widget.downloadedModelIds
-                                            .contains(activeSpec.id)
-                                    ? 'Active: ${activeSpec.name} (${activeSpec.modelFamily})'
-                                    : (isTl
-                                        ? 'Local AI brains sa phone mo · 100% pribado'
-                                        : 'Run AI models locally & privately on this phone'),
-                                selected:
-                                    widget.currentMode == AiEngineMode.local,
-                                showChevron: true,
-                                onTap: () => setState(() => _showingModels = true),
-                              ),
-                              const SizedBox(height: 8),
-                              _EngineOptionRow(
-                                icon: 'cloud',
-                                label: 'Cloud',
-                                tag: 'Text & Vision',
-                                subtitle: isTl
-                                    ? 'Gemini · gamit ang sarili mong API key'
-                                    : 'Gemini · sends prompt to Google with your key',
-                                selected:
-                                    widget.currentMode == AiEngineMode.cloud,
-                                onTap: () => widget.onSelect(AiEngineMode.cloud),
-                              ),
-                              if (widget.onOpenEngineSettings != null) ...[
-                                const SizedBox(height: 10),
-                                Divider(height: 1, color: palette.line),
-                                const SizedBox(height: 4),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: TextButton.icon(
-                                    onPressed: widget.onOpenEngineSettings,
-                                    icon: PixelIcon(
-                                      'sliders',
-                                      size: 15,
-                                      color: palette.ink,
+                  // Scrollable Body
+                  Flexible(
+                    child: ValueListenableBuilder<EngineRamState>(
+                      valueListenable: widget.ramState ?? _kIdleRamState,
+                      builder: (context, ram, _) {
+                        final effectiveMode =
+                            ram.activeMode ?? widget.currentMode;
+                        final effectiveActiveId =
+                            ram.activeId ?? widget.activeModelId;
+                        final activeSpec =
+                            findLocalModelSpec(effectiveActiveId);
+                        final textVisionTag =
+                            isTl ? 'Text at Vision' : 'Text & Vision';
+                        final textOnlyTag = isTl ? 'Text lang' : 'Text only';
+
+                        return SingleChildScrollView(
+                          padding: const EdgeInsets.all(10),
+                          child: !_showingModels
+                              ? Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _EngineOptionRow(
+                                      icon: 'wifi-off',
+                                      label: 'Offline',
+                                      tag: isTl
+                                          ? 'Rules + Deepfake'
+                                          : 'Instant · Zero Net',
+                                      subtitle: isTl
+                                          ? 'Scam rules, Link X-Ray at photo deepfake · walang internet'
+                                          : 'Scam rules, Link X-Ray & face check · zero network',
+                                      selected:
+                                          effectiveMode == AiEngineMode.offline,
+                                      onTap: () =>
+                                          widget.onSelect(AiEngineMode.offline),
                                     ),
-                                    label: Text(
-                                      isTl
-                                          ? 'Buksan ang Guardia AI Engine'
-                                          : 'Open Guardia AI Engine',
-                                      style: AppTypography.label.copyWith(
-                                        fontSize: 13,
-                                        color: palette.ink,
-                                      ),
+                                    const SizedBox(height: 8),
+                                    _EngineOptionRow(
+                                      icon: 'cpu',
+                                      label: 'On-Device',
+                                      tag: activeSpec != null &&
+                                              widget.downloadedModelIds
+                                                  .contains(activeSpec.id)
+                                          ? (activeSpec.supportsVision
+                                              ? textVisionTag
+                                              : textOnlyTag)
+                                          : (isTl
+                                              ? '${downloadedSpecs.length} naka-install'
+                                              : '${downloadedSpecs.length} installed'),
+                                      subtitle: effectiveMode ==
+                                                  AiEngineMode.local &&
+                                              activeSpec != null &&
+                                              widget.downloadedModelIds
+                                                  .contains(activeSpec.id)
+                                          ? (isTl
+                                              ? 'Aktibo: ${activeSpec.name} (${activeSpec.modelFamily})'
+                                              : 'Active: ${activeSpec.name} (${activeSpec.modelFamily})')
+                                          : (isTl
+                                              ? 'Local AI brains sa phone mo · 100% pribado'
+                                              : 'Run AI models locally & privately on this phone'),
+                                      selected:
+                                          effectiveMode == AiEngineMode.local,
+                                      showChevron: true,
+                                      onTap: () =>
+                                          setState(() => _showingModels = true),
                                     ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          )
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (downloadedSpecs.isEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 18,
-                                    horizontal: 12,
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      PixelIcon(
-                                        'download',
-                                        size: 26,
-                                        color: palette.muted,
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        isTl
-                                            ? 'Wala pang naka-download na brain'
-                                            : 'No on-device brains downloaded',
-                                        style: AppTypography.label.copyWith(
-                                          color: palette.ink,
-                                          fontSize: 14.5,
-                                        ),
-                                      ),
+                                    const SizedBox(height: 8),
+                                    _EngineOptionRow(
+                                      icon: 'cloud',
+                                      label: 'Cloud',
+                                      tag: textVisionTag,
+                                      subtitle: isTl
+                                          ? 'Gemini · gamit ang sarili mong API key'
+                                          : 'Gemini · sends prompt to Google with your key',
+                                      selected:
+                                          effectiveMode == AiEngineMode.cloud,
+                                      onTap: () =>
+                                          widget.onSelect(AiEngineMode.cloud),
+                                    ),
+                                    if (widget.onOpenEngineSettings != null) ...[
+                                      const SizedBox(height: 10),
+                                      Divider(height: 1, color: palette.line),
                                       const SizedBox(height: 4),
-                                      Text(
-                                        isTl
-                                            ? 'Mag-download ng on-device brain (Qwen / Gemma 4 Vision) sa AI Settings.'
-                                            : 'Download an on-device brain (Qwen or Gemma 4 Vision) in AI Settings.',
-                                        textAlign: TextAlign.center,
-                                        style: AppTypography.meta.copyWith(
-                                          color: palette.muted,
-                                          fontSize: 12.5,
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: TextButton.icon(
+                                          onPressed:
+                                              widget.onOpenEngineSettings,
+                                          icon: PixelIcon(
+                                            'sliders',
+                                            size: 15,
+                                            color: palette.ink,
+                                          ),
+                                          label: Text(
+                                            isTl
+                                                ? 'Buksan ang Guardia AI Engine'
+                                                : 'Open Guardia AI Engine',
+                                            style: AppTypography.label.copyWith(
+                                              fontSize: 13,
+                                              color: palette.ink,
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                      const SizedBox(height: 12),
-                                      TextButton.icon(
-                                        onPressed: widget.onOpenBrainSettings,
-                                        icon: PixelIcon(
-                                          'download',
-                                          size: 16,
-                                          color: palette.brand,
+                                    ],
+                                  ],
+                                )
+                              : Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (downloadedSpecs.isEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 18,
+                                          horizontal: 12,
                                         ),
-                                        label: Text(
+                                        child: Column(
+                                          children: [
+                                            PixelIcon(
+                                              'download',
+                                              size: 26,
+                                              color: palette.muted,
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              isTl
+                                                  ? 'Wala pang naka-download na brain'
+                                                  : 'No on-device brains downloaded',
+                                              textAlign: TextAlign.center,
+                                              style:
+                                                  AppTypography.label.copyWith(
+                                                color: palette.ink,
+                                                fontSize: 14.5,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              isTl
+                                                  ? 'Mag-download ng on-device brain (Qwen / Gemma 4 Vision) sa AI Settings.'
+                                                  : 'Download an on-device brain (Qwen or Gemma 4 Vision) in AI Settings.',
+                                              textAlign: TextAlign.center,
+                                              style:
+                                                  AppTypography.meta.copyWith(
+                                                color: palette.muted,
+                                                fontSize: 12.5,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 12),
+                                            TextButton.icon(
+                                              onPressed:
+                                                  widget.onOpenBrainSettings,
+                                              icon: PixelIcon(
+                                                'download',
+                                                size: 16,
+                                                color: palette.brand,
+                                              ),
+                                              label: Text(
+                                                isTl
+                                                    ? 'Buksan ang AI Brains'
+                                                    : 'Manage AI Brains',
+                                                style: AppTypography.label
+                                                    .copyWith(
+                                                  color: palette.brand,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      )
+                                    else ...[
+                                      for (var i = 0;
+                                          i < downloadedSpecs.length;
+                                          i++) ...[
+                                        if (i > 0) const SizedBox(height: 8),
+                                        Builder(
+                                          builder: (_) {
+                                            final spec = downloadedSpecs[i];
+                                            final isDisabled =
+                                                widget.hasPendingImage &&
+                                                    !spec.supportsVision;
+                                            final isThisModelBusy = ram.busy &&
+                                                ram.busyId == spec.id;
+                                            return _EngineOptionRow(
+                                              icon: 'cpu',
+                                              label: spec.name,
+                                              tag: spec.supportsVision
+                                                  ? textVisionTag
+                                                  : textOnlyTag,
+                                              subtitle: isTl
+                                                  ? 'Na-download · ${spec.sizeLabel}'
+                                                  : 'Downloaded · ${spec.sizeLabel}',
+                                              selected: effectiveMode ==
+                                                      AiEngineMode.local &&
+                                                  effectiveActiveId == spec.id,
+                                              disabled: isDisabled,
+                                              ramLoaded:
+                                                  spec.id == ram.loadedId,
+                                              ramBusy: isThisModelBusy,
+                                              ramAnyBusy: ram.busy,
+                                              isTaglish: isTl,
+                                              onToggleRam: (isDisabled ||
+                                                      widget.onToggleModelRam ==
+                                                          null)
+                                                  ? null
+                                                  : () =>
+                                                      widget.onToggleModelRam!(
+                                                        spec.id,
+                                                      ),
+                                              onTap: () => widget.onSelect(
+                                                AiEngineMode.local,
+                                                modelId: spec.id,
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ],
+                                      const SizedBox(height: 8),
+                                      TextButton(
+                                        onPressed: widget.onOpenBrainSettings,
+                                        child: Text(
                                           isTl
-                                              ? 'Buksan ang AI Brains'
-                                              : 'Manage AI Brains',
+                                              ? 'Mag-download o i-manage ang mga brains'
+                                              : 'Download or manage brains',
+                                          textAlign: TextAlign.center,
                                           style: AppTypography.label.copyWith(
+                                            fontSize: 13,
                                             color: palette.brand,
                                           ),
                                         ),
                                       ),
                                     ],
-                                  ),
-                                )
-                              else ...[
-                                for (var i = 0; i < downloadedSpecs.length; i++) ...[
-                                  if (i > 0) const SizedBox(height: 8),
-                                  _EngineOptionRow(
-                                    icon: 'cpu',
-                                    label: downloadedSpecs[i].name,
-                                    tag: downloadedSpecs[i].supportsVision
-                                        ? 'Text & Vision'
-                                        : 'Text only',
-                                    subtitle:
-                                        'Downloaded · ${downloadedSpecs[i].sizeLabel}',
-                                    selected:
-                                        widget.currentMode == AiEngineMode.local &&
-                                            widget.activeModelId ==
-                                                downloadedSpecs[i].id,
-                                    disabled: widget.hasPendingImage &&
-                                        !downloadedSpecs[i].supportsVision,
-                                    onTap: () => widget.onSelect(
-                                      AiEngineMode.local,
-                                      modelId: downloadedSpecs[i].id,
-                                    ),
-                                  ),
-                                ],
-                                // Load/Unload the active brain in RAM — only
-                                // while the On-Device engine is selected.
-                                if (widget.currentMode == AiEngineMode.local &&
-                                    activeSpec != null &&
-                                    widget.downloadedModelIds
-                                        .contains(activeSpec.id) &&
-                                    widget.onToggleModelRam != null) ...[
-                                  const SizedBox(height: 8),
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: OutlinedButton.icon(
-                                      onPressed: widget.modelRamBusy
-                                          ? null
-                                          : widget.onToggleModelRam,
-                                      icon: widget.modelRamBusy
-                                          ? SizedBox(
-                                              width: 14,
-                                              height: 14,
-                                              child:
-                                                  CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: palette.brand,
-                                              ),
-                                            )
-                                          : PixelIcon(
-                                              widget.modelRamLoaded
-                                                  ? 'zap'
-                                                  : 'download',
-                                              size: 15,
-                                              color: palette.brand,
-                                            ),
-                                      label: Text(
-                                        widget.modelRamBusy
-                                            ? (isTl
-                                                ? 'Pinoproseso...'
-                                                : 'Working...')
-                                            : (widget.modelRamLoaded
-                                                ? (isTl
-                                                    ? 'I-unload sa RAM'
-                                                    : 'Unload Model')
-                                                : (isTl
-                                                    ? 'I-load sa RAM'
-                                                    : 'Load Model')),
-                                        style: AppTypography.label.copyWith(
-                                          fontSize: 12.5,
-                                          color: palette.ink,
-                                        ),
-                                      ),
-                                      style: OutlinedButton.styleFrom(
-                                        side: BorderSide(
-                                          color: palette.lineStrong,
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 10,
-                                        ),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              AppRadius.borderPill,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                                const SizedBox(height: 8),
-                                TextButton(
-                                  onPressed: widget.onOpenBrainSettings,
-                                  child: Text(
-                                    isTl
-                                        ? 'Mag-download o i-manage ang mga brains'
-                                        : 'Download or manage brains',
-                                    style: AppTypography.label.copyWith(
-                                      fontSize: 13,
-                                      color: palette.brand,
-                                    ),
-                                  ),
+                                  ],
                                 ),
-                              ],
-                            ],
-                          ),
+                        );
+                      },
+                    ),
                   ),
                 ],
               ),
@@ -543,6 +547,14 @@ class _EngineSelectorDialogState extends State<_EngineSelectorDialog> {
   }
 }
 
+final ValueNotifier<EngineRamState> _kIdleRamState = ValueNotifier((
+  loadedId: null,
+  busy: false,
+  busyId: null,
+  activeId: null,
+  activeMode: null,
+));
+
 class _EngineOptionRow extends StatelessWidget {
   const _EngineOptionRow({
     required this.icon,
@@ -553,6 +565,11 @@ class _EngineOptionRow extends StatelessWidget {
     this.tag,
     this.disabled = false,
     this.showChevron = false,
+    this.ramLoaded,
+    this.ramBusy = false,
+    this.ramAnyBusy = false,
+    this.isTaglish = false,
+    this.onToggleRam,
   });
 
   final String icon;
@@ -564,9 +581,63 @@ class _EngineOptionRow extends StatelessWidget {
   final bool showChevron;
   final VoidCallback onTap;
 
+  /// RAM residency for on-device brains: true = loaded, false = stored only,
+  /// null = not applicable (engine rows).
+  final bool? ramLoaded;
+  final bool ramBusy;
+  final bool ramAnyBusy;
+  final bool isTaglish;
+  final VoidCallback? onToggleRam;
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final stackRamControl = onToggleRam != null && textScale >= 1.45;
+
+    Widget? buildRamControl() {
+      if (onToggleRam == null) return null;
+      if (ramBusy) {
+        return const SizedBox(
+          width: 30,
+          height: 30,
+          child: Padding(
+            padding: EdgeInsets.all(7),
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        );
+      }
+      final canTap = !ramAnyBusy;
+      return Opacity(
+        opacity: canTap ? 1.0 : 0.45,
+        child: Material(
+          color: ramLoaded == true ? palette.surfaceMuted : palette.brandTint,
+          borderRadius: AppRadius.borderPill,
+          child: InkWell(
+            onTap: canTap ? onToggleRam : null,
+            borderRadius: AppRadius.borderPill,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 6,
+              ),
+              child: Text(
+                ramLoaded == true
+                    ? (isTaglish ? 'I-unload' : 'Unload')
+                    : (isTaglish ? 'I-load' : 'Load'),
+                style: AppTypography.label.copyWith(
+                  fontSize: 11.5,
+                  color: ramLoaded == true ? palette.ink : palette.brand,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final ramControl = buildRamControl();
+
     return Opacity(
       opacity: disabled ? 0.45 : 1.0,
       child: Material(
@@ -587,6 +658,9 @@ class _EngineOptionRow extends StatelessWidget {
               ),
             ),
             child: Row(
+              crossAxisAlignment: stackRamControl
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
               children: [
                 Container(
                   width: 34,
@@ -609,21 +683,19 @@ class _EngineOptionRow extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Flexible(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.label.copyWith(
-                                fontSize: 14.5,
-                                color: palette.ink,
-                              ),
+                          Text(
+                            label,
+                            style: AppTypography.label.copyWith(
+                              fontSize: 14.5,
+                              color: palette.ink,
                             ),
                           ),
-                          if (tag != null && tag!.isNotEmpty) ...[
-                            const SizedBox(width: 6),
+                          if (tag != null && tag!.isNotEmpty)
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 6,
@@ -642,22 +714,67 @@ class _EngineOptionRow extends StatelessWidget {
                                 ),
                               ),
                             ),
-                          ],
                         ],
                       ),
                       const SizedBox(height: 2),
                       Text(
                         subtitle,
-                        maxLines: 1,
+                        maxLines: textScale >= 1.45 ? 3 : 2,
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.meta.copyWith(
                           fontSize: 12,
                           color: palette.muted,
                         ),
                       ),
+                      if (ramLoaded != null) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: ramLoaded!
+                                    ? palette.brand
+                                    : palette.muted.withValues(alpha: 0.55),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                ramLoaded!
+                                    ? (isTaglish
+                                        ? 'Naka-load sa RAM'
+                                        : 'Loaded in RAM')
+                                    : (isTaglish
+                                        ? 'Naka-save sa storage'
+                                        : 'Stored · not loaded'),
+                                maxLines: textScale >= 1.45 ? 2 : 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.meta.copyWith(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: ramLoaded!
+                                      ? palette.brand
+                                      : palette.muted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (stackRamControl && ramControl != null) ...[
+                        const SizedBox(height: 8),
+                        ramControl,
+                      ],
                     ],
                   ),
                 ),
+                if (!stackRamControl && ramControl != null) ...[
+                  const SizedBox(width: 6),
+                  ramControl,
+                ],
                 const SizedBox(width: 8),
                 if (selected)
                   PixelIcon('check-circle', size: 18, color: palette.brand)

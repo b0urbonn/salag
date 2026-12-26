@@ -84,10 +84,15 @@ class GuardiaLlmEngine(
     @Volatile
     private var activeConversationHasImage: Boolean = false
 
+    private data class LoadedModelState(
+        val modelPath: String,
+        val signature: String
+    )
+
     private var visionEnabled = false
     private var audioEnabled = false
     @Volatile
-    private var loadedSignature: String? = null
+    private var loadedState: LoadedModelState? = null
 
     fun setEventEmitter(emitter: ((Map<String, Any?>) -> Unit)?) {
         eventEmitter = emitter
@@ -99,11 +104,9 @@ class GuardiaLlmEngine(
 
     fun isGenerating(): Boolean = busy.get()
 
-    fun isModelLoaded(): Boolean = try {
-        engine?.isInitialized() == true
-    } catch (_: Throwable) {
-        false
-    }
+    fun isModelLoaded(): Boolean = loadedState != null
+
+    fun getLoadedModelPath(): String? = loadedState?.modelPath
 
     fun getDeviceInfo(): Map<String, Any> {
         val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
@@ -165,7 +168,7 @@ class GuardiaLlmEngine(
                 val speculative = (config["enableSpeculativeDecoding"] as? Boolean) ?: false
 
                 val signature = "$modelPath|$maxTokens|$newVision|$newAudio|$backend|$speculative"
-                if (engine?.isInitialized() == true && loadedSignature == signature) {
+                if (engine?.isInitialized() == true && loadedState?.signature == signature) {
                     onComplete(true, null)
                     return@execute
                 }
@@ -198,8 +201,13 @@ class GuardiaLlmEngine(
                         cacheDir = appContext.cacheDir.absolutePath
                     )
                     val e = Engine(cfg)
-                    e.initialize()
-                    return e
+                    try {
+                        e.initialize()
+                        return e
+                    } catch (t: Throwable) {
+                        runCatching { e.close() }
+                        throw t
+                    }
                 }
 
                 fun build(b: Backend): Engine {
@@ -239,7 +247,10 @@ class GuardiaLlmEngine(
                     }
                 }
 
-                loadedSignature = signature
+                loadedState = LoadedModelState(
+                    modelPath = modelPath,
+                    signature = signature
+                )
                 Log.i(
                     TAG,
                     "Loaded model in ${System.currentTimeMillis() - t0}ms (requested=$backend, actual=$resolvedBackendName, vision=$visionEnabled)"
@@ -413,7 +424,7 @@ class GuardiaLlmEngine(
                     val historyCount = normalizedTurns.size
                     val historyHash = computeHistoryHash(normalizedTurns)
                     val samplerKey = "$temperature|$topK|$topP"
-                    val currentLoadedSig = loadedSignature
+                    val currentLoadedSig = loadedState?.signature
                     val cachedConv = activeConversation
 
                     val canReuse = cachedConv != null &&
@@ -586,14 +597,14 @@ class GuardiaLlmEngine(
     }
 
     private fun closeEngineQuietly() {
+        loadedState = null
         closeConversationQuietly()
+        val eng = engine
+        engine = null
         try {
-            if (engine?.isInitialized() == true) engine?.close()
+            if (eng?.isInitialized() == true) eng.close()
         } catch (_: Throwable) {
             // ignore
-        } finally {
-            engine = null
-            loadedSignature = null
         }
     }
 

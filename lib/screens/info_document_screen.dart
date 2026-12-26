@@ -244,8 +244,8 @@ class InfoDocumentScreen extends StatelessWidget {
         iconName: 'video',
         title: isTl ? 'Bantay sa Video Call Deepfake' : 'Video Call Deepfake Guard',
         body: isTl
-            ? 'Pumunta sa Deepfake tab sa 5-tab bar (Home, Scam Check, Deepfake, SMS, Tawag), pumili ng isang call app o buong screen, at sundan ang draggable live status pill habang nasa tawag. Puwede ka ring mag-scan ng screenshot o larawan na may face bounding-box region markers.'
-            : 'Open the Deepfake tab in the 5-tab bar (Home, Scam Check, Deepfake, SMS, Calls), choose a single call app or full screen, and watch the draggable live status pill while you talk. You can also scan screenshots or photos with face bounding-box region markers.',
+            ? 'Pumunta sa Deepfake tab sa 5-tab bar (Home, Scam Check, Deepfake, SMS, Tawag), o i-enable ang opsyonal na Floating Deepfake Bubble para mag-start/stop ng detection, mag-quick "Scan check" ng nai-paste na text, o tingnan ang alert result nang hindi umaalis sa tawag. Puwede ka ring mag-scan ng screenshot o larawan na may face bounding-box markers.'
+            : 'Open the Deepfake tab in the 5-tab bar (Home, Scam Check, Deepfake, SMS, Calls), or opt into the draggable Floating Deepfake Bubble to start/stop detection, run a quick local "Scan check" on pasted text, or open alert results without leaving your call. You can also scan screenshots or photos with face bounding-box markers.',
       ),
       (
         number: '03',
@@ -423,22 +423,22 @@ class InfoDocumentScreen extends StatelessWidget {
       (
         name: 'FOREGROUND_SERVICE_MEDIA_PROJECTION',
         explanation: isTl
-            ? 'Aktibo lamang habang nakabukas ang Video Call Guard matapos mong aprubahan ang Android screen-capture prompt upang masuri ang video frames sa device. Humihinto agad kapag pinindot mo ang Stop.'
-            : 'Active only while Video Call Guard is running after you approve Android’s screen-capture prompt so frames can be checked on-device. Stops immediately when you tap Stop.',
+            ? 'Aktibo lamang habang nakabukas ang Video Call Guard matapos mong aprubahan ang native Android screen-capture prompt (mula sa Deepfake tab o sa "Start detection" ng Floating Bubble) upang masuri ang video frames sa device. Humihinto agad kapag pinindot mo ang Stop.'
+            : 'Active only while Video Call Guard is running after you approve Android’s native screen-capture prompt (from the Deepfake tab or the Floating Bubble’s "Start detection") so frames can be checked on-device. Stops immediately when you tap Stop.',
       ),
       (
         name: isTl
-            ? 'SYSTEM_ALERT_WINDOW (Opsyonal)'
-            : 'SYSTEM_ALERT_WINDOW (Optional)',
+            ? 'SYSTEM_ALERT_WINDOW · FOREGROUND_SERVICE_SPECIAL_USE (Floating Bubble · Opsyonal)'
+            : 'SYSTEM_ALERT_WINDOW · FOREGROUND_SERVICE_SPECIAL_USE (Floating Bubble · Optional)',
         explanation: isTl
-            ? 'Pinapayagan ang Guardia na magpakita ng maliit at draggable na floating status pill sa ibabaw ng aktibong video call app.'
-            : 'Allows Guardia to show the compact draggable floating status pill over your active video call app.',
+            ? 'OFF by default at hihingi muna ng malinaw na disclosure. Pinapayagan ang opsyonal at draggable na Floating Deepfake Bubble sa ibabaw ng ibang apps para mag-start/stop ng Deepfake Call Guard, mag-quick "Scan check" ng text na ikaw mismo ang nag-paste (100% offline), o magbukas ng alert result nang hindi umaalis sa tawag — may persistent notification na may Hide/Show at Stop. Walang binabasa sa ibang apps, walang ads, at puwedeng i-off anumang oras.'
+            : 'OFF by default and gated behind a prominent disclosure. Enables the optional draggable Floating Deepfake Bubble over other apps so you can start/stop Deepfake Call Guard, run an offline "Scan check" on text you explicitly paste, or view alert results without leaving your call — with a persistent Hide/Show & Stop notification. Reads zero content from other apps, shows no ads, and can be disabled anytime (plus compact status pill fallback when the bubble is off).',
       ),
       (
         name: 'POST_NOTIFICATIONS',
         explanation: isTl
-            ? 'Ginagamit para sa agarang offline scam SMS alerts at sa kinakailangang notification habang tumatakbo ang Video Call Guard o Web Guard (may 1-tap Pause/Stop).'
-            : 'Used for instant offline scam SMS alerts and the required foreground indicator while Video Call Guard or Web Guard (with 1-tap Pause/Stop) is active.',
+            ? 'Ginagamit para sa agarang offline scam SMS alerts at sa kinakailangang notification habang aktibo ang Video Call Guard, Floating Bubble (may Hide/Show at Stop), o Web Guard (may 1-tap Pause/Stop).'
+            : 'Used for instant offline scam SMS alerts and the required foreground indicator while Video Call Guard, the Floating Bubble (with Hide/Show & Stop), or Web Guard (with 1-tap Pause/Stop) is active.',
       ),
     ];
 

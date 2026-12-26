@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/ai/guardia_ai_models.dart';
+import '../core/ai/guardia_chat_engine.dart';
 import '../core/ai/local_model_manager.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/models/scam_models.dart';
@@ -67,6 +68,7 @@ class GuardiaEngineScreen extends StatefulWidget {
 
 class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
   late final LocalModelManager _modelManager;
+  late GuardiaChatEngine _chatEngine;
   late final TextEditingController _geminiKeyCtrl;
   late final TextEditingController _hfTokenCtrl;
 
@@ -84,7 +86,9 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
   bool _obscureGeminiKey = true;
   bool _obscureHfToken = true;
   bool _hfSectionExpanded = false;
-  bool _isModelLoadedInRam = false;
+  String? _loadedModelId;
+  bool _modelRamBusy = false;
+  String? _ramBusySpecId;
 
   ValueListenable<({String? modelId, double fraction})> get _activeDownload =>
       widget.downloadState ?? _ownedDownloadState;
@@ -93,6 +97,10 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
   void initState() {
     super.initState();
     _modelManager = widget.modelManager ?? LocalModelManager();
+    _chatEngine = GuardiaChatEngine(
+      androidBridge: widget.androidBridge,
+      modelManager: _modelManager,
+    );
     _draft = widget.config;
     _selectedPanel = widget.initialFocusMode ?? _draft.engineMode;
     _downloaded = List<String>.of(widget.initialDownloadedModelIds ?? const []);
@@ -106,6 +114,13 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
   @override
   void didUpdateWidget(covariant GuardiaEngineScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.androidBridge != widget.androidBridge) {
+      _chatEngine = GuardiaChatEngine(
+        androidBridge: widget.androidBridge,
+        modelManager: _modelManager,
+      );
+      unawaited(_refreshHardwareAndBrains());
+    }
     if (widget.config != oldWidget.config) {
       final prevSavedGemini = oldWidget.config.geminiApiKey;
       final prevSavedHf = oldWidget.config.hfToken;
@@ -122,16 +137,31 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
   }
 
   Future<void> _refreshHardwareAndBrains() async {
-    final results = await Future.wait<Object>([
+    final results = await Future.wait<Object?>([
       _modelManager.listDownloadedModelIds(),
       widget.androidBridge.llmGetDeviceInfo(),
-      widget.androidBridge.llmIsModelLoaded(),
+      widget.androidBridge.llmGetLoadedModelPath(),
     ]);
     if (!mounted) return;
+    final ids = List<String>.of(results[0] as List<String>);
+    final loadedPath = results[2] as String?;
+    String? loadedId;
+    if (loadedPath != null) {
+      for (final spec in kGuardiaLocalModels) {
+        if (!ids.contains(spec.id)) continue;
+        try {
+          if (await _modelManager.getModelPath(spec) == loadedPath) {
+            loadedId = spec.id;
+            break;
+          }
+        } catch (_) {}
+      }
+    }
+    if (!mounted) return;
     setState(() {
-      _downloaded = List<String>.of(results[0] as List<String>);
+      _downloaded = ids;
       _deviceInfo = results[1] as LlmDeviceInfo;
-      _isModelLoadedInRam = results[2] as bool;
+      _loadedModelId = loadedId;
     });
   }
 
@@ -356,11 +386,16 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
     if (!confirmed || !mounted) return;
 
     final wasActiveModel = spec.id == _draft.activeModelId;
+    final loadedPath = await widget.androidBridge.llmGetLoadedModelPath();
+    final specPath = await _modelManager.getModelPath(spec);
+    if (!mounted) return;
+    final wasLoadedModel =
+        spec.id == _loadedModelId || (loadedPath != null && loadedPath == specPath);
     if (widget.onDeleteModel != null) {
       await widget.onDeleteModel!(spec);
     } else {
-      if (wasActiveModel) {
-        await widget.androidBridge.llmUnloadModel();
+      if (wasLoadedModel) {
+        await _chatEngine.unloadLocalModel();
       }
       await _modelManager.deleteModel(spec);
       if (wasActiveModel && _draft.engineMode == AiEngineMode.local) {
@@ -370,7 +405,7 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
     if (!mounted) return;
     setState(() {
       _downloaded.remove(spec.id);
-      if (wasActiveModel) _isModelLoadedInRam = false;
+      if (wasLoadedModel) _loadedModelId = null;
     });
     _showToast(
       isTl
@@ -431,13 +466,106 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
   }
 
   Future<void> _unloadLocalModelFromRam() async {
+    if (_modelRamBusy) return;
     final isTl = widget.settings.language == AppLanguage.taglish;
-    await widget.androidBridge.llmUnloadModel();
-    if (!mounted) return;
-    setState(() => _isModelLoadedInRam = false);
-    _showToast(
-      isTl ? 'Na-unload ang local model mula sa RAM.' : 'Local model unloaded from RAM.',
-    );
+    setState(() {
+      _modelRamBusy = true;
+      _ramBusySpecId = _loadedModelId;
+    });
+    try {
+      await _chatEngine.unloadLocalModel();
+      if (!mounted) return;
+      setState(() => _loadedModelId = null);
+      _showToast(
+        isTl
+            ? 'Na-unload ang local model mula sa RAM.'
+            : 'Local model unloaded from RAM.',
+      );
+    } catch (_) {
+      await _refreshHardwareAndBrains();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _modelRamBusy = false;
+          _ramBusySpecId = null;
+        });
+      }
+    }
+  }
+
+  /// Loads [spec] into native RAM (making it the active on-device brain) or
+  /// unloads it when it is the model already resident. Loading a different
+  /// brain while another is resident asks for confirmation first.
+  Future<void> _toggleModelRam(LocalLlmModelSpec spec) async {
+    if (_modelRamBusy) return;
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    setState(() => _modelRamBusy = true);
+    try {
+      if (_loadedModelId == spec.id) {
+        if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
+        setState(() => _ramBusySpecId = spec.id);
+        await _chatEngine.unloadLocalModel();
+        if (!mounted) return;
+        setState(() => _loadedModelId = null);
+        _showToast(
+          isTl
+              ? 'Na-unload ang ${spec.name} sa RAM.'
+              : '${spec.name} unloaded from RAM.',
+        );
+        return;
+      }
+      if (_loadedModelId != null) {
+        final currentName =
+            findLocalModelSpec(_loadedModelId)?.name ?? _loadedModelId!;
+        final ok = await showConfirmModal(
+          context: context,
+          title: isTl ? 'May naka-load na sa RAM' : 'Model already in RAM',
+          message: isTl
+              ? 'Naka-load na ang $currentName. I-load ang ${spec.name} instead? Aalisin muna sa RAM ang nauna (mananatili sa storage).'
+              : '$currentName is loaded in RAM. Load ${spec.name} instead? The current one will be removed from RAM.',
+          confirmLabel: isTl ? 'I-load' : 'Load',
+          cancelLabel: isTl ? 'Kanselahin' : 'Cancel',
+          iconName: 'download',
+          destructive: false,
+        );
+        if (!mounted || !ok) return;
+      }
+      if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
+      setState(() => _ramBusySpecId = spec.id);
+      await _chatEngine.preloadLocalModel(
+        spec: spec,
+        preferredBackend: _draft.backend,
+      );
+      if (!mounted) return;
+      _apply(
+        _draft.copyWith(
+          engineMode: AiEngineMode.local,
+          activeModelId: spec.id,
+        ),
+      );
+      setState(() => _loadedModelId = spec.id);
+      _showToast(
+        isTl
+            ? 'Naka-load na ang ${spec.name} sa RAM — handa na sa chat.'
+            : '${spec.name} loaded into RAM — ready for chat.',
+      );
+    } catch (e) {
+      await _refreshHardwareAndBrains();
+      if (mounted) {
+        _showToast(
+          isTl
+              ? 'Hindi ma-load ang model: $e'
+              : 'Could not load model: $e',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _modelRamBusy = false;
+          _ramBusySpecId = null;
+        });
+      }
+    }
   }
 
   Future<void> _pasteGeminiKey() async {
@@ -1126,62 +1254,105 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
   ) {
     final isActive =
         _draft.engineMode == AiEngineMode.local && _draft.activeModelId == spec.id;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final stackControls = textScale >= 1.5;
+
+    final infoColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${spec.name} · ${spec.modelFamily}',
+          maxLines: stackControls ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTypography.label.copyWith(
+            fontSize: 14,
+            color: palette.ink,
+          ),
+        ),
+        Text(
+          '${spec.sizeLabel} · ${spec.supportsVision ? (isTl ? 'Text at Vision' : 'Text & Vision') : (isTl ? 'Text lang' : 'Text only')}',
+          style: AppTypography.meta.copyWith(
+            fontSize: 12,
+            color: palette.muted,
+          ),
+        ),
+      ],
+    );
+
+    final controls = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (isActive)
+          _StatusChip(
+            label: isTl ? 'Aktibo' : 'Active',
+            tone: GuardiaTone.success,
+          )
+        else
+          SecondaryButton(
+            label: isTl ? 'Gamitin' : 'Use',
+            fullWidth: false,
+            minHeight: 36,
+            onPressed: _modelRamBusy
+                ? null
+                : () => _apply(
+                      _draft.copyWith(
+                        engineMode: AiEngineMode.local,
+                        activeModelId: spec.id,
+                      ),
+                    ),
+          ),
+        IconButton(
+          tooltip: isTl ? 'Burahin' : 'Delete',
+          onPressed: _modelRamBusy ? null : () => _deleteModel(spec),
+          icon: PixelIcon(
+            'trash',
+            size: 17,
+            color: _modelRamBusy ? palette.disabledInk : palette.riskHigh,
+          ),
+        ),
+      ],
+    );
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Row(
-        children: [
-          TintedIconBadge(
-            iconName: 'cpu',
-            size: 38,
-            iconSize: 18,
-            tone: isActive ? GuardiaTone.success : GuardiaTone.neutral,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
+      child: stackControls
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '${spec.name} · ${spec.modelFamily}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.label.copyWith(
-                    fontSize: 14,
-                    color: palette.ink,
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TintedIconBadge(
+                      iconName: 'cpu',
+                      size: 38,
+                      iconSize: 18,
+                      tone: isActive ? GuardiaTone.success : GuardiaTone.neutral,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: infoColumn),
+                  ],
                 ),
-                Text(
-                  '${spec.sizeLabel} · ${spec.supportsVision ? 'Text & Vision' : 'Text only'}',
-                  style: AppTypography.meta.copyWith(
-                    fontSize: 12,
-                    color: palette.muted,
-                  ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: controls,
                 ),
               ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (isActive)
-            _StatusChip(label: isTl ? 'Aktibo' : 'Active', tone: GuardiaTone.success)
-          else
-            SecondaryButton(
-              label: isTl ? 'Gamitin' : 'Use',
-              fullWidth: false,
-              minHeight: 36,
-              onPressed: () => _apply(
-                _draft.copyWith(
-                  engineMode: AiEngineMode.local,
-                  activeModelId: spec.id,
+            )
+          : Row(
+              children: [
+                TintedIconBadge(
+                  iconName: 'cpu',
+                  size: 38,
+                  iconSize: 18,
+                  tone: isActive ? GuardiaTone.success : GuardiaTone.neutral,
                 ),
-              ),
+                const SizedBox(width: 12),
+                Expanded(child: infoColumn),
+                const SizedBox(width: 8),
+                controls,
+              ],
             ),
-          IconButton(
-            tooltip: isTl ? 'Burahin' : 'Delete',
-            onPressed: () => _deleteModel(spec),
-            icon: PixelIcon('trash', size: 17, color: palette.riskHigh),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1277,6 +1448,16 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                 label: ramPillText,
                 tone: hasRamWarning ? GuardiaTone.warning : GuardiaTone.success,
               ),
+              if (isActive)
+                _StatusChip(
+                  label: isTl ? 'Aktibo' : 'Active',
+                  tone: GuardiaTone.brand,
+                ),
+              if (_loadedModelId == spec.id)
+                _StatusChip(
+                  label: isTl ? 'Naka-load sa RAM' : 'In RAM',
+                  tone: GuardiaTone.success,
+                ),
             ],
           ),
           const SizedBox(height: 8),
@@ -1328,25 +1509,27 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
               children: [
                 Expanded(
                   child: PrimaryButton(
-                    label: isActive
-                        ? (isTl ? 'Aktibong Brain' : 'Active Brain')
-                        : (isTl ? 'Gamitin Ito' : 'Use This Brain'),
+                    label: _ramBusySpecId == spec.id
+                        ? (isTl ? 'Pinoproseso...' : 'Working...')
+                        : (_loadedModelId == spec.id
+                            ? (isTl ? 'I-unload sa RAM' : 'Unload from RAM')
+                            : (isTl ? 'I-load sa RAM' : 'Load to RAM')),
                     minHeight: 42,
-                    onPressed: isActive
+                    isLoading: _ramBusySpecId == spec.id,
+                    onPressed: _modelRamBusy
                         ? null
-                        : () => _apply(
-                              _draft.copyWith(
-                                engineMode: AiEngineMode.local,
-                                activeModelId: spec.id,
-                              ),
-                            ),
+                        : () => _toggleModelRam(spec),
                   ),
                 ),
                 const SizedBox(width: 8),
                 IconButton(
                   tooltip: isTl ? 'Burahin ang file' : 'Delete brain',
-                  onPressed: () => _deleteModel(spec),
-                  icon: PixelIcon('trash', size: 18, color: palette.riskHigh),
+                  onPressed: _modelRamBusy ? null : () => _deleteModel(spec),
+                  icon: PixelIcon(
+                    'trash',
+                    size: 18,
+                    color: _modelRamBusy ? palette.disabledInk : palette.riskHigh,
+                  ),
                 ),
               ],
             )
@@ -1725,12 +1908,14 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                   color: palette.muted,
                 ),
               ),
-              if (_isModelLoadedInRam) ...[
+              if (_loadedModelId != null) ...[
                 const SizedBox(height: 10),
                 SecondaryButton(
-                  label: isTl ? 'I-unload ang Model sa RAM' : 'Unload from RAM',
+                  label: isTl
+                      ? 'I-unload ang Model sa RAM'
+                      : 'Unload from RAM',
                   minHeight: 40,
-                  onPressed: _unloadLocalModelFromRam,
+                  onPressed: _modelRamBusy ? null : _unloadLocalModelFromRam,
                 ),
               ],
             ],

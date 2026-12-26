@@ -89,8 +89,10 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
   // Multi-conversation sidebar state
   List<GuardiaChatConversation> _conversations = const [];
   String _activeConvId = '';
-  bool _isModelLoadedInRam = false;
+  String? _loadedModelId;
   bool _modelRamBusy = false;
+  String? _busyModelId;
+  late final ValueNotifier<EngineRamState> _ramState;
   Future<void> _persistChain = Future<void>.value();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
@@ -111,6 +113,13 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
   void initState() {
     super.initState();
     _modelManager = widget.modelManager ?? LocalModelManager();
+    _ramState = ValueNotifier((
+      loadedId: null,
+      busy: false,
+      busyId: null,
+      activeId: widget.aiConfig.activeModelId,
+      activeMode: widget.aiConfig.engineMode,
+    ));
     if (widget.downloadState == null) {
       _ownedDownloadState = ValueNotifier((modelId: null, fraction: 0.0));
     }
@@ -120,6 +129,19 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       modelManager: _modelManager,
     );
     unawaited(_bootstrap());
+  }
+
+  void _syncRamState({
+    String? activeId,
+    AiEngineMode? activeMode,
+  }) {
+    _ramState.value = (
+      loadedId: _loadedModelId,
+      busy: _modelRamBusy,
+      busyId: _busyModelId,
+      activeId: activeId ?? widget.aiConfig.activeModelId,
+      activeMode: activeMode ?? widget.aiConfig.engineMode,
+    );
   }
 
   void _onDownloadedModelsRevision() {
@@ -150,6 +172,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       _modelManager.listDownloadedModelIds().then((ids) {
         if (!mounted) return;
         setState(() => _downloadedModelIds = ids);
+        unawaited(_refreshModelRamState());
       }),
     );
     unawaited(
@@ -158,7 +181,6 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
         setState(() => _deviceInfo = info);
       }),
     );
-    unawaited(_refreshModelRamState());
   }
 
   String _newConvId() => 'conv_${DateTime.now().microsecondsSinceEpoch}';
@@ -252,17 +274,31 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
   }
 
   Future<void> _refreshModelRamState() async {
-    final loaded = await widget.androidBridge.llmIsModelLoaded();
+    final loadedPath = await widget.androidBridge.llmGetLoadedModelPath();
+    String? loadedId;
+    if (loadedPath != null) {
+      for (final spec in kGuardiaLocalModels) {
+        if (!_downloadedModelIds.contains(spec.id)) continue;
+        try {
+          if (await _modelManager.getModelPath(spec) == loadedPath) {
+            loadedId = spec.id;
+            break;
+          }
+        } catch (_) {}
+      }
+    }
     if (!mounted) return;
-    setState(() => _isModelLoadedInRam = loaded);
+    setState(() => _loadedModelId = loadedId);
+    _syncRamState();
   }
 
-  /// Preloads the active on-device brain into RAM (or unloads it) without
-  /// waiting for the next chat message.
-  Future<void> _toggleModelInRam() async {
-    if (_modelRamBusy) return;
+  /// Loads [modelId] into RAM as the active on-device brain, or unloads it
+  /// when it is the model already in RAM. Loading a different brain while
+  /// another is resident asks for confirmation first.
+  Future<void> _toggleModelInRam(String modelId) async {
+    if (_modelRamBusy || _isGenerating) return;
     final isTl = widget.settings.language == AppLanguage.taglish;
-    final spec = findLocalModelSpec(widget.aiConfig.activeModelId);
+    final spec = findLocalModelSpec(modelId);
     if (spec == null || !_downloadedModelIds.contains(spec.id)) {
       _showToast(
         isTl
@@ -272,31 +308,65 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       return;
     }
     if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
+    var nextActiveId = widget.aiConfig.activeModelId;
+    var nextActiveMode = widget.aiConfig.engineMode;
     setState(() => _modelRamBusy = true);
+    _syncRamState(activeId: nextActiveId, activeMode: nextActiveMode);
     try {
-      if (_isModelLoadedInRam) {
+      if (_loadedModelId == spec.id) {
+        setState(() => _busyModelId = spec.id);
+        _syncRamState(activeId: nextActiveId, activeMode: nextActiveMode);
         await _chatEngine.unloadLocalModel();
         if (!mounted) return;
-        setState(() => _isModelLoadedInRam = false);
+        setState(() => _loadedModelId = null);
+        _syncRamState(activeId: nextActiveId, activeMode: nextActiveMode);
         _showToast(
           isTl
               ? 'Na-unload ang ${spec.name} sa RAM.'
               : '${spec.name} unloaded from RAM.',
         );
-      } else {
-        await _chatEngine.preloadLocalModel(
-          spec: spec,
-          preferredBackend: widget.aiConfig.backend,
-        );
-        if (!mounted) return;
-        setState(() => _isModelLoadedInRam = true);
-        _showToast(
-          isTl
-              ? 'Naka-load na ang ${spec.name} sa RAM — handa na sa chat.'
-              : '${spec.name} loaded into RAM — ready for chat.',
-        );
+        return;
       }
+      if (_loadedModelId != null) {
+        final currentName =
+            findLocalModelSpec(_loadedModelId)?.name ?? _loadedModelId!;
+        final ok = await showConfirmModal(
+          context: context,
+          title: isTl ? 'May naka-load na sa RAM' : 'Model already in RAM',
+          message: isTl
+              ? 'Naka-load na ang $currentName. I-load ang ${spec.name} instead? Aalisin muna sa RAM ang nauna (mananatili sa storage).'
+              : '$currentName is loaded in RAM. Load ${spec.name} instead? The current one will be removed from RAM.',
+          confirmLabel: isTl ? 'I-load' : 'Load',
+          cancelLabel: isTl ? 'Kanselahin' : 'Cancel',
+          iconName: 'download',
+          destructive: false,
+        );
+        if (!mounted || !ok) return;
+      }
+      setState(() => _busyModelId = spec.id);
+      _syncRamState(activeId: nextActiveId, activeMode: nextActiveMode);
+      await _chatEngine.preloadLocalModel(
+        spec: spec,
+        preferredBackend: widget.aiConfig.backend,
+      );
+      if (!mounted) return;
+      nextActiveId = spec.id;
+      nextActiveMode = AiEngineMode.local;
+      widget.onUpdateAiConfig(
+        widget.aiConfig.copyWith(
+          engineMode: AiEngineMode.local,
+          activeModelId: spec.id,
+        ),
+      );
+      setState(() => _loadedModelId = spec.id);
+      _syncRamState(activeId: nextActiveId, activeMode: nextActiveMode);
+      _showToast(
+        isTl
+            ? 'Naka-load na ang ${spec.name} sa RAM — handa na sa chat.'
+            : '${spec.name} loaded into RAM — ready for chat.',
+      );
     } catch (e) {
+      await _refreshModelRamState();
       if (mounted) {
         _showToast(
           isTl
@@ -305,7 +375,13 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _modelRamBusy = false);
+      if (mounted) {
+        setState(() {
+          _modelRamBusy = false;
+          _busyModelId = null;
+        });
+        _syncRamState(activeId: nextActiveId, activeMode: nextActiveMode);
+      }
     }
   }
 
@@ -317,9 +393,16 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
           ?.removeListener(_onDownloadedModelsRevision);
       widget.downloadedModelsRevision?.addListener(_onDownloadedModelsRevision);
     }
-    if (oldWidget.aiConfig.activeModelId != widget.aiConfig.activeModelId ||
-        oldWidget.aiConfig.engineMode != widget.aiConfig.engineMode) {
-      unawaited(_refreshDownloadedModels());
+    if (oldWidget.aiConfig != widget.aiConfig) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncRamState();
+      });
+      if (oldWidget.aiConfig.activeModelId != widget.aiConfig.activeModelId ||
+          oldWidget.aiConfig.engineMode != widget.aiConfig.engineMode) {
+        unawaited(_refreshDownloadedModels());
+      } else {
+        unawaited(_refreshModelRamState());
+      }
     }
     if (widget.pendingForward != null &&
         widget.pendingForward!.id != _lastHandledForwardId) {
@@ -362,6 +445,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
     _activeDownloadTask?.cancel();
     unawaited(_chatEngine.stopActiveGeneration());
     _ownedDownloadState?.dispose();
+    _ramState.dispose();
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -387,6 +471,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
     final ids = await _modelManager.listDownloadedModelIds();
     if (!mounted) return;
     setState(() => _downloadedModelIds = ids);
+    await _refreshModelRamState();
   }
 
   Future<void> _pickImage() async {
@@ -506,7 +591,8 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       _isModelLoading = false;
       _streamingBuffer = '';
       if (widget.aiConfig.engineMode == AiEngineMode.local && !result.isError) {
-        _isModelLoadedInRam = true;
+        _loadedModelId = widget.aiConfig.activeModelId;
+        _syncRamState();
       }
     });
     if (result.analysis != null &&
@@ -1093,8 +1179,13 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
                 if (widget.onDeleteModel != null) {
                   await widget.onDeleteModel!(spec);
                 } else {
-                  if (liveConfig.activeModelId == spec.id) {
-                    await widget.androidBridge.llmUnloadModel();
+                  final loadedPath =
+                      await widget.androidBridge.llmGetLoadedModelPath();
+                  final specPath = await _modelManager.getModelPath(spec);
+                  final isResident =
+                      loadedPath != null && loadedPath == specPath;
+                  if (liveConfig.activeModelId == spec.id || isResident) {
+                    await _chatEngine.unloadLocalModel();
                   }
                   await _modelManager.deleteModel(spec);
                   if (liveConfig.activeModelId == spec.id &&
@@ -1140,7 +1231,6 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
         .then((_) {
       if (mounted) {
         unawaited(_refreshDownloadedModels());
-        unawaited(_refreshModelRamState());
       }
     });
   }
@@ -1152,6 +1242,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
     )) {
       return;
     }
+    if (!mounted) return;
     final owned = _ownedDownloadState;
     if (owned == null || owned.value.modelId != null) return;
     owned.value = (modelId: spec.id, fraction: 0.0);
@@ -1273,7 +1364,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
               child: Row(
                 children: [
                   IconButton(
-                    tooltip: isTl ? 'Menu' : 'Menu',
+                    tooltip: 'Menu',
                     onPressed: () =>
                         _scaffoldKey.currentState?.openDrawer(),
                     icon: PixelIcon('menu', size: 20, color: palette.ink),
@@ -1296,9 +1387,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
                         ),
                       ),
                       Text(
-                        isTl
-                            ? 'AI · Link X-Ray · Rules v2.1'
-                            : 'AI · Link X-Ray · Rules v2.1',
+                        'AI · Link X-Ray · Rules v2.1',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTypography.meta.copyWith(
@@ -1318,8 +1407,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
                   hasPendingImage: _pendingImagePath != null,
                   isTaglish: isTl,
                   hapticsEnabled: haptics,
-                  modelRamLoaded: _isModelLoadedInRam,
-                  modelRamBusy: _modelRamBusy,
+                  ramState: _ramState,
                   onToggleModelRam: _toggleModelInRam,
                   onSelect: _handleEngineSelection,
                   onOpenBrainSettings: () =>
@@ -1571,7 +1659,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
           dense: true,
           leading: PixelIcon('sliders', size: 18, color: palette.ink),
           title: Text(
-            isTl ? 'Guardia AI Engine' : 'Guardia AI Engine',
+            'Guardia AI Engine',
             style: AppTypography.label.copyWith(
               fontSize: 13.5,
               color: palette.ink,
@@ -2367,9 +2455,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
     if (linkCount > 0) {
       signals.add((
         'link',
-        linkCount == 1
-            ? (isTaglish ? '1 link' : '1 link')
-            : '$linkCount links',
+        linkCount == 1 ? '1 link' : '$linkCount links',
         false,
       ));
     }

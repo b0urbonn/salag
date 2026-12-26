@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/bubble/deepfake_bubble_controller.dart';
 import '../core/data/app_changelog.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/models/call_block_models.dart';
@@ -14,6 +15,7 @@ import '../core/platform/android_bridge.dart';
 import '../core/pro/pro_entitlement.dart';
 import '../core/storage/local_store.dart';
 import '../theme/app_tokens.dart';
+import '../widgets/bubble_disclosure_dialog.dart';
 import '../widgets/confirm_modal.dart';
 import '../widgets/floating_pill_nav.dart';
 import '../widgets/pixel_icon.dart';
@@ -81,22 +83,41 @@ class _SettingsScreenState extends State<SettingsScreen>
       widget.rulesVersion ?? AppReleaseInfo.bundledRulesVersion;
 
   SmsGuardStatus _smsStatus = const SmsGuardStatus();
-  CallGuardStatus _callGuardStatus = const CallGuardStatus();
   CallScreeningStatus _callScreeningStatus = const CallScreeningStatus();
   WebGuardStatus _webGuardStatus = const WebGuardStatus();
+  late DeepfakeBubbleController _bubbleController;
+  final ValueNotifier<int> _protectionSheetRev = ValueNotifier<int>(0);
+  bool _togglingBubble = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _bubbleController = DeepfakeBubbleController(bridge: widget.androidBridge);
+    _bubbleController.addListener(_onBubbleChanged);
     unawaited(_loadStatuses());
+    unawaited(_bubbleController.refresh());
   }
 
   @override
   void didUpdateWidget(covariant SettingsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.androidBridge != widget.androidBridge) {
+      _bubbleController.removeListener(_onBubbleChanged);
+      _bubbleController.dispose();
+      _bubbleController = DeepfakeBubbleController(bridge: widget.androidBridge);
+      _bubbleController.addListener(_onBubbleChanged);
       unawaited(_loadStatuses());
+      unawaited(_bubbleController.refresh());
+    }
+    if (oldWidget.settings != widget.settings ||
+        oldWidget.webGuardActive != widget.webGuardActive ||
+        oldWidget.webGuardBlockedCount != widget.webGuardBlockedCount ||
+        oldWidget.aiEngineLabel != widget.aiEngineLabel ||
+        oldWidget.androidBridge != widget.androidBridge) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _protectionSheetRev.value++;
+      });
     }
   }
 
@@ -104,13 +125,23 @@ class _SettingsScreenState extends State<SettingsScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_loadStatuses());
+      unawaited(_bubbleController.refresh());
     }
   }
 
   @override
   void dispose() {
+    _bubbleController.removeListener(_onBubbleChanged);
+    _bubbleController.dispose();
+    _protectionSheetRev.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onBubbleChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _protectionSheetRev.value++;
   }
 
   int _proSecretTaps = 0;
@@ -155,21 +186,21 @@ class _SettingsScreenState extends State<SettingsScreen>
     unawaited(_loadWebGuardStatus());
     final results = await Future.wait<Object>([
       widget.androidBridge.getSmsStatus(),
-      widget.androidBridge.getCallGuardStatus(),
       widget.androidBridge.getCallScreeningStatus(),
     ]);
     if (!mounted) return;
     setState(() {
       _smsStatus = results[0] as SmsGuardStatus;
-      _callGuardStatus = results[1] as CallGuardStatus;
-      _callScreeningStatus = results[2] as CallScreeningStatus;
+      _callScreeningStatus = results[1] as CallScreeningStatus;
     });
+    _protectionSheetRev.value++;
   }
 
   Future<void> _loadWebGuardStatus() async {
     final wgStatus = await widget.androidBridge.getWebGuardStatus();
     if (!mounted) return;
     setState(() => _webGuardStatus = wgStatus);
+    _protectionSheetRev.value++;
   }
 
   Future<void> _requestCallScreeningRole() async {
@@ -177,6 +208,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     final updated = await widget.androidBridge.requestCallScreeningRole();
     if (!mounted) return;
     setState(() => _callScreeningStatus = updated);
+    _protectionSheetRev.value++;
     if (updated.isDefaultScreening) {
       final store = widget.store;
       if (store != null) {
@@ -204,7 +236,9 @@ class _SettingsScreenState extends State<SettingsScreen>
       return;
     }
     final updated = await widget.androidBridge.requestSmsPermissions();
-    if (mounted) setState(() => _smsStatus = updated);
+    if (!mounted) return;
+    setState(() => _smsStatus = updated);
+    _protectionSheetRev.value++;
   }
 
   Future<void> _requestDefaultSmsRole() async {
@@ -227,27 +261,115 @@ class _SettingsScreenState extends State<SettingsScreen>
       if (!mounted) return;
     }
     setState(() => _smsStatus = updated);
+    _protectionSheetRev.value++;
   }
 
   Future<void> _toggleAutoAlert(bool next) async {
     _hapticSelection();
     await widget.androidBridge.setAutoAlertEnabled(next);
     final updated = await widget.androidBridge.getSmsStatus();
-    if (mounted) setState(() => _smsStatus = updated);
+    if (!mounted) return;
+    setState(() => _smsStatus = updated);
+    _protectionSheetRev.value++;
   }
 
-  Future<void> _requestOverlayPermission() async {
-    _hapticLight();
-    final granted = await widget.androidBridge.requestOverlayPermission();
-    final refreshed = await widget.androidBridge.getCallGuardStatus();
+  void _showBubbleSnackBar(String message, {VoidCallback? dismissSheet}) {
+    dismissSheet?.call();
     if (!mounted) return;
-    setState(() {
-      _callGuardStatus = CallGuardStatus(
-        isRunning: refreshed.isRunning,
-        hasOverlayPermission: refreshed.hasOverlayPermission || granted,
-        modelReady: refreshed.modelReady,
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Floating Deepfake Bubble row: OFF by default. Enabling requires the
+  /// prominent disclosure, then Android's "Appear on top" grant, then the
+  /// native service start. Tapping while enabled hides/shows the bubble (or
+  /// re-requests overlay permission when Android revoked it).
+  Future<void> _toggleBubble({VoidCallback? dismissSheet}) async {
+    if (_togglingBubble) return;
+    _togglingBubble = true;
+    try {
+      _hapticLight();
+      final bubble = _bubbleController;
+      final isTl = widget.settings.language == AppLanguage.taglish;
+      if (bubble.enabled) {
+        if (!bubble.hasOverlayPermission) {
+          final granted = await widget.androidBridge.requestOverlayPermission();
+          await bubble.refresh();
+          if (!mounted) return;
+          if (!granted && !bubble.hasOverlayPermission) {
+            _showBubbleSnackBar(
+              isTl
+                  ? 'Kailangan ng "Appear on top" permission para gumana ang bubble.'
+                  : 'The "Appear on top" permission is required for the bubble.',
+              dismissSheet: dismissSheet,
+            );
+            return;
+          }
+          final ok = await bubble.enable();
+          if (!mounted) return;
+          if (!ok) {
+            _showBubbleSnackBar(
+              isTl
+                  ? 'Hindi masimulan ang bubble sa device na ito.'
+                  : 'The bubble could not be started on this device.',
+              dismissSheet: dismissSheet,
+            );
+          }
+          return;
+        }
+        if (bubble.hidden) {
+          await bubble.showBubble();
+        } else {
+          await bubble.hide();
+        }
+        return;
+      }
+      if (!bubble.loaded) {
+        await bubble.refresh();
+        if (!mounted) return;
+      }
+      final consented = await showBubbleDisclosureDialog(
+        context: context,
+        isTaglish: isTl,
       );
-    });
+      if (!consented || !mounted) return;
+      final granted = await widget.androidBridge.requestOverlayPermission();
+      await bubble.refresh();
+      if (!mounted) return;
+      if (!granted && !bubble.hasOverlayPermission) {
+        _showBubbleSnackBar(
+          isTl
+              ? 'Kailangan ng "Appear on top" permission para gumana ang bubble.'
+              : 'The "Appear on top" permission is required for the bubble.',
+          dismissSheet: dismissSheet,
+        );
+        return;
+      }
+      final ok = await bubble.enable();
+      if (!mounted) return;
+      if (!ok) {
+        _showBubbleSnackBar(
+          isTl
+              ? 'Hindi masimulan ang bubble sa device na ito.'
+              : 'The bubble could not be started on this device.',
+          dismissSheet: dismissSheet,
+        );
+      }
+    } finally {
+      _togglingBubble = false;
+    }
+  }
+
+  Future<void> _disableBubble() async {
+    if (_togglingBubble) return;
+    _togglingBubble = true;
+    try {
+      _hapticSelection();
+      await _bubbleController.disable();
+    } finally {
+      _togglingBubble = false;
+    }
   }
 
   void _hapticSelection() {
@@ -496,6 +618,320 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
   }
 
+  void _popSheetThen(BuildContext? sheetContext, VoidCallback action) {
+    if (sheetContext != null &&
+        sheetContext.mounted &&
+        Navigator.of(sheetContext).canPop()) {
+      Navigator.of(sheetContext).pop();
+    }
+    action();
+  }
+
+  /// Protection rows shared by the Settings entry point and the
+  /// Configure Protection bottom sheet.
+  List<Widget> _protectionRows(bool isTl, {BuildContext? sheetContext}) {
+    final palette = (sheetContext ?? context).palette;
+    return [
+      _SettingsActionRow(
+        iconName: 'message-square',
+        iconTone: GuardiaTone.brand,
+        title: 'Default SMS App',
+        subtitle: _smsStatus.isDefaultSms
+            ? (isTl ? 'Humahawak ng papasok na SMS' : 'Handles incoming SMS')
+            : (isTl
+                ? 'Kailangan para gumana ang SMS guard'
+                : 'Required for SMS guard'),
+        trailing: _statusPill(
+          palette,
+          label: _smsStatus.isDefaultSms
+              ? (isTl ? 'Aktibo' : 'Active')
+              : (isTl ? 'Itakda' : 'Set'),
+          active: _smsStatus.isDefaultSms,
+        ),
+        stackTrailingOnLargeText: true,
+        onTap: _requestDefaultSmsRole,
+      ),
+      const _InsetDivider(),
+      _SettingsActionRow(
+        iconName: 'shield-check',
+        iconTone: GuardiaTone.brand,
+        title: isTl ? 'SMS at Contacts Access' : 'SMS & Contacts Access',
+        subtitle: _smsStatus.hasSmsPermissions
+            ? (isTl
+                ? 'Pinayagan — lokal na pag-scan'
+                : 'Granted — on-device scanning')
+            : (isTl
+                ? 'Kailangan ng Default SMS role'
+                : 'Needs Default SMS role first'),
+        trailing: _statusPill(
+          palette,
+          label: _smsStatus.hasSmsPermissions
+              ? (isTl ? 'Pinayagan' : 'Granted')
+              : (isTl ? 'I-enable' : 'Enable'),
+          active: _smsStatus.hasSmsPermissions,
+        ),
+        stackTrailingOnLargeText: true,
+        onTap: _requestSmsPermissions,
+      ),
+      const _InsetDivider(),
+      _SettingsSwitchRow(
+        iconName: 'alert-triangle',
+        title: isTl ? 'Babala sa Scam SMS' : 'Instant Scam Alerts',
+        subtitle: isTl ? 'Alert sa scam texts' : 'Alerts on scam texts',
+        value: _smsStatus.autoAlertEnabled,
+        onChanged: _toggleAutoAlert,
+      ),
+      const _InsetDivider(),
+      _SettingsActionRow(
+        iconName: 'phone-off',
+        iconTone: GuardiaTone.danger,
+        title: 'Call Screening',
+        subtitle: _callScreeningStatus.isDefaultScreening
+            ? (isTl
+                ? 'Sine-screen ang mga papasok na tawag'
+                : 'Screens incoming calls')
+            : (isTl
+                ? 'Gawing Caller ID & Spam app'
+                : 'Set as Caller ID & Spam app'),
+        trailing: _statusPill(
+          palette,
+          label: _callScreeningStatus.isDefaultScreening
+              ? (isTl ? 'Aktibo' : 'Active')
+              : (isTl ? 'I-enable' : 'Enable'),
+          active: _callScreeningStatus.isDefaultScreening,
+        ),
+        stackTrailingOnLargeText: true,
+        onTap: _requestCallScreeningRole,
+      ),
+      // Single merged floating control: the Floating Bubble subsumes the legacy
+      // call-status pill, so only the bubble row is shown.
+      const _InsetDivider(),
+      ListenableBuilder(
+        listenable: _bubbleController,
+        builder: (context, _) {
+          final bubble = _bubbleController;
+          final palette = context.palette;
+          final needsPermission =
+              bubble.enabled && !bubble.hasOverlayPermission;
+          final bubbleLabel = needsPermission
+              ? (isTl ? 'Kailangan' : 'Permission needed')
+              : bubble.enabled
+                  ? (bubble.hidden
+                      ? (isTl ? 'Nakatago' : 'Hidden')
+                      : (isTl ? 'Aktibo' : 'On'))
+                  : (isTl ? 'Naka-off' : 'Off');
+          final statusPill = _statusPill(
+            palette,
+            label: bubbleLabel,
+            active: bubble.enabled && !needsPermission,
+            warning: needsPermission,
+          );
+          final Widget trailing = bubble.enabled
+              ? Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    statusPill,
+                    Semantics(
+                      button: true,
+                      label: isTl
+                          ? 'I-off ang Floating Bubble'
+                          : 'Turn off Floating Bubble',
+                      child: Material(
+                        color: palette.riskHighTint,
+                        borderRadius: AppRadius.borderPill,
+                        child: InkWell(
+                          onTap: _disableBubble,
+                          borderRadius: AppRadius.borderPill,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4.5,
+                            ),
+                            child: Text(
+                              isTl ? 'I-off' : 'Turn off',
+                              style: AppTypography.label.copyWith(
+                                fontSize: 12,
+                                color: palette.riskHigh,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : statusPill;
+          return _SettingsActionRow(
+            iconName: 'layers',
+            iconTone: needsPermission
+                ? GuardiaTone.warning
+                : bubble.enabled
+                    ? GuardiaTone.success
+                    : GuardiaTone.brand,
+            title: 'Floating Bubble (Deepfake)',
+            subtitle: needsPermission
+                ? (isTl
+                    ? 'I-tap para ibigay ulit ang "Appear on top"'
+                    : 'Tap to re-grant "Appear on top" permission')
+                : bubble.enabled
+                    ? (isTl
+                        ? 'Bubble sa ibabaw ng apps'
+                        : 'Bubble over other apps')
+                    : (isTl
+                        ? 'Deepfake scan kahit nasa ibang app'
+                        : 'Deepfake scan from any app'),
+            trailing: trailing,
+            stackTrailingOnLargeText: true,
+            onTap: () => _toggleBubble(
+              dismissSheet: sheetContext == null
+                  ? null
+                  : () {
+                      if (sheetContext.mounted &&
+                          (ModalRoute.of(sheetContext)?.isCurrent ?? false)) {
+                        Navigator.of(sheetContext).pop();
+                      }
+                    },
+            ),
+          );
+        },
+      ),
+      if (widget.onOpenWebGuard != null) ...[
+        const _InsetDivider(),
+        _SettingsActionRow(
+          iconName: 'globe',
+          iconTone: (widget.webGuardActive ?? _webGuardStatus.isRunning)
+              ? GuardiaTone.success
+              : GuardiaTone.brand,
+          title: 'Web Guard (Website Blocker)',
+          subtitle: (widget.webGuardActive ?? _webGuardStatus.isRunning)
+              ? (() {
+                  final count = widget.webGuardBlockedCount > 0
+                      ? widget.webGuardBlockedCount
+                      : _webGuardStatus.blockedCount;
+                  return count > 0
+                      ? (isTl
+                          ? 'Aktibo · $count na-block'
+                          : 'Active · $count blocked')
+                      : (isTl
+                          ? 'Aktibo · on-device filter'
+                          : 'Active · on-device filter');
+                })()
+              : (isTl
+                  ? 'Nagba-block ng masamang sites'
+                  : 'Blocks bad sites & pop-ups'),
+          trailing: _statusPill(
+            palette,
+            label: (widget.webGuardActive ?? _webGuardStatus.isRunning)
+                ? (isTl ? 'Aktibo' : 'Active')
+                : (isTl ? 'Naka-off' : 'Off'),
+            active: widget.webGuardActive ?? _webGuardStatus.isRunning,
+          ),
+          stackTrailingOnLargeText: true,
+          onTap: () => _popSheetThen(sheetContext, widget.onOpenWebGuard!),
+        ),
+      ],
+      if (widget.onOpenAdwareGuard != null) ...[
+        const _InsetDivider(),
+        _SettingsActionRow(
+          iconName: 'shield-search',
+          iconTone: GuardiaTone.warning,
+          title: 'Adware Cleaner',
+          subtitle: isTl ? 'OEM bloat at pop-up apps' : 'OEM bloat & pop-up apps',
+          trailing: ListenableBuilder(
+            listenable: ProEntitlement.instance,
+            builder: (context, _) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!ProEntitlement.instance.isPro)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: PixelIcon(
+                      'lock',
+                      size: 14,
+                      color: palette.muted,
+                    ),
+                  ),
+                PixelIcon(
+                  'chevron-right',
+                  size: 16,
+                  color: palette.muted,
+                ),
+              ],
+            ),
+          ),
+          onTap: () => _popSheetThen(sheetContext, widget.onOpenAdwareGuard!),
+        ),
+      ],
+      if (widget.onOpenChat != null) ...[
+        const _InsetDivider(),
+        _SettingsActionRow(
+          iconName: 'cpu-ai',
+          iconTone: GuardiaTone.brand,
+          title: 'Guardia AI Engine',
+          subtitle: isTl
+              ? 'Offline, On-Device o Cloud'
+              : 'Offline, On-Device or Cloud',
+          trailing: _statusPill(
+            palette,
+            label: widget.aiEngineLabel,
+            active: true,
+          ),
+          stackTrailingOnLargeText: true,
+          onTap: () => _popSheetThen(sheetContext, widget.onOpenChat!),
+        ),
+      ],
+    ];
+  }
+
+  void _showProtectionSheet() {
+    _hapticSelection();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.palette.surface,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        return ValueListenableBuilder<int>(
+          valueListenable: _protectionSheetRev,
+          builder: (ctx, _, _) {
+            final palette = ctx.palette;
+            final isTl = widget.settings.language == AppLanguage.taglish;
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Protection',
+                      style: AppTypography.title.copyWith(color: palette.ink),
+                    ),
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: AppRadius.borderLg,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Column(
+                          children: _protectionRows(
+                            isTl,
+                            sheetContext: sheetContext,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _showContactSheet(bool isTl) {
     _hapticSelection();
     const email = 'infotech.dale03@gmail.com';
@@ -594,15 +1030,31 @@ class _SettingsScreenState extends State<SettingsScreen>
     AppPalette palette, {
     required String label,
     required bool active,
+    bool warning = false,
   }) {
+    final bgColor = warning
+        ? palette.riskMediumTint
+        : active
+            ? palette.brandTint
+            : palette.surfaceMuted;
+    final fgColor = warning
+        ? palette.riskMedium
+        : active
+            ? (palette.isDark ? palette.brandLight : palette.brandDark)
+            : palette.ink;
+    final borderColor = warning
+        ? palette.riskMediumBorder
+        : active && palette.showDefaultCardBorder
+            ? palette.brandBorder
+            : null;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
       decoration: BoxDecoration(
-        color: active ? palette.brandTint : palette.surfaceMuted,
+        color: bgColor,
         borderRadius: AppRadius.borderPill,
-        border: active && palette.showDefaultCardBorder
+        border: borderColor != null
             ? Border.all(
-                color: palette.brandBorder,
+                color: borderColor,
                 width: palette.cardBorderWidth,
               )
             : null,
@@ -611,9 +1063,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         label,
         style: AppTypography.label.copyWith(
           fontSize: 12,
-          color: active
-              ? (palette.isDark ? palette.brandLight : palette.brandDark)
-              : palette.ink,
+          color: fgColor,
         ),
       ),
     );
@@ -639,74 +1089,68 @@ class _SettingsScreenState extends State<SettingsScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Compact Brand Canopy Header (with circular glass back button when pushed)
-          GuardiaHeroCanopy(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 26),
-            bottomRadius: 24,
-            radarCenter: const Alignment(0.88, -0.25),
+          // Plain Settings header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        if (widget.showBackButton) ...[
-                          Tooltip(
-                            message: strings.back,
-                            child: SpringButton(
-                              onPressed: () => Navigator.of(context).maybePop(),
-                              haptic: widget.settings.hapticsEnabled,
-                              borderRadius: AppRadius.borderPill,
-                              semanticLabel: strings.back,
-                              child: Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: GuardiaHeroCanopy.glassFill,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: GuardiaHeroCanopy.glassBorder,
-                                    width: 0.75,
+                        SizedBox(
+                          width: 50,
+                          child: widget.showBackButton
+                              ? Tooltip(
+                                  message: strings.back,
+                                  child: SpringButton(
+                                    onPressed: () =>
+                                        Navigator.of(context).maybePop(),
+                                    haptic: widget.settings.hapticsEnabled,
+                                    borderRadius: AppRadius.borderPill,
+                                    semanticLabel: strings.back,
+                                    child: Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        color: palette.surface,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: palette.line),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: PixelIcon(
+                                        'arrow-right',
+                                        size: 18,
+                                        color: palette.ink,
+                                        flipX: true,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                alignment: Alignment.center,
-                                child: const PixelIcon(
-                                  'arrow-right',
-                                  size: 18,
-                                  color: GuardiaHeroCanopy.ink,
-                                  flipX: true,
-                                ),
+                                )
+                              : null,
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: Text(
+                              strings.settingsTitle,
+                              style: AppTypography.h1.copyWith(
+                                color: palette.ink,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                        ] else ...[
-                          const GuardiaBrandMark(),
-                          const SizedBox(width: 10),
-                        ],
-                        Expanded(
-                          child: Text(
-                            strings.settingsTitle,
-                            style: AppTypography.h1.copyWith(
-                              color: GuardiaHeroCanopy.ink,
-                            ),
-                          ),
                         ),
-                        if (widget.showBackButton) ...[
-                          const SizedBox(width: 8),
-                          const GuardiaBrandMark(size: 28),
-                        ],
+                        const SizedBox(width: 50),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 4),
                     Text(
-                      'Offline-first · Rules $_effectiveRulesVersion · AI: ${widget.aiEngineLabel} · ${AppReleaseInfo.appVersionLabel}',
+                      'Offline-first · Rules $_effectiveRulesVersion · ${AppReleaseInfo.appVersionLabel}',
+                      textAlign: TextAlign.center,
                       style: AppTypography.meta.copyWith(
-                        fontSize: 12.5,
-                        color: GuardiaHeroCanopy.inkMuted,
+                        fontSize: 12,
+                        color: palette.muted,
                       ),
                     ),
                   ],
@@ -737,56 +1181,120 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 EdgeInsets.only(left: 6, right: 6, bottom: 8),
                           ),
                           SurfaceCard(
-                            padding: EdgeInsets.zero,
-                            child: ClipRRect(
-                              borderRadius: AppRadius.borderLg,
-                              child: Material(
-                                type: MaterialType.transparency,
-                                child: ListenableBuilder(
-                                  listenable: ProEntitlement.instance,
-                                  builder: (context, _) {
-                                    final pro = ProEntitlement.instance;
-                                    final isPro = pro.isPro;
-                                    final isDirect = pro.isDirectEdition;
-                                    final palette = context.palette;
-                                    return Column(
+                            padding: const EdgeInsets.all(16),
+                            child: ListenableBuilder(
+                              listenable: ProEntitlement.instance,
+                              builder: (context, _) {
+                                final pro = ProEntitlement.instance;
+                                final isPro = pro.isPro;
+                                final isDirect = pro.isDirectEdition;
+                                final palette = context.palette;
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
                                       children: [
-                                        _SettingsActionRow(
-                                          iconName: 'sparkles',
-                                          iconTone: GuardiaTone.brand,
-                                          title: 'Guardia Lifetime',
-                                          subtitle: isDirect
-                                              ? (isTl
-                                                  ? 'Direct Edition · lahat ng features unlocked'
-                                                  : 'Direct Edition · all features unlocked')
-                                              : isPro
-                                                  ? (isTl
-                                                      ? 'Aktibo · lahat ng premium features unlocked'
-                                                      : 'Active · all premium features unlocked')
-                                                  : (isTl
-                                                      ? 'Isang beses · deepfake guard, AI brains, Adware Cleaner, extended history'
-                                                      : 'One-time · deepfake guard, AI brains, Adware Cleaner, extended history'),
-                                          trailing: _statusPill(
+                                        Container(
+                                          width: 42,
+                                          height: 42,
+                                          decoration: BoxDecoration(
+                                            color: palette.brandTint,
+                                            borderRadius:
+                                                AppRadius.borderMd,
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: PixelIcon(
+                                            'sparkles',
+                                            size: 20,
+                                            color: palette.brand,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'Guardia Lifetime',
+                                                style: AppTypography.label
+                                                    .copyWith(
+                                                  fontSize: 15.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: palette.ink,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                isDirect
+                                                    ? (isTl
+                                                        ? 'Direct Edition · naka-unlock'
+                                                        : 'Direct Edition · unlocked')
+                                                    : isPro
+                                                        ? (isTl
+                                                            ? 'Aktibo ang Lifetime'
+                                                            : 'Lifetime Active')
+                                                        : (isTl
+                                                            ? 'Isang beses · deepfake, AI brains, Adware Cleaner'
+                                                            : 'One-time · deepfake, AI brains, Adware Cleaner'),
+                                                style: AppTypography.meta
+                                                    .copyWith(
+                                                  fontSize: 12,
+                                                  color: palette.muted,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (isPro)
+                                          _statusPill(
                                             palette,
                                             label: isDirect
                                                 ? 'DIRECT'
-                                                : (isPro
-                                                    ? 'LIFETIME'
-                                                    : (pro.priceLabel ??
-                                                        '₱499')),
-                                            active: isPro,
+                                                : 'LIFETIME',
+                                            active: true,
                                           ),
-                                          stackTrailingOnLargeText: true,
-                                          onTap: isDirect
-                                              ? null
-                                              : () =>
-                                                  unawaited(_handleProRowTap()),
-                                        ),
                                       ],
-                                    );
-                                  },
-                                ),
-                              ),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    if (isPro)
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 10,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: palette.brandTint,
+                                          borderRadius: AppRadius.borderPill,
+                                        ),
+                                        child: Text(
+                                          isTl
+                                              ? 'Lahat ng premium features unlocked'
+                                              : 'All premium features unlocked',
+                                          textAlign: TextAlign.center,
+                                          style: AppTypography.label.copyWith(
+                                            fontSize: 12.5,
+                                            color: palette.isDark
+                                                ? palette.brandLight
+                                                : palette.brandDark,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      PrimaryButton(
+                                        label: isTl
+                                            ? 'Bilhin ang Lifetime · ${pro.priceLabel ?? '₱499'}'
+                                            : 'Buy Lifetime · ${pro.priceLabel ?? '₱499'}',
+                                        leadingIcon: 'sparkles',
+                                        minHeight: 46,
+                                        onPressed: () =>
+                                            unawaited(_handleProRowTap()),
+                                      ),
+                                  ],
+                                );
+                              },
                             ),
                           ),
                         ],
@@ -811,224 +1319,22 @@ class _SettingsScreenState extends State<SettingsScreen>
                               borderRadius: AppRadius.borderLg,
                               child: Material(
                                 type: MaterialType.transparency,
-                                child: Column(
-                                  children: [
-                                    _SettingsActionRow(
-                                      iconName: 'message-square',
-                                      iconTone: GuardiaTone.brand,
-                                      title: 'Default SMS App',
-                                      subtitle: _smsStatus.isDefaultSms
-                                          ? (isTl
-                                              ? 'Guardia ang default SMS app mo'
-                                              : 'Guardia handles your incoming SMS')
-                                          : (isTl
-                                              ? 'Opsyonal: gawing default SMS app'
-                                              : 'Optional: replace your default Messages app'),
-                                      trailing: _statusPill(
-                                        palette,
-                                        label: _smsStatus.isDefaultSms
-                                            ? (isTl ? 'Aktibo' : 'Active')
-                                            : (isTl ? 'Itakda' : 'Set'),
-                                        active: _smsStatus.isDefaultSms,
-                                      ),
-                                      stackTrailingOnLargeText: true,
-                                      onTap: _requestDefaultSmsRole,
-                                    ),
-                                    const _InsetDivider(),
-                                    _SettingsActionRow(
-                                      iconName: 'shield-check',
-                                      iconTone: GuardiaTone.brand,
-                                      title: isTl
-                                          ? 'SMS at Contacts Access'
-                                          : 'SMS & Contacts Access',
-                                      subtitle: _smsStatus.hasSmsPermissions
-                                          ? (isTl
-                                              ? 'Aktibo bilang Default SMS — sinusuri nang lokal'
-                                              : 'Active via Default SMS — scanning on device')
-                                          : (isTl
-                                              ? 'Kailangan muna ang Default SMS App role'
-                                              : 'Requires Default SMS App role first'),
-                                      trailing: _statusPill(
-                                        palette,
-                                        label: _smsStatus.hasSmsPermissions
-                                            ? (isTl ? 'Pinayagan' : 'Granted')
-                                            : (isTl ? 'I-enable' : 'Enable'),
-                                        active: _smsStatus.hasSmsPermissions,
-                                      ),
-                                      stackTrailingOnLargeText: true,
-                                      onTap: _requestSmsPermissions,
-                                    ),
-                                    const _InsetDivider(),
-                                    _SettingsSwitchRow(
-                                      iconName: 'alert-triangle',
-                                      title: isTl
-                                          ? 'Babala sa Scam SMS'
-                                          : 'Instant Scam Alerts',
-                                      subtitle: isTl
-                                          ? 'Mag-notify agad kapag may pumasok na scam text'
-                                          : 'Notify immediately when a risky SMS arrives',
-                                      value: _smsStatus.autoAlertEnabled,
-                                      onChanged: _toggleAutoAlert,
-                                    ),
-                                    const _InsetDivider(),
-                                    _SettingsActionRow(
-                                      iconName: 'phone-off',
-                                      iconTone: GuardiaTone.danger,
-                                      title: isTl
-                                          ? 'Call Screening'
-                                          : 'Call Screening',
-                                      subtitle: _callScreeningStatus
-                                              .isDefaultScreening
-                                          ? (isTl
-                                              ? 'Aktibo — awtomatikong sine-screen ang mga tawag'
-                                              : 'Active — incoming calls are screened automatically')
-                                          : (isTl
-                                              ? 'Gawing Caller ID & Spam app para awtomatikong mag-block'
-                                              : 'Set as Caller ID & Spam app to auto-block calls'),
-                                      trailing: _statusPill(
-                                        palette,
-                                        label: _callScreeningStatus
-                                                .isDefaultScreening
-                                            ? (isTl ? 'Aktibo' : 'Active')
-                                            : (isTl ? 'I-enable' : 'Enable'),
-                                        active: _callScreeningStatus
-                                            .isDefaultScreening,
-                                      ),
-                                      stackTrailingOnLargeText: true,
-                                      onTap: _requestCallScreeningRole,
-                                    ),
-                                    const _InsetDivider(),
-                                    _SettingsActionRow(
-                                      iconName: 'video',
-                                      iconTone: GuardiaTone.brand,
-                                      title: isTl
-                                          ? 'Floating Pill sa Video Call'
-                                          : 'Video Call Floating Pill',
-                                      subtitle: _callGuardStatus
-                                              .hasOverlayPermission
-                                          ? (isTl
-                                              ? 'Puwedeng lumutang sa ibabaw ng call apps'
-                                              : 'Live status pill can float over call apps')
-                                          : (isTl
-                                              ? 'Payagan ang status pill habang nasa video call'
-                                              : 'Allow compact status pill over video calls'),
-                                      trailing: _statusPill(
-                                        palette,
-                                        label: _callGuardStatus
-                                                .hasOverlayPermission
-                                            ? (isTl ? 'Naka-enable' : 'Enabled')
-                                            : (isTl ? 'Payagan' : 'Allow'),
-                                        active: _callGuardStatus
-                                            .hasOverlayPermission,
-                                      ),
-                                      stackTrailingOnLargeText: true,
-                                      onTap: _requestOverlayPermission,
-                                    ),
-                                    if (widget.onOpenWebGuard != null) ...[
-                                      const _InsetDivider(),
-                                      _SettingsActionRow(
-                                        iconName: 'globe',
-                                        iconTone: (widget.webGuardActive ??
-                                                _webGuardStatus.isRunning)
-                                            ? GuardiaTone.success
-                                            : GuardiaTone.brand,
-                                        title: isTl
-                                            ? 'Web Guard (Website Blocker)'
-                                            : 'Web Guard (Website Blocker)',
-                                        subtitle: (widget.webGuardActive ??
-                                                _webGuardStatus.isRunning)
-                                            ? (() {
-                                                final count =
-                                                    widget.webGuardBlockedCount >
-                                                            0
-                                                        ? widget
-                                                            .webGuardBlockedCount
-                                                        : _webGuardStatus
-                                                            .blockedCount;
-                                                return count > 0
-                                                    ? (isTl
-                                                        ? 'Aktibo · $count na-block sa device'
-                                                        : 'Active · $count blocked on-device')
-                                                    : (isTl
-                                                        ? 'Aktibo · Lokal na DNS filter sa device'
-                                                        : 'Active · On-device DNS filter');
-                                              })()
-                                            : (isTl
-                                                ? 'Sites, pop-ups at scams'
-                                                : 'Sites, pop-ups & scams'),
-                                        trailing: _statusPill(
-                                          palette,
-                                          label: (widget.webGuardActive ??
-                                                  _webGuardStatus.isRunning)
-                                              ? (isTl ? 'Aktibo' : 'Active')
-                                              : (isTl ? 'Naka-off' : 'Off'),
-                                          active: widget.webGuardActive ??
-                                              _webGuardStatus.isRunning,
-                                        ),
-                                        stackTrailingOnLargeText: true,
-                                        onTap: widget.onOpenWebGuard!,
-                                      ),
-                                    ],
-                                    if (widget.onOpenAdwareGuard != null) ...[
-                                      const _InsetDivider(),
-                                      _SettingsActionRow(
-                                        iconName: 'shield-search',
-                                        iconTone: GuardiaTone.warning,
-                                        title: isTl
-                                            ? 'Adware Cleaner'
-                                            : 'Adware Cleaner',
-                                        subtitle: isTl
-                                            ? 'OEM bloat at pop-up apps'
-                                            : 'OEM bloat & pop-up apps',
-                                        trailing: ListenableBuilder(
-                                          listenable: ProEntitlement.instance,
-                                          builder: (context, _) => Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              if (!ProEntitlement
-                                                  .instance.isPro)
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                          right: 6),
-                                                  child: PixelIcon(
-                                                    'lock',
-                                                    size: 14,
-                                                    color: palette.muted,
-                                                  ),
-                                                ),
-                                              PixelIcon(
-                                                'chevron-right',
-                                                size: 16,
-                                                color: palette.muted,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        onTap: widget.onOpenAdwareGuard!,
-                                      ),
-                                    ],
-                                    if (widget.onOpenChat != null) ...[
-                                      const _InsetDivider(),
-                                      _SettingsActionRow(
-                                        iconName: 'cpu-ai',
-                                        iconTone: GuardiaTone.brand,
-                                        title: isTl
-                                            ? 'Guardia AI Engine'
-                                            : 'Guardia AI Engine',
-                                        subtitle: isTl
-                                            ? 'Offline, On-Device (.litertlm), o Cloud Gemini'
-                                            : 'Offline rules, On-Device brains, or Cloud Gemini',
-                                        trailing: _statusPill(
-                                          palette,
-                                          label: widget.aiEngineLabel,
-                                          active: true,
-                                        ),
-                                        stackTrailingOnLargeText: true,
-                                        onTap: widget.onOpenChat!,
-                                      ),
-                                    ],
-                                  ],
+                                child: _SettingsActionRow(
+                                  iconName: 'shield-check',
+                                  iconTone: GuardiaTone.brand,
+                                  title: isTl
+                                      ? 'I-configure ang Protection'
+                                      : 'Configure Protection',
+                                  subtitle: isTl
+                                      ? 'SMS, tawag, bubble, web at AI guards'
+                                      : 'SMS, calls, bubble, web & AI guards',
+                                  trailing: PixelIcon(
+                                    'chevron-right',
+                                    size: 16,
+                                    color: palette.muted,
+                                  ),
+                                  stackTrailingOnLargeText: true,
+                                  onTap: _showProtectionSheet,
                                 ),
                               ),
                             ),
@@ -1349,9 +1655,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                                       title: isTl
                                           ? 'Mga Tuntunin at Kondisyon'
                                           : 'Terms & Conditions',
-                                      subtitle: isTl
-                                          ? 'MIT License · second opinion disclaimer'
-                                          : 'MIT License · second opinion disclaimer',
+                                      subtitle:
+                                          'MIT License · second opinion disclaimer',
                                       trailing: PixelIcon(
                                         'chevron-right',
                                         size: 16,
@@ -1470,15 +1775,17 @@ class _SettingsScreenState extends State<SettingsScreen>
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        statusBarBrightness: Brightness.dark,
+        statusBarIconBrightness:
+            palette.isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness:
+            palette.isDark ? Brightness.dark : Brightness.light,
         systemNavigationBarColor: palette.surface,
         systemNavigationBarIconBrightness:
             palette.isDark ? Brightness.light : Brightness.dark,
       ),
       child: Scaffold(
         backgroundColor: palette.canvas,
-        body: scrollContent,
+        body: SafeArea(top: true, bottom: false, child: scrollContent),
       ),
     );
   }
