@@ -51,6 +51,29 @@ class CallGuardStatus {
   }
 }
 
+/// Persisted + live state of the native Deepfake floating bubble overlay.
+@immutable
+class BubbleStatus {
+  const BubbleStatus({
+    this.enabled = false,
+    this.hidden = false,
+    this.hasOverlayPermission = false,
+  });
+
+  final bool enabled;
+  final bool hidden;
+  final bool hasOverlayPermission;
+
+  factory BubbleStatus.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const BubbleStatus();
+    return BubbleStatus(
+      enabled: map['enabled'] == true,
+      hidden: map['hidden'] == true,
+      hasOverlayPermission: map['hasOverlayPermission'] == true,
+    );
+  }
+}
+
 @immutable
 class CallGuardUpdate {
   const CallGuardUpdate({
@@ -320,13 +343,22 @@ class NavIntentEvent {
     this.sender,
   });
 
-  /// One of: `'open_call_guard'`, `'open_sms_thread'`, `'inspect_sms_alert'`.
+  /// One of: `'open_call_guard'`, `'start_call_guard'`,
+  /// `'open_call_guard_alert'`, `'open_sms_thread'`, `'inspect_sms_alert'`.
   final String type;
   final String? address;
   final String? body;
   final String? sender;
 
   bool get isOpenCallGuard => type == 'open_call_guard';
+
+  /// Emitted by the floating bubble's "Start detection" toolbar action —
+  /// opens Call Guard and auto-starts a scan session (quota-gated in Dart).
+  bool get isStartCallGuard => type == 'start_call_guard';
+
+  /// Emitted by the floating bubble's "Show alert result" action — opens
+  /// Call Guard and surfaces the most recent detected deepfake entry.
+  bool get isOpenCallGuardAlert => type == 'open_call_guard_alert';
   bool get isOpenSmsThread =>
       type == 'open_sms_thread' &&
       address != null &&
@@ -630,6 +662,66 @@ class AndroidBridge {
       return 'play';
     } on PlatformException {
       return 'play';
+    }
+  }
+
+  /// Floating Deepfake bubble overlay status (native-persisted state).
+  Future<BubbleStatus> getBubbleStatus() async {
+    if (_disposed) return const BubbleStatus();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('getBubbleStatus');
+      return BubbleStatus.fromMap(map);
+    } on MissingPluginException {
+      return const BubbleStatus();
+    } on PlatformException {
+      return const BubbleStatus();
+    }
+  }
+
+  /// Enables/disables the floating bubble service. Returns false when the
+  /// overlay permission is missing or the service could not start.
+  Future<bool> setBubbleEnabled(bool enabled) async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>(
+        'setBubbleEnabled',
+        <String, Object?>{'enabled': enabled},
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Hides or re-shows the bubble overlay while the feature stays enabled.
+  Future<bool> setBubbleHidden(bool hidden) async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>(
+        'setBubbleHidden',
+        <String, Object?>{'hidden': hidden},
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Cold-start counterpart of the bubble nav events: returns the pending
+  /// `'open_call_guard'` / `'start_call_guard'` type once, if any.
+  Future<String?> consumeInitialBubbleNav() async {
+    if (_disposed) return null;
+    try {
+      return await _methodChannel.invokeMethod<String>('consumeInitialBubbleNav');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
     }
   }
 
@@ -1172,6 +1264,20 @@ class AndroidBridge {
       return false;
     } on PlatformException {
       return false;
+    }
+  }
+
+  /// Returns the file path of the on-device model currently held in RAM,
+  /// or null when no model is loaded.
+  Future<String?> llmGetLoadedModelPath() async {
+    if (_disposed) return null;
+    try {
+      return await _methodChannel
+          .invokeMethod<String>('llmGetLoadedModelPath');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
     }
   }
 

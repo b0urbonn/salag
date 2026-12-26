@@ -13,6 +13,8 @@
 # so R8 can cleanly tree-shake Direct-only code paths out of playRelease DEX).
 -keep class ph.pixel6.hinto_muna.MainActivity { <init>(...); }
 -keep class ph.pixel6.hinto_muna.CallGuardService { <init>(...); }
+-keep class ph.pixel6.hinto_muna.GuardiaBubbleService { <init>(...); }
+-keep class ph.pixel6.hinto_muna.GuardiaProjectionConsentActivity { <init>(...); }
 -keep class ph.pixel6.hinto_muna.GuardiaWebGuardVpnService { <init>(...); }
 -keep class ph.pixel6.hinto_muna.GuardiaCallScreeningService { <init>(...); }
 -keep class ph.pixel6.hinto_muna.SmsReceiver { <init>(...); }

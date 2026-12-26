@@ -108,6 +108,22 @@ class CallGuardService : Service() {
         @Volatile
         var isAppForegroundFullScreen: Boolean = false
 
+        /**
+         * When the Guardia floating bubble is visible it replaces the
+         * "Looking for face…" HUD pill (status % + stop live inside the
+         * bubble itself), so the pill is suppressed to avoid duplicate
+         * floating UI. Set by GuardiaBubbleService on show/hide/destroy.
+         */
+        @Volatile
+        var hudSuppressed: Boolean = false
+
+        @Volatile
+        private var runningInstance: WeakReference<CallGuardService>? = null
+
+        fun syncHudSuppression() {
+            runningInstance?.get()?.syncHudSuppressionInternal()
+        }
+
         private val pendingDetectionsLock = Any()
         private val pendingDetectionEvents = ArrayDeque<Map<String, Any?>>(MAX_PENDING_DETECTION_EVENTS)
 
@@ -226,6 +242,11 @@ class CallGuardService : Service() {
     private var faceTrackerView: FaceTrackerOverlayView? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        runningInstance = WeakReference(this)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -413,8 +434,13 @@ class CallGuardService : Service() {
         }
         active = false
         lastLiveUpdate = null
+        if (runningInstance?.get() === this) {
+            runningInstance = null
+        }
 
         removeOverlays()
+        GuardiaBubbleService.setTempHiddenForCapture(false)
+        mainHandler.removeCallbacksAndMessages(null)
 
         workerHandler.removeCallbacksAndMessages(null)
         workerHandler.post {
@@ -602,6 +628,7 @@ class CallGuardService : Service() {
             if (hudOverlapsCropBoxOnMain(cropSnapshot)) {
                 hudRoot?.visibility = View.INVISIBLE
             }
+            GuardiaBubbleService.setTempHiddenForCapture(true)
             // Wait 2 VSyncs so SurfaceFlinger composites the clean frame into VirtualDisplay
             Choreographer.getInstance().postFrameCallback {
                 if (stopping) return@postFrameCallback
@@ -638,7 +665,35 @@ class CallGuardService : Service() {
         mainHandler.post {
             faceTrackerView?.visibility = View.VISIBLE
             hudRoot?.visibility = View.VISIBLE
+            GuardiaBubbleService.setTempHiddenForCapture(false)
         }
+    }
+
+    private fun syncHudSuppressionInternal() {
+        mainHandler.post {
+            if (stopping || !active) return@post
+            if (hudSuppressed) {
+                detachHudOnlyOnMain()
+            } else {
+                ensureHudAttachedIfAllowed()
+                lastLiveUpdate?.let { update ->
+                    val verdict = update["verdict"] as? String ?: "no_face"
+                    val syntheticPct = (update["syntheticPercent"] as? Number)?.toInt() ?: 0
+                    val realPct = (update["realPercent"] as? Number)?.toInt() ?: 0
+                    updateHudAppearance(verdict, formatStatusLabel(verdict, syntheticPct, realPct))
+                }
+            }
+        }
+    }
+
+    private fun detachHudOnlyOnMain() {
+        val hud = hudRoot ?: return
+        hudRoot = null
+        hudBackground = null
+        hudDotDrawable = null
+        hudLabel = null
+        hudLayoutParams = null
+        runCatching { windowManager?.removeViewImmediate(hud) }
     }
 
     private fun hudOverlapsCropBoxOnMain(crop: RectF?): Boolean {
@@ -1088,7 +1143,7 @@ class CallGuardService : Service() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun ensureHudAttachedIfAllowed() {
-        if (stopping || hudRoot != null || !canDrawOverlaysCompat()) return
+        if (stopping || hudRoot != null || hudSuppressed || !canDrawOverlaysCompat()) return
 
         try {
             val wm = windowManager ?: (getSystemService(Context.WINDOW_SERVICE) as WindowManager).also {

@@ -84,6 +84,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   Future<ScamAnalyzer>? _analyzerFuture;
   ScamAnalyzer? _analyzer;
   StreamSubscription<String>? _shareSubscription;
+  MethodChannel? _bubbleScanChannel;
   StreamSubscription<String>? _shareImageSubscription;
   StreamSubscription<LiveSmsAlert>? _liveSmsSubscription;
   StreamSubscription<CallGuardUpdate>? _callGuardSubscription;
@@ -137,6 +138,8 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   String? _liveSessionLatestPreviewPath;
   String? _lastEphemeralPreviewPath;
   final Set<String> _liveSessionDetectionIds = <String>{};
+  Future<void> _callGuardSaveQueue = Future<void>.value();
+  int _callGuardSaveSeq = 0;
 
   @override
   void initState() {
@@ -145,6 +148,12 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     _store = widget.store ?? LocalStore();
     _ownsBridge = widget.androidBridge == null;
     _bridge = widget.androidBridge ?? AndroidBridge();
+    // Native -> Dart entry point for the floating bubble's "Scan check"
+    // popup: the overlay sends pasted text here so the SAME Dart
+    // ScamAnalyzer + history store produce the verdict (single source of
+    // truth), then the result is rendered inside the overlay itself.
+    _bubbleScanChannel = const MethodChannel(AndroidBridge.bridgeChannelName);
+    _bubbleScanChannel!.setMethodCallHandler(_handleBubbleScanMethodCall);
     _warningCardRenderer =
         widget.warningCardRenderer ?? const WarningCardRenderer();
     _modelManager = LocalModelManager();
@@ -183,6 +192,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(ProEntitlement.instance.refreshDeepfakeQuota());
       unawaited(_checkPendingNavTargets());
       unawaited(_refreshCallGuardStatus());
       unawaited(_refreshWebGuardStatus());
@@ -362,14 +372,17 @@ class _HintoMunaAppState extends State<HintoMunaApp>
 
   Future<void> _startSharedBrainDownload(LocalLlmModelSpec spec) async {
     if (_modelDownloadState.value.modelId != null) return;
-    final gateCtx = _navigatorKey.currentContext;
-    if (gateCtx != null &&
-        !await showProPaywall(
-          gateCtx,
-          isTaglish: _settings.language == AppLanguage.taglish,
-        )) {
-      return;
+    if (!ProEntitlement.instance.isPro) {
+      final gateCtx = _navigatorKey.currentContext;
+      if (gateCtx == null || !gateCtx.mounted) return;
+      if (!await showProPaywall(
+        gateCtx,
+        isTaglish: _settings.language == AppLanguage.taglish,
+      )) {
+        return;
+      }
     }
+    if (!mounted) return;
     _modelDownloadState.value = (modelId: spec.id, fraction: 0.0);
 
     final task = _modelManager.startDownload(
@@ -442,12 +455,15 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   }
 
   Future<void> _deleteSharedModel(LocalLlmModelSpec spec) async {
-    if (_aiConfig.activeModelId == spec.id) {
+    final loadedPath = await _bridge.llmGetLoadedModelPath();
+    final specPath = await _modelManager.getModelPath(spec);
+    if (_aiConfig.activeModelId == spec.id ||
+        (loadedPath != null && loadedPath == specPath)) {
       await _bridge.llmUnloadModel();
     }
     await _modelManager.deleteModel(spec);
-    _downloadedModelsRevision.value++;
     if (!mounted) return;
+    _downloadedModelsRevision.value++;
     if (_aiConfig.activeModelId == spec.id &&
         _aiConfig.engineMode == AiEngineMode.local) {
       await _updateAiConfig(
@@ -807,12 +823,60 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   }
 
   Future<void> _saveCallGuardEntry(CallGuardHistoryEntry entry) async {
-    final updated = await _store.saveCallGuardScan(entry);
-    if (!mounted) return;
-    _callGuardHistoryNotifier.value = updated;
-    _callGuardHistory = updated;
-    _rebuildUnifiedAlertsFromCurrentState();
-    setState(() {});
+    final seq = ++_callGuardSaveSeq;
+    // Optimistically update in-memory history before async persistence so
+    // immediate alert-detail routing ("Show alert result") never races behind
+    // SharedPreferences I/O.
+    final optimistic = List<CallGuardHistoryEntry>.of(_callGuardHistory);
+    if (entry.id.isNotEmpty) {
+      optimistic.removeWhere((item) => item.id == entry.id);
+    }
+    optimistic.insert(0, entry);
+    final cap = ProEntitlement.instance.isPro
+        ? ProEntitlement.callGuardHistoryCapPro
+        : ProEntitlement.callGuardHistoryCapFree;
+    if (optimistic.length > cap) {
+      optimistic.removeRange(cap, optimistic.length);
+    }
+    final immutableOptimistic =
+        List<CallGuardHistoryEntry>.unmodifiable(optimistic);
+    if (mounted) {
+      _callGuardHistoryNotifier.value = immutableOptimistic;
+      _callGuardHistory = immutableOptimistic;
+      _rebuildUnifiedAlertsFromCurrentState();
+      setState(() {});
+    }
+
+    final prev = _callGuardSaveQueue;
+    final completer = Completer<void>();
+    _callGuardSaveQueue = completer.future;
+    try {
+      await prev;
+      final updated = await _store.saveCallGuardScan(entry);
+      if (!mounted || seq != _callGuardSaveSeq) return;
+      _callGuardHistoryNotifier.value = updated;
+      _callGuardHistory = updated;
+      _rebuildUnifiedAlertsFromCurrentState();
+      setState(() {});
+    } finally {
+      completer.complete();
+    }
+  }
+
+  bool _dispatchBubbleNav(String nav) {
+    if (nav == 'start_call_guard') {
+      _openCallGuardScreen(autoStart: true);
+      return true;
+    }
+    if (nav == 'open_call_guard') {
+      _openCallGuardScreen();
+      return true;
+    }
+    if (nav == 'open_call_guard_alert') {
+      _openCallGuardScreen(showAlert: true);
+      return true;
+    }
+    return false;
   }
 
   Future<void> _checkPendingNavTargets() async {
@@ -820,6 +884,11 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     if (!mounted) return;
     if (openCallGuard) {
       _openCallGuardScreen();
+      return;
+    }
+    final bubbleNav = await _bridge.consumeInitialBubbleNav();
+    if (!mounted) return;
+    if (bubbleNav != null && _dispatchBubbleNav(bubbleNav)) {
       return;
     }
     final smsInspect = await _bridge.consumeInitialSmsAlertInspect();
@@ -833,6 +902,15 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     await _openSmsThreadFromDeepLink(target);
   }
 
+  /// Cold-start route for Floating Bubble taps that launched the app.
+  /// Handles `'open_call_guard'`, `'start_call_guard'`, and
+  /// `'open_call_guard_alert'`.
+  Future<void> _routePendingBubbleNav() async {
+    final nav = await _bridge.consumeInitialBubbleNav();
+    if (!mounted || nav == null) return;
+    _dispatchBubbleNav(nav);
+  }
+
   void _handleIncomingNavEvent(NavIntentEvent event) {
     if (!mounted) return;
     if (event.isOpenCallGuard) {
@@ -841,6 +919,18 @@ class _HintoMunaAppState extends State<HintoMunaApp>
         _settingsLoaded = true;
       });
       _openCallGuardScreen();
+    } else if (event.isStartCallGuard) {
+      setState(() {
+        _showOnboarding = false;
+        _settingsLoaded = true;
+      });
+      _openCallGuardScreen(autoStart: true);
+    } else if (event.isOpenCallGuardAlert) {
+      setState(() {
+        _showOnboarding = false;
+        _settingsLoaded = true;
+      });
+      _openCallGuardScreen(showAlert: true);
     } else if (event.isInspectSmsAlert) {
       unawaited(_handleSmsAlertInspect(event.body!));
     } else if (event.isOpenSmsThread) {
@@ -989,6 +1079,10 @@ class _HintoMunaAppState extends State<HintoMunaApp>
         _bridge.incomingNavEventStream.listen(_handleIncomingNavEvent);
     unawaited(_initWebGuard());
     unawaited(_refreshUnifiedAlerts());
+    // Bubble cold-start nav is consumed after init (not inside the parallel
+    // Future.wait) so widget-test fakes and slow platform channels can't
+    // stall startup.
+    unawaited(_routePendingBubbleNav());
 
     if (initialOpenCallGuard) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1448,6 +1542,35 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     _pushResultScreen(result);
   }
 
+  /// Handles `bubbleScanText` calls from GuardiaBubbleService. Analyzes the
+  /// pasted text with the on-device ScamAnalyzer, persists it to history,
+  /// and returns a compact verdict map the native overlay renders.
+  Future<Object?> _handleBubbleScanMethodCall(MethodCall call) async {
+    if (call.method != 'bubbleScanText') return null;
+    final text = (call.arguments as String?)?.trim() ?? '';
+    if (text.isEmpty) {
+      return const {'score': 0, 'risk': 'low', 'flags': <String>[]};
+    }
+    try {
+      final analyzer = await _ensureAnalyzer();
+      final result = analyzer.analyze(text, source: 'bubble');
+      final history = await _store.saveCheck(result);
+      if (mounted) {
+        _historyNotifier.value = history;
+        _history = history;
+        _rebuildUnifiedAlertsFromCurrentState();
+        setState(() {});
+      }
+      return {
+        'score': result.score,
+        'risk': result.riskLevel.name,
+        'flags': result.flags.take(3).map((f) => f.title).toList(),
+      };
+    } catch (_) {
+      return const {'error': 'analysis_failed'};
+    }
+  }
+
   Future<void> _handleIncomingSharedText(String sharedText) async {
     final trimmed = sharedText.trim();
     if (trimmed.isEmpty) return;
@@ -1761,7 +1884,10 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     );
   }
 
-  void _openCallGuardScreen() {
+  int _callGuardAutoStartNonce = 0;
+  int _callGuardAlertDetailNonce = 0;
+
+  void _openCallGuardScreen({bool autoStart = false, bool showAlert = false}) {
     final navigator = _navigatorKey.currentState;
     if (navigator == null) return;
     navigator.popUntil((route) => route.isFirst);
@@ -1770,6 +1896,16 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       _showOnboarding = false;
       _settingsLoaded = true;
       _tabIndex = 2;
+      if (autoStart) {
+        // Floating Bubble "Start detection": bump the nonce so the embedded
+        // CallGuardScreen runs its normal quota-gated start flow.
+        _callGuardAutoStartNonce++;
+      }
+      if (showAlert) {
+        // Floating Bubble "Show alert result": bump the nonce so the
+        // embedded CallGuardScreen opens the latest detected entry.
+        _callGuardAlertDetailNonce++;
+      }
     });
   }
 
@@ -1853,6 +1989,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   }
 
   Future<void> _deleteCallGuardHistoryItem(CallGuardHistoryEntry entry) async {
+    _callGuardSaveSeq++;
     final next = await _store.deleteCallGuardScan(entry.id);
     final previewPath = entry.previewImagePath;
     if (previewPath != null && previewPath.isNotEmpty) {
@@ -1879,6 +2016,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       );
     }
     if (callGuardEntries.isNotEmpty) {
+      _callGuardSaveSeq++;
       futures.add(
         _store
             .deleteCallGuardScans(callGuardEntries.map((e) => e.id))
@@ -1907,6 +2045,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   }
 
   Future<void> _clearAllHistory() async {
+    _callGuardSaveSeq++;
     for (final entry in _callGuardHistory) {
       evictCallGuardPreviewCache(entry.previewImagePath);
     }
@@ -1927,6 +2066,8 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _bubbleScanChannel?.setMethodCallHandler(null);
+    _bubbleScanChannel = null;
     _activeModelDownloadTask?.cancel();
     _shareSubscription?.cancel();
     _shareImageSubscription?.cancel();
@@ -2088,6 +2229,8 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                 onOpenSettings: _openSettingsScreen,
                 onPhotoScanCompleted: _handlePhotoScanCompleted,
                 onDeleteCallGuardEntry: _deleteCallGuardHistoryItem,
+                autoStartNonce: _callGuardAutoStartNonce,
+                alertDetailNonce: _callGuardAlertDetailNonce,
                 onRunningStateChanged: (running) {
                   if (!mounted) return;
                   if (running) {

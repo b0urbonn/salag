@@ -13,10 +13,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Optional offline runtime permission strictly for local contact names & autocomplete -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <!-- On-device Video Call Deepfake Guard (MediaProjection screen scan + optional floating pill) -->
+    <!-- On-device Video Call Deepfake Guard (MediaProjection screen scan + optional Floating Deepfake Bubble / pill) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-    <!-- Strictly for local on-device Web Guard DNS-only website/scam filtering (no remote VPN) -->
+    <!-- Used by both specialUse FGS services: local on-device Web Guard DNS-only filter (no remote VPN) & user-initiated Floating Deepfake Bubble -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
@@ -142,6 +142,27 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Local on-device DNS-only website and scam/gambling domain blocker with zero remote VPN traffic routing." />
+        </service>
+
+        <!-- Transparent trampoline for bubble "Start detection": launches the
+             system MediaProjection consent without showing Guardia UI. -->
+        <activity
+            android:name=".GuardiaProjectionConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="ph.pixel6.hinto_muna.projection_consent"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|density|uiMode"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- User-initiated Floating Deepfake Bubble overlay (SYSTEM_ALERT_WINDOW,
+             OFF by default, granted only after in-app disclosure) -->
+        <service
+            android:name=".GuardiaBubbleService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-initiated floating bubble overlay for one-tap Deepfake Call Guard access and optional pasted-text scam checks over other apps; no ads, no content reading, no background capture." />
         </service>
 
         <provider

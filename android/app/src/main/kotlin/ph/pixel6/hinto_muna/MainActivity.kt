@@ -32,6 +32,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -79,6 +80,14 @@ class MainActivity : FlutterActivity() {
         private var callGuardEventSink: EventChannel.EventSink? = null
         @Volatile
         private var llmEventSink: EventChannel.EventSink? = null
+
+        // Exposed so GuardiaBubbleService can invoke Dart methods (e.g.
+        // bubbleScanText) while the app is backgrounded but its Flutter
+        // engine is still alive. Null-safe: callers must handle a dead
+        // engine (app swiped away) by falling back to an Activity intent.
+        @Volatile
+        var bridgeBinaryMessenger: BinaryMessenger? = null
+            private set
 
         fun emitLiveSmsEvent(payload: Map<String, Any?>) {
             mainHandler.post {
@@ -176,6 +185,7 @@ class MainActivity : FlutterActivity() {
     private var initialSmsAlertInspect: Map<String, String?>? = null
     private var initialSmsTarget: String? = null
     private var initialOpenCallGuard: Boolean = false
+    private var initialBubbleNavType: String? = null
     private var sharedTextEventSink: EventChannel.EventSink? = null
     private var sharedImageEventSink: EventChannel.EventSink? = null
     private var navEventSink: EventChannel.EventSink? = null
@@ -188,6 +198,7 @@ class MainActivity : FlutterActivity() {
     private var pendingCallScreeningResult: MethodChannel.Result? = null
     private val webGuardResultLock = Any()
     private var pendingWebGuardVpnResult: MethodChannel.Result? = null
+    private var attachedBinaryMessenger: BinaryMessenger? = null
 
     private fun getOrCreateLlmEngine(): GuardiaLlmEngine {
         val engine = GuardiaLlmEngine.getInstance(applicationContext)
@@ -218,6 +229,22 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SmsReceiver.ensureNotificationChannels(this)
+        // Resume the Floating Deepfake Bubble if the user left it enabled —
+        // the service is not sticky across process death/reboot. It also
+        // runs while "hidden" so the notification's Show action still works.
+        if (!GuardiaBubbleService.isServiceRunning &&
+            GuardiaBubbleService.isEnabled(this) &&
+            canDrawOverlays()
+        ) {
+            try {
+                ContextCompat.startForegroundService(
+                    this,
+                    Intent(this, GuardiaBubbleService::class.java),
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not resume bubble service", e)
+            }
+        }
         handleIncomingIntent(intent, isColdStart = true)
     }
 
@@ -229,6 +256,9 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        attachedBinaryMessenger = messenger
+        bridgeBinaryMessenger = messenger
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BRIDGE_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -252,6 +282,11 @@ class MainActivity : FlutterActivity() {
                         val open = initialOpenCallGuard
                         initialOpenCallGuard = false
                         result.success(open)
+                    }
+                    "consumeInitialBubbleNav" -> {
+                        val type = initialBubbleNavType
+                        initialBubbleNavType = null
+                        result.success(type)
                     }
                     "consumeInitialSmsAlertInspect" -> {
                         val payload = initialSmsAlertInspect
@@ -277,6 +312,21 @@ class MainActivity : FlutterActivity() {
                     "openPlayStoreListing" -> handleOpenPlayStoreListing(result)
                     "getSmsStatus" -> result.success(buildSmsStatusMap())
                     "getDistributionChannel" -> result.success(BuildConfig.DISTRIBUTION_CHANNEL)
+                    "getBubbleStatus" -> result.success(
+                        mapOf(
+                            "enabled" to GuardiaBubbleService.isEnabled(this),
+                            "hidden" to GuardiaBubbleService.isHidden(this),
+                            "hasOverlayPermission" to canDrawOverlays(),
+                        )
+                    )
+                    "setBubbleEnabled" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        result.success(handleSetBubbleEnabled(enabled))
+                    }
+                    "setBubbleHidden" -> {
+                        val hidden = call.argument<Boolean>("hidden") ?: false
+                        result.success(handleSetBubbleHidden(hidden))
+                    }
                     "requestSmsPermissions" -> handleRequestSmsPermissions(result)
                     "requestDefaultSmsRole" -> handleRequestDefaultSmsRole(result)
                     "setAutoAlertEnabled" -> {
@@ -361,6 +411,9 @@ class MainActivity : FlutterActivity() {
                     "clearChatImages" -> handleClearChatImages(result)
                     "llmIsModelLoaded" -> {
                         result.success(getOrCreateLlmEngine().isModelLoaded())
+                    }
+                    "llmGetLoadedModelPath" -> {
+                        result.success(getOrCreateLlmEngine().getLoadedModelPath())
                     }
                     "llmGetDeviceInfo" -> {
                         result.success(getOrCreateLlmEngine().getDeviceInfo())
@@ -576,7 +629,24 @@ class MainActivity : FlutterActivity() {
             })
     }
 
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        if (bridgeBinaryMessenger === messenger) {
+            bridgeBinaryMessenger = null
+        }
+        if (attachedBinaryMessenger === messenger) {
+            attachedBinaryMessenger = null
+        }
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun onDestroy() {
+        attachedBinaryMessenger?.let { messenger ->
+            if (bridgeBinaryMessenger === messenger) {
+                bridgeBinaryMessenger = null
+            }
+            attachedBinaryMessenger = null
+        }
         CallGuardService.isAppForegroundFullScreen = false
         takePendingWebGuardVpnResult()
         // Keep GuardiaLlmEngine singleton alive across Activity recreations so loaded
@@ -638,7 +708,21 @@ class MainActivity : FlutterActivity() {
         if (intent == null) return
         if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
 
-        // 0. Tap on Call Guard floating HUD pill or ongoing notification -> open CallGuardScreen
+        // 0a. Floating Deepfake Bubble toolbar actions -> open CallGuardScreen
+        //     ("open_app") or open + auto-start detection ("start_detection").
+        val bubbleAction = intent.getStringExtra(GuardiaBubbleService.EXTRA_BUBBLE_ACTION)
+        if (!bubbleAction.isNullOrEmpty()) {
+            intent.removeExtra(GuardiaBubbleService.EXTRA_BUBBLE_ACTION)
+            val navType = when (bubbleAction) {
+                GuardiaBubbleService.ACTION_START_DETECTION -> "start_call_guard"
+                GuardiaBubbleService.ACTION_SHOW_ALERT_RESULT -> "open_call_guard_alert"
+                else -> "open_call_guard"
+            }
+            deliverNavEvent(navType, isColdStart)
+            return
+        }
+
+        // 0b. Tap on Call Guard floating HUD pill or ongoing notification -> open CallGuardScreen
         if (intent.getBooleanExtra(CallGuardService.EXTRA_OPEN_CALL_GUARD, false)) {
             intent.removeExtra(CallGuardService.EXTRA_OPEN_CALL_GUARD)
             deliverCallGuardNav(isColdStart)
@@ -703,13 +787,92 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun deliverCallGuardNav(isColdStart: Boolean) {
-        val sink = navEventSink
-        if (isColdStart || sink == null) {
-            initialOpenCallGuard = true
-        } else {
-            mainHandler.post {
-                navEventSink?.success(mapOf("type" to "open_call_guard"))
+        deliverNavEvent("open_call_guard", isColdStart)
+    }
+
+    private fun deliverNavEvent(type: String, isColdStart: Boolean) {
+        fun storeInitial() {
+            when (type) {
+                "open_call_guard" -> initialOpenCallGuard = true
+                else -> initialBubbleNavType = type
             }
+        }
+        if (isColdStart) {
+            storeInitial()
+            return
+        }
+        mainHandler.post {
+            val sink = navEventSink
+            if (sink != null) {
+                sink.success(mapOf("type" to type))
+            } else {
+                storeInitial()
+            }
+        }
+    }
+
+    private fun handleSetBubbleEnabled(enabled: Boolean): Boolean {
+        val prefs = GuardiaBubbleService.prefs(this)
+        if (!enabled) {
+            prefs.edit()
+                .putBoolean(GuardiaBubbleService.KEY_ENABLED, false)
+                .putBoolean(GuardiaBubbleService.KEY_HIDDEN, false)
+                .apply()
+            stopService(Intent(this, GuardiaBubbleService::class.java))
+            return true
+        }
+        if (!canDrawOverlays()) {
+            // Permission missing/revoked: keep stored pref off, report failure
+            // so Settings can show the grant-required state.
+            prefs.edit()
+                .putBoolean(GuardiaBubbleService.KEY_ENABLED, false)
+                .putBoolean(GuardiaBubbleService.KEY_HIDDEN, false)
+                .apply()
+            return false
+        }
+        prefs.edit()
+            .putBoolean(GuardiaBubbleService.KEY_ENABLED, true)
+            .putBoolean(GuardiaBubbleService.KEY_HIDDEN, false)
+            .apply()
+        try {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, GuardiaBubbleService::class.java),
+            )
+            return true
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not start bubble service", e)
+            prefs.edit()
+                .putBoolean(GuardiaBubbleService.KEY_ENABLED, false)
+                .putBoolean(GuardiaBubbleService.KEY_HIDDEN, false)
+                .apply()
+            return false
+        }
+    }
+
+    private fun handleSetBubbleHidden(hidden: Boolean): Boolean {
+        GuardiaBubbleService.prefs(this).edit()
+            .putBoolean(GuardiaBubbleService.KEY_HIDDEN, hidden)
+            .apply()
+        return try {
+            if (GuardiaBubbleService.isServiceRunning) {
+                startService(
+                    Intent(this, GuardiaBubbleService::class.java)
+                        .setAction(GuardiaBubbleService.ACTION_SET_HIDDEN)
+                        .putExtra(GuardiaBubbleService.EXTRA_HIDDEN, hidden)
+                )
+            } else if (!hidden && GuardiaBubbleService.isEnabled(this) &&
+                canDrawOverlays()
+            ) {
+                ContextCompat.startForegroundService(
+                    this,
+                    Intent(this, GuardiaBubbleService::class.java),
+                )
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not update bubble hidden state", e)
+            false
         }
     }
 

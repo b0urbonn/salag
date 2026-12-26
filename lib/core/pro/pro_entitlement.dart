@@ -133,17 +133,49 @@ class ProEntitlement extends ChangeNotifier {
   /// True when a free user has used up today's Deepfake allowance.
   bool get deepfakeQuotaExhausted => !canUseDeepfake;
 
+  /// Reloads the daily Deepfake quota from SharedPreferences so increments
+  /// written natively (e.g. from GuardiaBubbleService) are reflected before
+  /// gating or incrementing in Dart.
+  Future<void> refreshDeepfakeQuota() async {
+    await ensureInitialized();
+    if (isPro) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      try {
+        await prefs.reload();
+      } catch (_) {}
+      final prevDay = _deepfakeDay;
+      final prevUses = _deepfakeUses;
+      final diskDay = prefs.getString(_deepfakeDayPrefKey);
+      final diskUses = prefs.getInt(_deepfakeCountPrefKey);
+      if (diskDay != null) {
+        _deepfakeDay = diskDay;
+        _deepfakeUses = diskUses ?? 0;
+      }
+      _rollDeepfakeDay();
+      if (_deepfakeDay != prevDay || _deepfakeUses != prevUses) {
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
   /// Counts one Deepfake scan session against the free daily quota.
   /// No-op for Lifetime users.
   Future<void> recordDeepfakeUse() async {
     if (isPro) return;
+    await refreshDeepfakeQuota();
+    if (isPro) return;
     _rollDeepfakeDay();
     _deepfakeUses++;
     notifyListeners();
+    await _persistDeepfakeQuota(_deepfakeDay, _deepfakeUses);
+  }
+
+  Future<void> _persistDeepfakeQuota(String day, int uses) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_deepfakeDayPrefKey, _deepfakeDay);
-      await prefs.setInt(_deepfakeCountPrefKey, _deepfakeUses);
+      await prefs.setString(_deepfakeDayPrefKey, day);
+      await prefs.setInt(_deepfakeCountPrefKey, uses);
     } catch (_) {}
   }
 
@@ -506,6 +538,7 @@ class ProEntitlement extends ChangeNotifier {
   void debugResetDeepfakeQuota() {
     _deepfakeDay = _todayKey;
     _deepfakeUses = 0;
+    unawaited(_persistDeepfakeQuota(_deepfakeDay, 0));
     notifyListeners();
   }
 
