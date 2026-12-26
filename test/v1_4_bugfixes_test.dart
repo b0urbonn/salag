@@ -25,6 +25,7 @@ import 'package:hinto_muna/screens/guardia_home_screen.dart';
 import 'package:hinto_muna/screens/result_screen.dart';
 import 'package:hinto_muna/screens/web_guard_screen.dart';
 import 'package:hinto_muna/theme/app_theme.dart';
+import 'package:hinto_muna/widgets/engine_selector.dart';
 import 'package:hinto_muna/widgets/floating_pill_nav.dart';
 import 'package:hinto_muna/widgets/web_guard/web_guard_extensions.dart';
 
@@ -55,6 +56,7 @@ class _RegressionFakeBridge extends AndroidBridge {
   bool directEdition = true;
   bool webGuardRunning = true;
   bool llmLoaded = false;
+  String? loadedModelPath;
   int llmLoadCalls = 0;
   int llmUnloadCalls = 0;
   int llmResetConversationCalls = 0;
@@ -183,6 +185,13 @@ class _RegressionFakeBridge extends AndroidBridge {
   @override
   Future<bool> llmIsModelLoaded() async => llmLoaded;
   @override
+  Future<String?> llmGetLoadedModelPath() async {
+    if (!llmLoaded) return null;
+    return loadedModelPath ??
+        '/virtual_models/${kGuardiaLocalModels.first.fileName}';
+  }
+
+  @override
   Future<void> llmLoadModel({
     required String modelPath,
     int maxTokens = 0,
@@ -192,12 +201,14 @@ class _RegressionFakeBridge extends AndroidBridge {
   }) async {
     llmLoadCalls++;
     llmLoaded = true;
+    loadedModelPath = modelPath;
   }
 
   @override
   Future<void> llmUnloadModel() async {
     llmUnloadCalls++;
     llmLoaded = false;
+    loadedModelPath = null;
   }
 
   @override
@@ -367,6 +378,9 @@ class _FakeModelManager extends LocalModelManager {
 
   @override
   Future<void> endLoadAttempt() async {}
+
+  @override
+  Future<String?> getCrashedLoadBackend() async => null;
 }
 
 void main() {
@@ -1198,6 +1212,176 @@ void main() {
         expect(find.text('Ate Ana'), findsOneWidget);
         expect(find.text('Mama'), findsNothing);
         expect(find.text('Shopee Rider'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'EngineSelectorPill passes 200% font scale, gates disabled text-only RAM load, shows per-model busy spinner, and updates active checkmark live',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final textSpec =
+            kGuardiaLocalModels.firstWhere((m) => !m.supportsVision);
+        final visionSpec =
+            kGuardiaLocalModels.firstWhere((m) => m.supportsVision);
+        final ramState = ValueNotifier<EngineRamState>((
+          loadedId: null,
+          busy: false,
+          busyId: null,
+          activeId: textSpec.id,
+          activeMode: AiEngineMode.offline,
+        ));
+        addTearDown(ramState.dispose);
+
+        final toggleCalls = <String>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.forId(AppThemeId.sage),
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(360, 780),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: Scaffold(
+                body: Center(
+                  child: EngineSelectorPill(
+                    currentMode: AiEngineMode.offline,
+                    activeModelId: textSpec.id,
+                    downloadedModelIds: [textSpec.id, visionSpec.id],
+                    isLoading: false,
+                    hasPendingImage: true,
+                    ramState: ramState,
+                    onToggleModelRam: toggleCalls.add,
+                    onSelect: (_, {modelId}) {},
+                    onOpenBrainSettings: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _settle(tester, ms: 200);
+
+        await tester.tap(find.byType(EngineSelectorPill));
+        await _settle(tester, ms: 250);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text('On-Device'));
+        await _settle(tester, ms: 250);
+        expect(tester.takeException(), isNull);
+
+        // Text-only row is disabled when an image is attached, so only the
+        // vision model exposes a Load button.
+        expect(find.text('Load'), findsOneWidget);
+        await tester.ensureVisible(find.text('Load'));
+        await tester.tap(find.text('Load'));
+        await _settle(tester, ms: 150);
+        expect(toggleCalls, [visionSpec.id]);
+
+        // Per-model busy spinner shows ONLY one progress indicator.
+        ramState.value = (
+          loadedId: null,
+          busy: true,
+          busyId: visionSpec.id,
+          activeId: textSpec.id,
+          activeMode: AiEngineMode.offline,
+        );
+        await tester.pump();
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+        // Live load completion updates status to Loaded in RAM + Unload.
+        ramState.value = (
+          loadedId: visionSpec.id,
+          busy: false,
+          busyId: null,
+          activeId: visionSpec.id,
+          activeMode: AiEngineMode.local,
+        );
+        await tester.pump();
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.text('Loaded in RAM'), findsOneWidget);
+        expect(find.text('Unload'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'GuardiaEngineScreen passes 200% font scale and preloads via GuardiaChatEngine hot signature',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final spec = kGuardiaLocalModels.first;
+        final manager = _FakeModelManager(initialDownloaded: [spec.id]);
+        final bridge = _RegressionFakeBridge();
+        addTearDown(bridge.dispose);
+
+        var config = GuardiaAiConfig(
+          engineMode: AiEngineMode.local,
+          activeModelId: spec.id,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.forId(AppThemeId.sage),
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(360, 780),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  return GuardiaEngineScreen(
+                    settings: const AppSettings(onboardingCompleted: true),
+                    config: config,
+                    androidBridge: bridge,
+                    modelManager: manager,
+                    onUpdateConfig: (next) => setState(() => config = next),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        await _settle(tester);
+        expect(tester.takeException(), isNull);
+
+        // Load model from GuardiaEngineScreen -> native load count = 1.
+        final scrollable = find.byType(Scrollable).first;
+        await tester.scrollUntilVisible(
+          find.text('Load to RAM'),
+          200,
+          scrollable: scrollable,
+        );
+        await tester.tap(find.text('Load to RAM'));
+        await _settle(tester, ms: 300);
+        expect(bridge.llmLoadCalls, 1);
+        expect(tester.takeException(), isNull);
+
+        // Subsequent GuardiaChatEngine reply reuses the hot loaded signature
+        // without redundantly reloading the model!
+        final analyzer = await _loadRealAnalyzer();
+        final chatEngine = GuardiaChatEngine(
+          androidBridge: bridge,
+          modelManager: manager,
+        );
+        final loadingEvents = <bool>[];
+        await tester.runAsync(() async {
+          await chatEngine.reply(
+            prompt: 'Safe ba to?',
+            config: config,
+            language: AppLanguage.english,
+            history: const [],
+            analyzer: analyzer,
+            onPartialToken: (_) {},
+            onModelLoadingChanged: loadingEvents.add,
+          );
+        });
+        expect(bridge.llmLoadCalls, 1);
+        expect(loadingEvents, isEmpty);
       },
     );
   });

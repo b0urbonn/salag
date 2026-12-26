@@ -94,6 +94,7 @@ class _FakeAndroidBridge extends AndroidBridge {
   int stopCallGuardCalls = 0;
   int overlayRequestCalls = 0;
   int pickAndScanCalls = 0;
+  BubbleStatus bubbleStatus = const BubbleStatus();
   int requestDefaultSmsRoleCalls = 0;
   int requestSmsPermissionsCalls = 0;
   int requestCallScreeningRoleCalls = 0;
@@ -103,6 +104,9 @@ class _FakeAndroidBridge extends AndroidBridge {
   final List<String> deletedCallGuardPreviews = [];
   int clearCallGuardPreviewsCalls = 0;
   int clearChatImagesCalls = 0;
+  bool llmLoaded = false;
+  String? loadedModelPath;
+  int llmLoadModelCalls = 0;
   int llmUnloadModelCalls = 0;
 
   void emitWarmShare(String text) {
@@ -158,8 +162,33 @@ class _FakeAndroidBridge extends AndroidBridge {
   }
 
   @override
+  Future<bool> llmIsModelLoaded() async => llmLoaded;
+
+  @override
+  Future<String?> llmGetLoadedModelPath() async {
+    if (!llmLoaded) return null;
+    return loadedModelPath ??
+        '/virtual_models/${kGuardiaLocalModels.first.fileName}';
+  }
+
+  @override
+  Future<void> llmLoadModel({
+    required String modelPath,
+    int maxTokens = 0,
+    bool enableVision = false,
+    String backend = 'auto',
+    bool enableSpeculativeDecoding = false,
+  }) async {
+    llmLoadModelCalls++;
+    llmLoaded = true;
+    loadedModelPath = modelPath;
+  }
+
+  @override
   Future<void> llmUnloadModel() async {
     llmUnloadModelCalls++;
+    llmLoaded = false;
+    loadedModelPath = null;
   }
 
   @override
@@ -300,12 +329,30 @@ class _FakeAndroidBridge extends AndroidBridge {
   Future<CallGuardStatus> getCallGuardStatus() async => callGuardStatus;
 
   @override
+  Future<BubbleStatus> getBubbleStatus() async => bubbleStatus;
+
+  @override
+  Future<bool> setBubbleEnabled(bool enabled) async {
+    bubbleStatus = BubbleStatus(
+      enabled: enabled,
+      hidden: false,
+      hasOverlayPermission: bubbleStatus.hasOverlayPermission || enabled,
+    );
+    return true;
+  }
+
+  @override
   Future<bool> requestOverlayPermission() async {
     overlayRequestCalls++;
     callGuardStatus = CallGuardStatus(
       isRunning: callGuardStatus.isRunning,
       hasOverlayPermission: true,
       modelReady: callGuardStatus.modelReady,
+    );
+    bubbleStatus = BubbleStatus(
+      enabled: bubbleStatus.enabled,
+      hidden: bubbleStatus.hidden,
+      hasOverlayPermission: true,
     );
     return true;
   }
@@ -850,7 +897,7 @@ void main() {
     expect(find.text('PREFERENCES'), findsOneWidget);
     expect(find.text('DATA & GUIDE'), findsOneWidget);
     expect(find.text('HELP, LEGAL & ABOUT'), findsOneWidget);
-    expect(find.textContaining('v1.4.1'), findsWidgets);
+    expect(find.textContaining('v1.5.0'), findsWidgets);
 
     await tester.ensureVisible(find.text('Warm'));
     await _settleFrames(tester, ms: 200);
@@ -940,19 +987,26 @@ void main() {
     expect(find.text('Detect deepfakes during video calls'), findsOneWidget);
     expect(find.text('Start Call Guard'), findsOneWidget);
     expect(find.text('Scan a Screenshot'), findsOneWidget);
-    expect(find.text('Floating Pill Over Calls'), findsOneWidget);
+    expect(find.text('Floating Bubble'), findsOneWidget);
     expect(find.text('Hand-Wave Test'), findsOneWidget);
     expect(find.text('Side-Profile Test'), findsOneWidget);
     expect(find.text('Secret Question'), findsOneWidget);
     expect(find.byTooltip('History'), findsOneWidget);
 
-    // Allow overlay permission -> flips to Enabled
-    await tester.tap(find.text('Allow'));
+    // Toggle Floating Bubble -> prominent disclosure -> Enable Bubble -> overlay permission -> active
+    await tester.ensureVisible(find.byType(Switch));
+    await _settleFrames(tester, ms: 150);
+    await tester.tap(find.byType(Switch));
+    await _settleFrames(tester, ms: 250);
+    expect(find.text('PRIVACY DISCLOSURE'), findsOneWidget);
+    await tester.tap(find.text('Enable Bubble'));
     await _settleFrames(tester, ms: 250);
     expect(bridge.overlayRequestCalls, 1);
-    expect(find.text('Enabled'), findsOneWidget);
+    expect(find.textContaining('Active over other apps'), findsOneWidget);
 
     // Start Call Guard -> launches MediaProjection immediately
+    await tester.ensureVisible(find.text('Start Call Guard'));
+    await _settleFrames(tester, ms: 150);
     await tester.tap(find.text('Start Call Guard'));
     await _settleFrames(tester, ms: 250);
     expect(bridge.startCallGuardCalls, 1);
@@ -1931,26 +1985,24 @@ void main() {
     expect(find.text('PREFERENCES'), findsOneWidget);
     expect(find.text('DATA & GUIDE'), findsOneWidget);
     expect(find.text('HELP, LEGAL & ABOUT'), findsOneWidget);
-    expect(find.textContaining('v1.4.1'), findsWidgets);
+    expect(find.textContaining('v1.5.0'), findsWidgets);
     expect(find.textContaining('Rules 2.1.0'), findsOneWidget);
 
-    // Video Call Floating Pill triggers requestOverlayPermission & flips Allow -> Enabled
-    expect(find.text('Video Call Floating Pill'), findsOneWidget);
-    expect(find.text('Allow'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Video Call Floating Pill'),
-      250,
-      scrollable: find
-          .descendant(
-            of: find.byType(SettingsScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.tap(find.text('Video Call Floating Pill'));
+    // Configure Protection sheet -> Floating Bubble triggers disclosure + overlay permission & flips Off -> On
+    await tester.tap(find.text('Configure Protection'));
+    await _settleFrames(tester, ms: 300);
+    expect(find.text('Floating Bubble (Deepfake)'), findsOneWidget);
+    await tester.tap(find.text('Floating Bubble (Deepfake)'));
+    await _settleFrames(tester, ms: 250);
+    expect(find.text('PRIVACY DISCLOSURE'), findsOneWidget);
+    await tester.tap(find.text('Enable Bubble'));
     await _settleFrames(tester, ms: 250);
     expect(bridge.overlayRequestCalls, 1);
-    expect(find.text('Enabled'), findsOneWidget);
+    expect(find.text('On'), findsWidgets);
+
+    // Close Protection sheet cleanly before scrolling Settings
+    await tester.binding.handlePopRoute();
+    await _settleFrames(tester, ms: 300);
 
     final settingsScrollable = find
         .descendant(
@@ -1968,7 +2020,7 @@ void main() {
     await tester.tap(find.text('Changelog'));
     await _settleFrames(tester);
     expect(find.byType(ChangelogScreen), findsOneWidget);
-    expect(find.text('Guardia v1.4.1'), findsOneWidget);
+    expect(find.text('Guardia v1.5.0'), findsOneWidget);
     expect(find.text('LATEST'), findsOneWidget);
     expect(find.text('v1.2.0'), findsOneWidget);
     await tester.tap(find.text('Check for Updates on Play Store'));
@@ -2005,7 +2057,7 @@ void main() {
     await _settleFrames(tester);
     expect(find.byType(InfoDocumentScreen), findsOneWidget);
     expect(
-      find.text('Effective Date: December 2026 · Version 1.4.1'),
+      find.text('Effective Date: December 2026 · Version 1.5.0'),
       findsOneWidget,
     );
     expect(find.textContaining('ROLE_CALL_SCREENING'), findsWidgets);
@@ -2892,7 +2944,13 @@ void main() {
       find.textContaining('Offline-first · Rules'),
       findsOneWidget,
     );
+
+    // Configure Protection sheet displays Active protection badges
+    await tester.tap(find.text('Configure Protection'));
+    await _settleFrames(tester, ms: 300);
     expect(find.text('Active'), findsWidgets);
+    await tester.binding.handlePopRoute();
+    await _settleFrames(tester, ms: 300);
 
     // Switch through all 4 micro-UI theme swatches: Warm -> Dark -> Contrast -> Light
     for (final (label, expectedTheme) in const [
@@ -2941,7 +2999,7 @@ void main() {
 
     expect(find.byType(CallBlockScreen), findsOneWidget);
 
-    // Call Screening role now lives in Settings -> PROTECTION
+    // Call Screening role now lives in Settings -> Configure Protection
     await tester.tap(
       find.descendant(
         of: find.byType(CallBlockScreen),
@@ -2949,10 +3007,16 @@ void main() {
       ),
     );
     await _settleFrames(tester);
+    await tester.tap(find.text('Configure Protection'));
+    await _settleFrames(tester, ms: 300);
     await tester.tap(find.text('Call Screening'));
     await _settleFrames(tester, ms: 300);
     expect(bridge.requestCallScreeningRoleCalls, 1);
+    expect(find.text('Active'), findsWidgets);
 
+    // Close Protection sheet, then pop SettingsScreen back to CallBlockScreen
+    await tester.binding.handlePopRoute();
+    await _settleFrames(tester, ms: 250);
     await tester.binding.handlePopRoute();
     await _settleFrames(tester);
     expect(find.byType(CallBlockScreen), findsOneWidget);
