@@ -314,11 +314,12 @@ class _CallBlockScreenState extends State<CallBlockScreen>
   }
 
   void _runOfflineLookup(String raw) {
+    setState(() => _lookupResult = _evaluateOfflineLookup(raw));
+  }
+
+  OfflineNumberLookup? _evaluateOfflineLookup(String raw) {
     final trimmed = raw.trim();
-    if (trimmed.isEmpty) {
-      setState(() => _lookupResult = null);
-      return;
-    }
+    if (trimmed.isEmpty) return null;
     final isTl = widget.settings.language == AppLanguage.taglish;
     final norm = normalizePhoneDigits(trimmed);
 
@@ -327,53 +328,44 @@ class _CallBlockScreenState extends State<CallBlockScreen>
       if (!item.isPrefix &&
           item.normalizedDigits.isNotEmpty &&
           item.normalizedDigits == norm) {
-        setState(() {
-          _lookupResult = OfflineNumberLookup(
-            rawInput: trimmed,
-            status: 'blocked',
-            title: isTl ? 'Nasa Blocklist Mo' : 'On Your Blocklist',
-            detail:
-                '${item.category}${item.label.isNotEmpty ? ' · ${item.label}' : ''} — ${isTl ? 'Awtomatikong iba-block ng CallBlock.' : 'Automatically silenced by Guardia CallBlock.'}',
-          );
-        });
-        return;
+        return OfflineNumberLookup(
+          rawInput: trimmed,
+          status: 'blocked',
+          title: isTl ? 'Nasa Blocklist Mo' : 'On Your Blocklist',
+          detail:
+              '${item.category}${item.label.isNotEmpty ? ' · ${item.label}' : ''} — ${isTl ? 'Awtomatikong iba-block ng CallBlock.' : 'Automatically silenced by Guardia CallBlock.'}',
+        );
       }
     }
     for (final item in _blocklist) {
       if (item.isPrefix &&
           matchesBlockedPrefix(trimmed, item.normalizedPrefix)) {
-        setState(() {
-          _lookupResult = OfflineNumberLookup(
-            rawInput: trimmed,
-            status: 'blocked',
-            title: isTl
-                ? 'Tugma sa Blocked Prefix (${item.displayNumber})'
-                : 'Matches Blocked Prefix (${item.displayNumber})',
-            detail:
-                '${item.category}${item.label.isNotEmpty ? ' · ${item.label}' : ''} — ${isTl ? 'Awtomatikong iba-block dahil sa prefix rule.' : 'Automatically silenced by your wildcard prefix rule.'}',
-            badgeLabel: 'PREFIX',
-          );
-        });
-        return;
+        return OfflineNumberLookup(
+          rawInput: trimmed,
+          status: 'blocked',
+          title: isTl
+              ? 'Tugma sa Blocked Prefix (${item.displayNumber})'
+              : 'Matches Blocked Prefix (${item.displayNumber})',
+          detail:
+              '${item.category}${item.label.isNotEmpty ? ' · ${item.label}' : ''} — ${isTl ? 'Awtomatikong iba-block dahil sa prefix rule.' : 'Automatically silenced by your wildcard prefix rule.'}',
+          badgeLabel: 'PREFIX',
+        );
       }
     }
 
     // 2. Check user Approved List
     for (final item in _approved) {
       if (item.normalizedDigits.isNotEmpty && item.normalizedDigits == norm) {
-        setState(() {
-          _lookupResult = OfflineNumberLookup(
-            rawInput: trimmed,
-            status: 'approved',
-            title: isTl ? 'Nasa Approved List Mo' : 'On Your Approved List',
-            detail: item.label.isNotEmpty
-                ? item.label
-                : (isTl
-                    ? 'Laging pinapayagan ang tawag mula dito.'
-                    : 'Always allowed through CallBlock.'),
-          );
-        });
-        return;
+        return OfflineNumberLookup(
+          rawInput: trimmed,
+          status: 'approved',
+          title: isTl ? 'Nasa Approved List Mo' : 'On Your Approved List',
+          detail: item.label.isNotEmpty
+              ? item.label
+              : (isTl
+                  ? 'Laging pinapayagan ang tawag mula dito.'
+                  : 'Always allowed through CallBlock.'),
+        );
       }
     }
 
@@ -388,65 +380,53 @@ class _CallBlockScreenState extends State<CallBlockScreen>
     for (final h in LearnContent.officialHotlines) {
       final d = normalizePhoneDigits(h.dialNumber ?? h.contactDisplay);
       if (matchesOfficialDigits(d)) {
-        setState(() {
-          _lookupResult = OfflineNumberLookup(
-            rawInput: trimmed,
-            status: 'official',
-            title: '${h.agency} (${isTl ? 'Opisyal' : 'Verified Official'})',
-            detail: '${h.role} · ${h.contactDisplay}',
-          );
-        });
-        return;
+        return OfflineNumberLookup(
+          rawInput: trimmed,
+          status: 'official',
+          title: '${h.agency} (${isTl ? 'Opisyal' : 'Verified Official'})',
+          detail: '${h.role} · ${h.contactDisplay}',
+        );
       }
     }
     for (final inst in RescueAndTrainerData.verifiedDirectory) {
       final d = normalizePhoneDigits(inst.hotline);
       if (matchesOfficialDigits(d)) {
-        setState(() {
-          _lookupResult = OfflineNumberLookup(
-            rawInput: trimmed,
-            status: 'official',
-            title: '${inst.name} (${isTl ? 'Opisyal' : 'Verified Official'})',
-            detail: '${inst.hotline} · ${inst.officialDomain}',
-          );
-        });
-        return;
+        return OfflineNumberLookup(
+          rawInput: trimmed,
+          status: 'official',
+          title: '${inst.name} (${isTl ? 'Opisyal' : 'Verified Official'})',
+          detail: '${inst.hotline} · ${inst.officialDomain}',
+        );
       }
     }
     for (final extra in kExtraOfficialPhHotlines) {
       final d = normalizePhoneDigits(extra.hotline);
       if (matchesOfficialDigits(d)) {
-        setState(() {
-          _lookupResult = OfflineNumberLookup(
-            rawInput: trimmed,
-            status: 'official',
-            title: '${extra.name} (${isTl ? 'Opisyal' : 'Verified Official'})',
-            detail: '${extra.hotline} · ${extra.domain} · ${extra.role}',
-          );
-        });
-        return;
+        return OfflineNumberLookup(
+          rawInput: trimmed,
+          status: 'official',
+          title: '${extra.name} (${isTl ? 'Opisyal' : 'Verified Official'})',
+          detail: '${extra.hotline} · ${extra.domain} · ${extra.role}',
+        );
       }
     }
 
     // 4. High-risk overseas scam country code check (+855, +95, +856, +234, +881/882...)
     final scamCountry = matchHighRiskScamCountry(trimmed);
     if (scamCountry != null) {
-      setState(() {
-        _lookupResult = OfflineNumberLookup(
-          rawInput: trimmed,
-          status: 'danger',
-          title: isTl
-              ? 'High-Risk Scam Country (${scamCountry.prefix} · ${scamCountry.country})'
-              : 'High-Risk Scam Country (${scamCountry.prefix} · ${scamCountry.country})',
-          detail: isTl
-              ? 'Madalas gamitin ang prefix na ito sa Wangiri missed-call traps, task scams, at overseas scam hubs. Huwag tumawag pabalik — puwede mong i-block ang buong prefix.'
-              : 'Frequently linked to Wangiri callback traps, task scams, and overseas scam hubs. Do not call back — block the entire country prefix in one tap.',
-          badgeLabel: scamCountry.prefix,
-          suggestedBlockPrefix: '${scamCountry.prefix}*',
-          suggestedBlockNote: scamCountry.country,
-        );
-      });
-      return;
+      return OfflineNumberLookup(
+        rawInput: trimmed,
+        status: 'danger',
+        title: isTl
+            ? 'High-Risk Scam Country (${scamCountry.prefix} · ${scamCountry.country})'
+            : 'High-Risk Scam Country (${scamCountry.prefix} · ${scamCountry.country})',
+        detail: isTl
+            ? 'Madalas gamitin ang prefix na ito sa Wangiri missed-call traps, task scams, at overseas scam hubs. Huwag tumawag pabalik — puwede mong i-block ang buong prefix.'
+            : 'Frequently linked to Wangiri callback traps, task scams, and overseas scam hubs. Do not call back — block the entire country prefix in one tap.',
+        badgeLabel: scamCountry.prefix,
+        suggestedBlockPrefix: '${scamCountry.prefix}*',
+        suggestedBlockNote: scamCountry.country,
+      );
     }
 
     // 5. Other international non-PH prefix check
@@ -455,19 +435,16 @@ class _CallBlockScreenState extends State<CallBlockScreen>
         (compact.startsWith('00') &&
             !compact.startsWith('0063') &&
             compact.length > 2)) {
-      setState(() {
-        _lookupResult = OfflineNumberLookup(
-          rawInput: trimmed,
-          status: 'caution',
-          title: isTl
-              ? 'International Number (Hindi PH)'
-              : 'International Caller (Non-PH)',
-          detail: isTl
-              ? 'Mag-ingat sa missed-call / Wangiri, pekeng trabaho, o impostor na tawag mula sa ibang bansa.'
-              : 'Watch out for Wangiri callback traps, fake job recruiters, or foreign spoofed calls.',
-        );
-      });
-      return;
+      return OfflineNumberLookup(
+        rawInput: trimmed,
+        status: 'caution',
+        title: isTl
+            ? 'International Number (Hindi PH)'
+            : 'International Caller (Non-PH)',
+        detail: isTl
+            ? 'Mag-ingat sa missed-call / Wangiri, pekeng trabaho, o impostor na tawag mula sa ibang bansa.'
+            : 'Watch out for Wangiri callback traps, fake job recruiters, or foreign spoofed calls.',
+      );
     }
 
     // 6. PH Mobile & Landline carrier / region identification
@@ -476,44 +453,469 @@ class _CallBlockScreenState extends State<CallBlockScreen>
         (carrier != null && carrier.startsWith('PH Mobile'));
     if (isPhMobile) {
       final carrierLine = carrier ?? 'PH Mobile (${norm.substring(0, 4)})';
-      setState(() {
-        _lookupResult = OfflineNumberLookup(
-          rawInput: trimmed,
-          status: 'caution',
-          title: 'Personal PH Mobile Number',
-          badgeLabel: carrierLine,
-          detail: isTl
-              ? '$carrierLine — Hindi tumatawag ang bangko, GCash, o Maya gamit ang personal na mobile number para humingi ng OTP o MPIN. Mag-ingat kung nagpapanggap na support.'
-              : '$carrierLine — Banks, GCash, and Maya never call from personal 09xx numbers to ask for your OTP or MPIN. Verify inside the official app.',
-        );
-      });
-      return;
+      return OfflineNumberLookup(
+        rawInput: trimmed,
+        status: 'caution',
+        title: 'Personal PH Mobile Number',
+        badgeLabel: carrierLine,
+        detail: isTl
+            ? '$carrierLine — Hindi tumatawag ang bangko, GCash, o Maya gamit ang personal na mobile number para humingi ng OTP o MPIN. Mag-ingat kung nagpapanggap na support.'
+            : '$carrierLine — Banks, GCash, and Maya never call from personal 09xx numbers to ask for your OTP or MPIN. Verify inside the official app.',
+      );
     }
     if (carrier != null) {
-      setState(() {
-        _lookupResult = OfflineNumberLookup(
-          rawInput: trimmed,
-          status: 'caution',
-          title: carrier,
-          badgeLabel: 'PH Landline',
-          detail: isTl
-              ? 'Wala sa Verified Official Directory ang numerong ito. Puwedeng ma-spoof ang landline caller ID — ibaba at tawagan ang opisyal na hotline sa likod ng card o loob ng app.'
-              : 'Not matched in Guardia\'s Verified Official Directory. Landline caller IDs can be spoofed — hang up and dial the official hotline on your card or app.',
-        );
-      });
-      return;
+      return OfflineNumberLookup(
+        rawInput: trimmed,
+        status: 'caution',
+        title: carrier,
+        badgeLabel: 'PH Landline',
+        detail: isTl
+            ? 'Wala sa Verified Official Directory ang numerong ito. Puwedeng ma-spoof ang landline caller ID — ibaba at tawagan ang opisyal na hotline sa likod ng card o loob ng app.'
+            : 'Not matched in Guardia\'s Verified Official Directory. Landline caller IDs can be spoofed — hang up and dial the official hotline on your card or app.',
+      );
     }
 
-    setState(() {
-      _lookupResult = OfflineNumberLookup(
-        rawInput: trimmed,
-        status: 'neutral',
-        title: isTl ? 'Walang lokal na record' : 'No local record found',
-        detail: isTl
-            ? 'Wala pa sa Blocklist o Verified PH Directory. Puwede mo itong idagdag sa Blocklist o Approved List sa ibaba.'
-            : 'Not in your Blocklist or Verified PH Directory yet. You can block or approve it below.',
-      );
-    });
+    return OfflineNumberLookup(
+      rawInput: trimmed,
+      status: 'neutral',
+      title: isTl ? 'Walang lokal na record' : 'No local record found',
+      detail: isTl
+          ? 'Wala pa sa Blocklist o Verified PH Directory. Puwede mo itong idagdag sa Blocklist o Approved List sa ibaba.'
+          : 'Not in your Blocklist or Verified PH Directory yet. You can block or approve it below.',
+    );
+  }
+
+  void _openSmartDialerSheet() {
+    if (widget.settings.hapticsEnabled) HapticFeedback.lightImpact();
+    final initialDigits = _lookupController.text
+        .replaceAll(RegExp(r'[^0-9+*#]'), '');
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    final haptics = widget.settings.hapticsEnabled;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.palette.surface,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetCtx) {
+        var digits = initialDigits;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final palette = ctx.palette;
+            final lookup = digits.length >= 3
+                ? _evaluateOfflineLookup(digits)
+                : null;
+            final (Color badgeFg, Color badgeBg) = switch (lookup?.status) {
+              'blocked' || 'danger' => (palette.riskHigh, palette.riskHighTint),
+              'approved' || 'official' => (palette.riskLow, palette.riskLowTint),
+              'caution' => (palette.riskMedium, palette.riskMediumTint),
+              _ => (palette.muted, palette.tint),
+            };
+
+            void append(String ch) {
+              if (digits.length >= 24) return;
+              if (haptics) HapticFeedback.selectionClick();
+              setSheetState(() => digits += ch);
+            }
+
+            void backspace() {
+              if (digits.isEmpty) return;
+              if (haptics) HapticFeedback.selectionClick();
+              setSheetState(
+                () => digits = digits.substring(0, digits.length - 1),
+              );
+            }
+
+            Future<void> pasteDigits() async {
+              final data = await Clipboard.getData(Clipboard.kTextPlain);
+              final clean = (data?.text ?? '')
+                  .replaceAll(RegExp(r'[^0-9+*#]'), '');
+              if (clean.isEmpty) return;
+              if (haptics) HapticFeedback.selectionClick();
+              setSheetState(() {
+                digits = clean.length > 24 ? clean.substring(0, 24) : clean;
+              });
+            }
+
+            Widget dialKey(String main, [String sub = '', String? longChar]) {
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(4.5),
+                  child: Material(
+                    color: palette.tint,
+                    borderRadius: BorderRadius.circular(18),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () => append(main),
+                      onLongPress: longChar != null
+                          ? () => append(longChar)
+                          : null,
+                      child: SizedBox(
+                        height: 58,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              main,
+                              style: AppTypography.title.copyWith(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                color: palette.ink,
+                                height: 1.05,
+                              ),
+                            ),
+                            if (sub.isNotEmpty)
+                              Text(
+                                sub,
+                                style: AppTypography.monoSmall.copyWith(
+                                  fontSize: 9.5,
+                                  letterSpacing: 0.8,
+                                  color: palette.muted,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Header: Live offline caller badge + Native Phone App shortcut
+                        Row(
+                          children: [
+                            Expanded(
+                              child: lookup != null
+                                  ? Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: badgeBg,
+                                        borderRadius: AppRadius.borderPill,
+                                      ),
+                                      child: Text(
+                                        lookup.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.label.copyWith(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: badgeFg,
+                                        ),
+                                      ),
+                                    )
+                                  : Text(
+                                      isTl
+                                          ? 'Guardia Dialer'
+                                          : 'Guardia Dialer',
+                                      style: AppTypography.label.copyWith(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: palette.muted,
+                                      ),
+                                    ),
+                            ),
+                            const SizedBox(width: 8),
+                            SpringButton(
+                              onPressed: () {
+                                Navigator.of(sheetCtx).pop();
+                                unawaited(
+                                  widget.androidBridge.openSystemDialer(),
+                                );
+                              },
+                              haptic: haptics,
+                              borderRadius: AppRadius.borderPill,
+                              semanticLabel: 'Open Phone app',
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: palette.tint,
+                                  borderRadius: AppRadius.borderPill,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    PixelIcon(
+                                      'external-link',
+                                      size: 13,
+                                      color: palette.inkSoft,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      isTl ? 'Phone app' : 'Phone app',
+                                      style: AppTypography.meta.copyWith(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: palette.inkSoft,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Dialed number display + Paste / Backspace
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.canvas,
+                            borderRadius: AppRadius.borderLg,
+                            border: Border.all(color: palette.line),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 36,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        digits.isEmpty
+                                            ? (isTl
+                                                ? 'Mag-dial ng numero…'
+                                                : 'Enter a number…')
+                                            : digits,
+                                        style: AppTypography.h1.copyWith(
+                                          fontSize: digits.isEmpty ? 18 : 28,
+                                          fontWeight: digits.isEmpty
+                                              ? FontWeight.w500
+                                              : FontWeight.w800,
+                                          letterSpacing:
+                                              digits.isEmpty ? 0 : 1.1,
+                                          color: digits.isEmpty
+                                              ? palette.muted
+                                              : palette.ink,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (digits.isEmpty)
+                                IconButton(
+                                  tooltip: 'Paste',
+                                  onPressed: pasteDigits,
+                                  icon: PixelIcon(
+                                    'clipboard-paste',
+                                    size: 19,
+                                    color: palette.muted,
+                                  ),
+                                )
+                              else
+                                GestureDetector(
+                                  onLongPress: () {
+                                    if (haptics) HapticFeedback.mediumImpact();
+                                    setSheetState(() => digits = '');
+                                  },
+                                  child: IconButton(
+                                    tooltip: 'Backspace',
+                                    onPressed: backspace,
+                                    icon: PixelIcon(
+                                      'x-circle',
+                                      size: 20,
+                                      color: palette.muted,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        // 4x3 Dialpad Grid
+                        Row(
+                          children: [
+                            dialKey('1'),
+                            dialKey('2', 'ABC'),
+                            dialKey('3', 'DEF'),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            dialKey('4', 'GHI'),
+                            dialKey('5', 'JKL'),
+                            dialKey('6', 'MNO'),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            dialKey('7', 'PQRS'),
+                            dialKey('8', 'TUV'),
+                            dialKey('9', 'WXYZ'),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            dialKey('*'),
+                            dialKey('0', '+', '+'),
+                            dialKey('#'),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Bottom Call / Block / SMS row
+                        Row(
+                          children: [
+                            if (digits.isNotEmpty) ...[
+                              SpringButton(
+                                onPressed: () {
+                                  final target = digits;
+                                  Navigator.of(sheetCtx).pop();
+                                  unawaited(
+                                    _addNumber(
+                                      toBlocklist: true,
+                                      prefillNumber: target,
+                                    ),
+                                  );
+                                },
+                                haptic: haptics,
+                                borderRadius: AppRadius.borderPill,
+                                semanticLabel: isTl ? 'I-block' : 'Block',
+                                child: Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: palette.riskHighTint,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: PixelIcon(
+                                    'shield-ban',
+                                    size: 20,
+                                    color: palette.riskHigh,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            Expanded(
+                              child: SpringButton(
+                                onPressed: () {
+                                  final target = digits;
+                                  Navigator.of(sheetCtx).pop();
+                                  if (target.isEmpty) {
+                                    unawaited(
+                                      widget.androidBridge.openSystemDialer(),
+                                    );
+                                  } else {
+                                    unawaited(_dialNumber(target));
+                                  }
+                                },
+                                haptic: haptics,
+                                borderRadius: AppRadius.borderPill,
+                                semanticLabel: isTl ? 'Tawagan' : 'Call',
+                                child: Container(
+                                  height: 50,
+                                  decoration: BoxDecoration(
+                                    color: digits.isNotEmpty
+                                        ? const Color(0xFF16A34A)
+                                        : palette.ctaFill,
+                                    borderRadius: AppRadius.borderPill,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      PixelIcon(
+                                        'phone-call',
+                                        size: 19,
+                                        color: digits.isNotEmpty
+                                            ? Colors.white
+                                            : palette.ctaInk,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        digits.isNotEmpty
+                                            ? (isTl ? 'Tawagan' : 'Call')
+                                            : (isTl
+                                                ? 'Buksan Dialer'
+                                                : 'Open Dialer'),
+                                        style: AppTypography.label.copyWith(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w800,
+                                          color: digits.isNotEmpty
+                                              ? Colors.white
+                                              : palette.ctaInk,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (digits.isNotEmpty) ...[
+                              const SizedBox(width: 10),
+                              SpringButton(
+                                onPressed: () {
+                                  final target = digits;
+                                  Navigator.of(sheetCtx).pop();
+                                  unawaited(_openSmsComposer(target));
+                                },
+                                haptic: haptics,
+                                borderRadius: AppRadius.borderPill,
+                                semanticLabel: 'Message',
+                                child: Container(
+                                  width: 48,
+                                  height: 48,
+                                  decoration: BoxDecoration(
+                                    color: palette.tint,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: PixelIcon(
+                                    'message-square',
+                                    size: 20,
+                                    color: palette.ink,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   Future<void> _quickBlockPrefix({
@@ -1078,31 +1480,53 @@ class _CallBlockScreenState extends State<CallBlockScreen>
             ),
           ),
 
-          // Clean floating "+ Add Number" button
+          // Floating Dialer + Block/Approve Number action pair
           Positioned(
             right: 18,
             bottom: 16,
-            child: FloatingActionButton.extended(
-              heroTag: 'callblock_add_fab',
-              backgroundColor: palette.ctaFill,
-              foregroundColor: palette.ctaInk,
-              elevation: 4,
-              onPressed: () => _addNumber(
-                toBlocklist: _activeTab != _CallBlockTab.approved,
-              ),
-              icon: PixelIcon(
-                _activeTab == _CallBlockTab.approved
-                    ? 'shield-check'
-                    : 'phone-off',
-                size: 18,
-                color: palette.ctaInk,
-              ),
-              label: Text(
-                _activeTab == _CallBlockTab.approved
-                    ? (isTl ? 'I-approve #' : 'Approve #')
-                    : (isTl ? 'I-block #' : 'Block #'),
-                style: AppTypography.label.copyWith(color: palette.ctaInk),
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FloatingActionButton(
+                  heroTag: 'callblock_dialer_fab',
+                  tooltip: 'Dialer',
+                  backgroundColor: palette.surface,
+                  foregroundColor: palette.ink,
+                  elevation: 4,
+                  shape: CircleBorder(
+                    side: BorderSide(color: palette.lineStrong, width: 1),
+                  ),
+                  onPressed: _openSmartDialerSheet,
+                  child: PixelIcon(
+                    'phone-call',
+                    size: 20,
+                    color: palette.ink,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                FloatingActionButton.extended(
+                  heroTag: 'callblock_add_fab',
+                  backgroundColor: palette.ctaFill,
+                  foregroundColor: palette.ctaInk,
+                  elevation: 4,
+                  onPressed: () => _addNumber(
+                    toBlocklist: _activeTab != _CallBlockTab.approved,
+                  ),
+                  icon: PixelIcon(
+                    _activeTab == _CallBlockTab.approved
+                        ? 'shield-check'
+                        : 'phone-off',
+                    size: 18,
+                    color: palette.ctaInk,
+                  ),
+                  label: Text(
+                    _activeTab == _CallBlockTab.approved
+                        ? (isTl ? 'I-approve #' : 'Approve #')
+                        : (isTl ? 'I-block #' : 'Block #'),
+                    style: AppTypography.label.copyWith(color: palette.ctaInk),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

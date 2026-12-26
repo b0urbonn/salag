@@ -1178,8 +1178,8 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
               const SizedBox(height: 6),
               Text(
                 isTl
-                    ? 'I-forward ang kahina-hinalang text, mag-attach ng screenshot, o ipa-explain kung scam ito — gumagana Offline, On-Device, o Cloud.'
-                    : 'Forward a suspicious text, attach a screenshot, or ask to explain a scam — works Offline, On-Device, or Cloud.',
+                    ? 'Mag-chat, mag-paste ng link, o mag-send ng screenshot.'
+                    : 'Chat naturally, paste a link, or attach a screenshot.',
                 textAlign: TextAlign.center,
                 style: AppTypography.bodySoft.copyWith(
                   fontSize: 14.5,

@@ -41,6 +41,9 @@ class WebGuardSettings {
   const WebGuardSettings({
     this.blockGamblingPack = true,
     this.blockScamDgaPack = true,
+    this.blockAutoInstallPack = true,
+    this.blockMalvertisingPack = true,
+    this.blockAdsTrackersPack = true,
     this.focusSocialIds = const <String>{},
     this.focusLockEnabled = false,
     this.vpnDisclosureAccepted = false,
@@ -48,6 +51,9 @@ class WebGuardSettings {
 
   final bool blockGamblingPack;
   final bool blockScamDgaPack;
+  final bool blockAutoInstallPack;
+  final bool blockMalvertisingPack;
+  final bool blockAdsTrackersPack;
   final Set<String> focusSocialIds;
   final bool focusLockEnabled;
   final bool vpnDisclosureAccepted;
@@ -55,6 +61,9 @@ class WebGuardSettings {
   WebGuardSettings copyWith({
     bool? blockGamblingPack,
     bool? blockScamDgaPack,
+    bool? blockAutoInstallPack,
+    bool? blockMalvertisingPack,
+    bool? blockAdsTrackersPack,
     Set<String>? focusSocialIds,
     bool? focusLockEnabled,
     bool? vpnDisclosureAccepted,
@@ -62,6 +71,10 @@ class WebGuardSettings {
     return WebGuardSettings(
       blockGamblingPack: blockGamblingPack ?? this.blockGamblingPack,
       blockScamDgaPack: blockScamDgaPack ?? this.blockScamDgaPack,
+      blockAutoInstallPack: blockAutoInstallPack ?? this.blockAutoInstallPack,
+      blockMalvertisingPack:
+          blockMalvertisingPack ?? this.blockMalvertisingPack,
+      blockAdsTrackersPack: blockAdsTrackersPack ?? this.blockAdsTrackersPack,
       focusSocialIds: focusSocialIds != null
           ? Set<String>.unmodifiable(focusSocialIds)
           : this.focusSocialIds,
@@ -76,6 +89,9 @@ class WebGuardSettings {
     return {
       'blockGamblingPack': blockGamblingPack,
       'blockScamDgaPack': blockScamDgaPack,
+      'blockAutoInstallPack': blockAutoInstallPack,
+      'blockMalvertisingPack': blockMalvertisingPack,
+      'blockAdsTrackersPack': blockAdsTrackersPack,
       'focusSocialIds': sortedFocus,
       'focusLockEnabled': focusLockEnabled,
       'vpnDisclosureAccepted': vpnDisclosureAccepted,
@@ -96,6 +112,9 @@ class WebGuardSettings {
     return WebGuardSettings(
       blockGamblingPack: json['blockGamblingPack'] != false,
       blockScamDgaPack: json['blockScamDgaPack'] != false,
+      blockAutoInstallPack: json['blockAutoInstallPack'] != false,
+      blockMalvertisingPack: json['blockMalvertisingPack'] != false,
+      blockAdsTrackersPack: json['blockAdsTrackersPack'] != false,
       focusSocialIds: Set<String>.unmodifiable(parsedFocus),
       focusLockEnabled: json['focusLockEnabled'] == true,
       vpnDisclosureAccepted: json['vpnDisclosureAccepted'] == true,
@@ -111,24 +130,64 @@ class WebGuardStatus {
     this.vpnPermissionGranted = false,
     this.blockedCount = 0,
     this.activeRuleCount = 0,
+    this.isPaused = false,
+    this.pauseUntilEpochMs = 0,
+    this.fullAdBlockAvailable = false,
+    this.distributionChannel = 'play',
+    this.supportUrl = '',
+    this.autoInstallRuleCount = 0,
+    this.malvertisingRuleCount = 0,
+    this.adsFullRuleCount = 0,
   });
 
   final bool isRunning;
   final bool vpnPermissionGranted;
   final int blockedCount;
   final int activeRuleCount;
+  final bool isPaused;
+  final int pauseUntilEpochMs;
+  final bool fullAdBlockAvailable;
+  final String distributionChannel;
+  final String supportUrl;
+  final int autoInstallRuleCount;
+  final int malvertisingRuleCount;
+  final int adsFullRuleCount;
+
+  bool get isDirectEdition =>
+      fullAdBlockAvailable || distributionChannel == 'direct';
+
+  DateTime? get pauseUntil => pauseUntilEpochMs > 0
+      ? DateTime.fromMillisecondsSinceEpoch(pauseUntilEpochMs)
+      : null;
 
   WebGuardStatus copyWith({
     bool? isRunning,
     bool? vpnPermissionGranted,
     int? blockedCount,
     int? activeRuleCount,
+    bool? isPaused,
+    int? pauseUntilEpochMs,
+    bool? fullAdBlockAvailable,
+    String? distributionChannel,
+    String? supportUrl,
+    int? autoInstallRuleCount,
+    int? malvertisingRuleCount,
+    int? adsFullRuleCount,
   }) {
     return WebGuardStatus(
       isRunning: isRunning ?? this.isRunning,
       vpnPermissionGranted: vpnPermissionGranted ?? this.vpnPermissionGranted,
       blockedCount: blockedCount ?? this.blockedCount,
       activeRuleCount: activeRuleCount ?? this.activeRuleCount,
+      isPaused: isPaused ?? this.isPaused,
+      pauseUntilEpochMs: pauseUntilEpochMs ?? this.pauseUntilEpochMs,
+      fullAdBlockAvailable: fullAdBlockAvailable ?? this.fullAdBlockAvailable,
+      distributionChannel: distributionChannel ?? this.distributionChannel,
+      supportUrl: supportUrl ?? this.supportUrl,
+      autoInstallRuleCount: autoInstallRuleCount ?? this.autoInstallRuleCount,
+      malvertisingRuleCount:
+          malvertisingRuleCount ?? this.malvertisingRuleCount,
+      adsFullRuleCount: adsFullRuleCount ?? this.adsFullRuleCount,
     );
   }
 
@@ -139,6 +198,17 @@ class WebGuardStatus {
       vpnPermissionGranted: map['vpnPermissionGranted'] == true,
       blockedCount: (map['blockedCount'] as num?)?.toInt() ?? 0,
       activeRuleCount: (map['activeRuleCount'] as num?)?.toInt() ?? 0,
+      isPaused: map['isPaused'] == true,
+      pauseUntilEpochMs: (map['pauseUntilEpochMs'] as num?)?.toInt() ?? 0,
+      fullAdBlockAvailable: map['fullAdBlockAvailable'] == true,
+      distributionChannel:
+          (map['distributionChannel'] as String? ?? 'play').trim(),
+      supportUrl: (map['supportUrl'] as String? ?? '').trim(),
+      autoInstallRuleCount:
+          (map['autoInstallRuleCount'] as num?)?.toInt() ?? 0,
+      malvertisingRuleCount:
+          (map['malvertisingRuleCount'] as num?)?.toInt() ?? 0,
+      adsFullRuleCount: (map['adsFullRuleCount'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -190,11 +260,13 @@ class WebGuardLogEntry {
     required this.domain,
     required this.reason,
     required this.timestamp,
+    this.vendor = '',
   });
 
   final String domain;
   final String reason;
   final DateTime timestamp;
+  final String vendor;
 
   factory WebGuardLogEntry.fromMap(Map<Object?, Object?> map) {
     final tsRaw = map['timestamp'];
@@ -209,7 +281,175 @@ class WebGuardLogEntry {
     return WebGuardLogEntry(
       domain: (map['domain'] as String? ?? '').trim().toLowerCase(),
       reason: (map['reason'] as String? ?? 'custom').trim(),
+      vendor: (map['vendor'] as String? ?? '').trim(),
       timestamp: ts,
+    );
+  }
+}
+
+/// Result of inspecting live Web Guard DNS interception & Android Private DNS.
+@immutable
+class WebGuardDnsSelfTestResult {
+  const WebGuardDnsSelfTestResult({
+    this.status = 'vpn_off',
+    this.intercepted = false,
+    this.privateDnsActive = false,
+    this.privateDnsHost = '',
+    this.isPaused = false,
+    this.activeRuleCount = 0,
+  });
+
+  /// One of: `active`, `paused`, `private_dns_bypass`, `vpn_off`, `offline`.
+  final String status;
+  final bool intercepted;
+  final bool privateDnsActive;
+  final String privateDnsHost;
+  final bool isPaused;
+  final int activeRuleCount;
+
+  factory WebGuardDnsSelfTestResult.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const WebGuardDnsSelfTestResult();
+    return WebGuardDnsSelfTestResult(
+      status: (map['status'] as String? ?? 'vpn_off').trim(),
+      intercepted: map['intercepted'] == true,
+      privateDnsActive: map['privateDnsActive'] == true,
+      privateDnsHost: (map['privateDnsHost'] as String? ?? '').trim(),
+      isPaused: map['isPaused'] == true,
+      activeRuleCount: (map['activeRuleCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// Detected OEM auto-installer, pre-installed ad daemon, or hidden adware APK.
+@immutable
+class DetectedAdwareApp {
+  const DetectedAdwareApp({
+    required this.packageName,
+    required this.displayName,
+    required this.vendor,
+    required this.category,
+    this.note = '',
+    this.isEnabled = true,
+    this.isSystemApp = false,
+    this.riskFlags = const <String>[],
+  });
+
+  final String packageName;
+  final String displayName;
+  final String vendor;
+
+  /// One of: `ghost_adware`, `oem_auto_installer`, `oem_ad_engine`.
+  final String category;
+  final String note;
+  final bool isEnabled;
+  final bool isSystemApp;
+  final List<String> riskFlags;
+
+  bool get isGhostAdware => category == 'ghost_adware';
+  bool get isAutoInstaller => category == 'oem_auto_installer';
+
+  factory DetectedAdwareApp.fromMap(Map<Object?, Object?> map) {
+    final rawFlags = map['riskFlags'];
+    final flags = <String>[];
+    if (rawFlags is List) {
+      for (final f in rawFlags) {
+        final s = f?.toString().trim() ?? '';
+        if (s.isNotEmpty) flags.add(s);
+      }
+    }
+    return DetectedAdwareApp(
+      packageName: (map['packageName'] as String? ?? '').trim(),
+      displayName: (map['displayName'] as String? ?? '').trim(),
+      vendor: (map['vendor'] as String? ?? '').trim(),
+      category: (map['category'] as String? ?? 'oem_ad_engine').trim(),
+      note: (map['note'] as String? ?? '').trim(),
+      isEnabled: map['isEnabled'] != false,
+      isSystemApp: map['isSystemApp'] == true,
+      riskFlags: List<String>.unmodifiable(flags),
+    );
+  }
+}
+
+/// Installed Android browser detected for 1-tap notification spam cleanup.
+@immutable
+class InstalledBrowserEntry {
+  const InstalledBrowserEntry({
+    required this.packageName,
+    required this.displayName,
+  });
+
+  final String packageName;
+  final String displayName;
+
+  factory InstalledBrowserEntry.fromMap(Map<Object?, Object?> map) {
+    return InstalledBrowserEntry(
+      packageName: (map['packageName'] as String? ?? '').trim(),
+      displayName: (map['displayName'] as String? ?? '').trim(),
+    );
+  }
+}
+
+/// Result of scanning the device for OEM auto-installers, ad engines & ghost APKs.
+@immutable
+class OemAdwareScanResult {
+  const OemAdwareScanResult({
+    this.manufacturer = '',
+    this.brand = '',
+    this.model = '',
+    this.brandFamily = 'generic',
+    this.deepScanSupported = false,
+    this.distributionChannel = 'play',
+    this.detectedApps = const <DetectedAdwareApp>[],
+    this.installedBrowsers = const <InstalledBrowserEntry>[],
+  });
+
+  final String manufacturer;
+  final String brand;
+  final String model;
+  final String brandFamily;
+  final bool deepScanSupported;
+  final String distributionChannel;
+  final List<DetectedAdwareApp> detectedApps;
+  final List<InstalledBrowserEntry> installedBrowsers;
+
+  int get activeThreatCount =>
+      detectedApps.where((a) => a.isEnabled || a.isGhostAdware).length;
+
+  int get ghostAdwareCount =>
+      detectedApps.where((a) => a.isGhostAdware).length;
+
+  factory OemAdwareScanResult.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const OemAdwareScanResult();
+    final rawApps = map['detectedApps'];
+    final apps = <DetectedAdwareApp>[];
+    if (rawApps is List) {
+      for (final item in rawApps) {
+        if (item is Map<Object?, Object?>) {
+          final parsed = DetectedAdwareApp.fromMap(item);
+          if (parsed.packageName.isNotEmpty) apps.add(parsed);
+        }
+      }
+    }
+    final rawBrowsers = map['installedBrowsers'];
+    final browsers = <InstalledBrowserEntry>[];
+    if (rawBrowsers is List) {
+      for (final item in rawBrowsers) {
+        if (item is Map<Object?, Object?>) {
+          final parsed = InstalledBrowserEntry.fromMap(item);
+          if (parsed.packageName.isNotEmpty) browsers.add(parsed);
+        }
+      }
+    }
+    return OemAdwareScanResult(
+      manufacturer: (map['manufacturer'] as String? ?? '').trim(),
+      brand: (map['brand'] as String? ?? '').trim(),
+      model: (map['model'] as String? ?? '').trim(),
+      brandFamily: (map['brandFamily'] as String? ?? 'generic').trim(),
+      deepScanSupported: map['deepScanSupported'] == true,
+      distributionChannel:
+          (map['distributionChannel'] as String? ?? 'play').trim(),
+      detectedApps: List<DetectedAdwareApp>.unmodifiable(apps),
+      installedBrowsers: List<InstalledBrowserEntry>.unmodifiable(browsers),
     );
   }
 }
@@ -606,6 +846,7 @@ List<String> computeFocusDomains(Set<String> focusSocialIds) {
 int totalActiveRuleCount({
   required List<WebGuardRule> customRules,
   required WebGuardSettings settings,
+  WebGuardStatus? status,
 }) {
   final domains = <String>{};
   for (final rule in customRules) {
@@ -616,7 +857,21 @@ int totalActiveRuleCount({
     domains.addAll(kGamblingPresetDomains);
   }
   domains.addAll(computeFocusDomains(settings.focusSocialIds));
-  return domains.length + (settings.blockScamDgaPack ? 1 : 0);
+  var total = domains.length + (settings.blockScamDgaPack ? 1 : 0);
+  if (settings.blockAutoInstallPack) {
+    total += (status != null && status.autoInstallRuleCount > 0)
+        ? status.autoInstallRuleCount
+        : 141;
+  }
+  if (settings.blockMalvertisingPack) {
+    total += (status != null && status.malvertisingRuleCount > 0)
+        ? status.malvertisingRuleCount
+        : 219;
+  }
+  if (settings.blockAdsTrackersPack && (status?.fullAdBlockAvailable == true)) {
+    total += status!.adsFullRuleCount;
+  }
+  return total;
 }
 
 /// Builds the effective native allowlist by combining Guardia's verified

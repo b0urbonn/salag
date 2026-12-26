@@ -1339,19 +1339,109 @@ class AndroidBridge {
     required List<String> allowlistDomains,
     required bool blockGamblingPack,
     required bool blockScamDgaPack,
+    bool blockAutoInstallPack = true,
+    bool blockMalvertisingPack = true,
+    bool blockAdsTrackersPack = false,
+    int? pauseUntilEpochMs,
+  }) async {
+    if (_disposed) return false;
+    try {
+      final args = <String, Object?>{
+        'customDomains': customDomains,
+        'gamblingDomains': gamblingDomains,
+        'focusDomains': focusDomains,
+        'allowlistDomains': allowlistDomains,
+        'blockGamblingPack': blockGamblingPack,
+        'blockScamDgaPack': blockScamDgaPack,
+        'blockAutoInstallPack': blockAutoInstallPack,
+        'blockMalvertisingPack': blockMalvertisingPack,
+        'blockAdsTrackersPack': blockAdsTrackersPack,
+      };
+      if (pauseUntilEpochMs != null) {
+        args['pauseUntilEpochMs'] = pauseUntilEpochMs;
+      }
+      final ok = await _methodChannel.invokeMethod<bool>(
+        'syncWebGuardConfig',
+        args,
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<WebGuardStatus> pauseWebGuard(int durationMinutes) async {
+    if (_disposed) return const WebGuardStatus();
+    try {
+      final map = await _methodChannel.invokeMethod<Map<Object?, Object?>>(
+        'pauseWebGuard',
+        <String, Object?>{'durationMinutes': durationMinutes},
+      );
+      return WebGuardStatus.fromMap(map);
+    } on MissingPluginException {
+      return const WebGuardStatus();
+    } on PlatformException {
+      return const WebGuardStatus();
+    }
+  }
+
+  Future<WebGuardDnsSelfTestResult> runWebGuardDnsSelfTest() async {
+    if (_disposed) return const WebGuardDnsSelfTestResult();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('runWebGuardDnsSelfTest');
+      return WebGuardDnsSelfTestResult.fromMap(map);
+    } on MissingPluginException {
+      return const WebGuardDnsSelfTestResult();
+    } on PlatformException {
+      return const WebGuardDnsSelfTestResult();
+    }
+  }
+
+  Future<OemAdwareScanResult> scanOemAdwarePackages() async {
+    if (_disposed) return const OemAdwareScanResult();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('scanOemAdwarePackages');
+      return OemAdwareScanResult.fromMap(map);
+    } on MissingPluginException {
+      return const OemAdwareScanResult();
+    } on PlatformException {
+      return const OemAdwareScanResult();
+    }
+  }
+
+  Future<bool> openAndroidSettingsTarget(
+    String target, {
+    String? packageName,
   }) async {
     if (_disposed) return false;
     try {
       final ok = await _methodChannel.invokeMethod<bool>(
-        'syncWebGuardConfig',
+        'openAndroidSettingsTarget',
         <String, Object?>{
-          'customDomains': customDomains,
-          'gamblingDomains': gamblingDomains,
-          'focusDomains': focusDomains,
-          'allowlistDomains': allowlistDomains,
-          'blockGamblingPack': blockGamblingPack,
-          'blockScamDgaPack': blockScamDgaPack,
+          'target': target,
+          if (packageName != null && packageName.trim().isNotEmpty)
+            'packageName': packageName.trim(),
         },
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> requestUninstallPackage(String packageName) async {
+    final clean = packageName.trim();
+    if (_disposed || clean.isEmpty) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>(
+        'requestUninstallPackage',
+        <String, Object?>{'packageName': clean},
       );
       return ok == true;
     } on MissingPluginException {
@@ -1472,6 +1562,20 @@ class AndroidBridge {
       final opened = await _methodChannel.invokeMethod<bool>(
         'openDialer',
         <String, Object?>{'phoneNumber': sanitized},
+      );
+      return opened == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> openSystemDialer() async {
+    if (_disposed) return false;
+    try {
+      final opened = await _methodChannel.invokeMethod<bool>(
+        'openSystemDialer',
       );
       return opened == true;
     } on MissingPluginException {

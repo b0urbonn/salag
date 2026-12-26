@@ -290,15 +290,32 @@ class GuardiaLlmEngine(
                         return@execute
                     }
 
-                    val initialMessages = history.mapNotNull { turn ->
-                        val role = (turn["role"] as? String)?.lowercase()
-                        val text = (turn["text"] as? String)?.takeIf { it.isNotBlank() }
-                            ?: return@mapNotNull null
-                        when (role) {
-                            "user" -> Message.user(text)
-                            "model", "assistant", "bot" -> Message.model(text)
-                            else -> null
+                    // Enforce strict alternating user/model turns so Gemma/Qwen chat
+                    // templates never corrupt or loop after an errored/cancelled turn.
+                    val normalizedTurns = ArrayList<Pair<String, String>>()
+                    for (turn in history) {
+                        val rawRole = (turn["role"] as? String)?.lowercase().orEmpty()
+                        val text = (turn["text"] as? String)?.trim().orEmpty()
+                        if (text.isEmpty()) continue
+                        val role = when (rawRole) {
+                            "user" -> "user"
+                            "model", "assistant", "bot" -> "model"
+                            else -> continue
                         }
+                        if (normalizedTurns.isEmpty() && role == "model") continue
+                        if (normalizedTurns.isNotEmpty() && normalizedTurns.last().first == role) {
+                            val prev = normalizedTurns.removeAt(normalizedTurns.lastIndex)
+                            normalizedTurns.add(role to "${prev.second}\n$text")
+                        } else {
+                            normalizedTurns.add(role to text)
+                        }
+                    }
+                    if (normalizedTurns.isNotEmpty() && normalizedTurns.last().first == "user") {
+                        normalizedTurns.removeAt(normalizedTurns.lastIndex)
+                    }
+
+                    val initialMessages = normalizedTurns.map { (role, text) ->
+                        if (role == "user") Message.user(text) else Message.model(text)
                     }
 
                     val convConfig = ConversationConfig(

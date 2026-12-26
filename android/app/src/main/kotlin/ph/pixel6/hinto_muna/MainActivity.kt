@@ -233,6 +233,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "shareWarningCardPng" -> handleShareWarningCardPng(call, result)
                     "openDialer" -> handleOpenDialer(call, result)
+                    "openSystemDialer" -> handleOpenSystemDialer(result)
                     "openSmsComposer" -> handleOpenSmsComposer(call, result)
                     "openExternalUrl" -> handleOpenExternalUrl(call, result)
                     "openPlayStoreListing" -> handleOpenPlayStoreListing(result)
@@ -374,6 +375,35 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "syncWebGuardConfig" -> handleSyncWebGuardConfig(call, result)
+                    "pauseWebGuard" -> {
+                        val minutes = (call.argument<Number>("durationMinutes"))?.toInt() ?: 0
+                        result.success(
+                            GuardiaWebGuardVpnService.setPauseDuration(applicationContext, minutes)
+                        )
+                    }
+                    "runWebGuardDnsSelfTest" -> {
+                        result.success(
+                            GuardiaWebGuardVpnService.runDnsSelfTest(applicationContext)
+                        )
+                    }
+                    "scanOemAdwarePackages" -> {
+                        runAsyncOnSmsIo(result, emptyMap<String, Any>()) {
+                            OemAdwareScanner.scanDevice(applicationContext)
+                        }
+                    }
+                    "openAndroidSettingsTarget" -> {
+                        val target = call.argument<String>("target").orEmpty()
+                        val pkg = call.argument<String>("packageName")
+                        result.success(
+                            OemAdwareScanner.openAndroidSettingsTarget(this, target, pkg)
+                        )
+                    }
+                    "requestUninstallPackage" -> {
+                        val pkg = call.argument<String>("packageName").orEmpty()
+                        result.success(
+                            OemAdwareScanner.requestUninstallPackage(this, pkg)
+                        )
+                    }
                     "loadWebGuardLogs" -> result.success(
                         GuardiaWebGuardVpnService.loadLogs(applicationContext)
                     )
@@ -910,6 +940,11 @@ class MainActivity : FlutterActivity() {
                 .mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
             val blockGamblingPack = call.argument<Boolean>("blockGamblingPack") ?: true
             val blockScamDgaPack = call.argument<Boolean>("blockScamDgaPack") ?: true
+            val blockAutoInstallPack = call.argument<Boolean>("blockAutoInstallPack") ?: true
+            val blockMalvertisingPack = call.argument<Boolean>("blockMalvertisingPack") ?: true
+            val blockAdsTrackersPack = call.argument<Boolean>("blockAdsTrackersPack")
+                ?: WebGuardRulePacks.isFullAdBlockSupported
+            val pauseUntilEpochMs = (call.argument<Number>("pauseUntilEpochMs"))?.toLong()
 
             GuardiaWebGuardVpnService.saveConfig(
                 context = applicationContext,
@@ -918,7 +953,11 @@ class MainActivity : FlutterActivity() {
                 focusDomains = focusDomains,
                 allowlistDomains = allowlistDomains,
                 blockGamblingPack = blockGamblingPack,
-                blockScamDgaPack = blockScamDgaPack
+                blockScamDgaPack = blockScamDgaPack,
+                blockAutoInstallPack = blockAutoInstallPack,
+                blockMalvertisingPack = blockMalvertisingPack,
+                blockAdsTrackersPack = blockAdsTrackersPack,
+                pauseUntilEpochMs = pauseUntilEpochMs
             )
             result.success(true)
         } catch (e: Exception) {
@@ -2096,6 +2135,16 @@ class MainActivity : FlutterActivity() {
 
         try {
             val dialIntent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", sanitized, null))
+            startActivity(dialIntent)
+            result.success(true)
+        } catch (_: Exception) {
+            result.success(false)
+        }
+    }
+
+    private fun handleOpenSystemDialer(result: MethodChannel.Result) {
+        try {
+            val dialIntent = Intent(Intent.ACTION_DIAL)
             startActivity(dialIntent)
             result.success(true)
         } catch (_: Exception) {

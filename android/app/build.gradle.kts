@@ -32,6 +32,28 @@ android {
         versionName = flutter.versionName
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ENABLE_FULL_ADBLOCK", "false")
+            buildConfigField("boolean", "ENABLE_GHOST_APK_SCAN", "false")
+            buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"play\"")
+            buildConfigField("String", "SUPPORT_URL", "\"\"")
+        }
+        create("direct") {
+            dimension = "distribution"
+            buildConfigField("boolean", "ENABLE_FULL_ADBLOCK", "true")
+            buildConfigField("boolean", "ENABLE_GHOST_APK_SCAN", "true")
+            buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"direct\"")
+            buildConfigField("String", "SUPPORT_URL", "\"https://buymeacoffee.com/b0urbon\"")
+        }
+    }
+
     androidResources {
         noCompress += listOf("tflite", "litertlm")
     }
@@ -91,6 +113,7 @@ dependencies {
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     // Bundled on-device ML Kit Face Detection for 1.55x caller face cropping during video calls
     implementation("com.google.mlkit:face-detection:16.1.7")
+    testImplementation("junit:junit:4.13.2")
 }
 
 kotlin {

@@ -13,10 +13,13 @@ import '../core/storage/local_store.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/confirm_modal.dart';
 import '../widgets/guardia_ui_kit.dart';
+import '../widgets/info_tip_button.dart';
 import '../widgets/pixel_icon.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
+import '../widgets/web_guard/web_guard_extensions.dart';
+import 'phone_adware_guard_screen.dart';
 
 /// Guardia **Web Guard** — 100% on-device Android `VpnService` DNS sinkhole
 /// for blocking distracting sites, PH illegal gambling/scatter domains, and
@@ -29,6 +32,7 @@ class WebGuardScreen extends StatefulWidget {
     required this.androidBridge,
     this.officialDomains = const <String>{},
     this.onStatusChanged,
+    this.onOpenAdwareGuard,
     this.focusLockDurationSeconds = 30,
   });
 
@@ -37,6 +41,7 @@ class WebGuardScreen extends StatefulWidget {
   final AndroidBridge androidBridge;
   final Set<String> officialDomains;
   final ValueChanged<WebGuardStatus>? onStatusChanged;
+  final VoidCallback? onOpenAdwareGuard;
 
   /// Cooldown length for Focus Lock confirmation dialogs (default 30 seconds).
   final int focusLockDurationSeconds;
@@ -62,6 +67,8 @@ class _WebGuardScreenState extends State<WebGuardScreen>
   String? _normalizedPreview;
   String? _allowlistPreview;
   bool _isToggling = false;
+  bool _isTestingDns = false;
+  WebGuardDnsSelfTestResult? _dnsSelfTestResult;
   int _selectedTab = 0; // 0 = Blocked, 1 = Packs, 2 = Log
   bool _allowlistExpanded = false;
 
@@ -71,6 +78,9 @@ class _WebGuardScreenState extends State<WebGuardScreen>
   int get _enabledShieldPackCount =>
       (_webSettings.blockGamblingPack ? 1 : 0) +
       (_webSettings.blockScamDgaPack ? 1 : 0) +
+      (_webSettings.blockAutoInstallPack ? 1 : 0) +
+      (_webSettings.blockMalvertisingPack ? 1 : 0) +
+      (_status.isDirectEdition && _webSettings.blockAdsTrackersPack ? 1 : 0) +
       _webSettings.focusSocialIds.length;
 
   @override
@@ -200,6 +210,10 @@ class _WebGuardScreenState extends State<WebGuardScreen>
       allowlistDomains: allowlistDomains,
       blockGamblingPack: _webSettings.blockGamblingPack,
       blockScamDgaPack: _webSettings.blockScamDgaPack,
+      blockAutoInstallPack: _webSettings.blockAutoInstallPack,
+      blockMalvertisingPack: _webSettings.blockMalvertisingPack,
+      blockAdsTrackersPack:
+          _status.isDirectEdition && _webSettings.blockAdsTrackersPack,
     );
 
     final refreshed = await widget.androidBridge.getWebGuardStatus();
@@ -210,10 +224,147 @@ class _WebGuardScreenState extends State<WebGuardScreen>
             activeRuleCount: totalActiveRuleCount(
               customRules: _customRules,
               settings: _webSettings,
+              status: refreshed,
             ),
           );
     setState(() => _status = effectiveStatus);
     widget.onStatusChanged?.call(effectiveStatus);
+  }
+
+  void _openAdwareCleaner() {
+    if (widget.onOpenAdwareGuard != null) {
+      widget.onOpenAdwareGuard!.call();
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PhoneAdwareGuardScreen(
+          settings: widget.settings,
+          androidBridge: widget.androidBridge,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pauseForMinutes(int minutes) async {
+    final allowed = await _guardWithFocusLock(
+      _isTl
+          ? 'I-pause ang Web Guard nang $minutes minuto'
+          : 'Pause Web Guard for $minutes minutes',
+    );
+    if (!allowed || !mounted) return;
+    if (_haptics) HapticFeedback.lightImpact();
+    final nextStatus = await widget.androidBridge.pauseWebGuard(minutes);
+    if (!mounted) return;
+    setState(() {
+      _status = nextStatus;
+      _dnsSelfTestResult = null;
+    });
+    widget.onStatusChanged?.call(nextStatus);
+    _showSnack(
+      _isTl
+          ? 'Pansamantalang naka-pause ang Web Guard nang ${minutes}m.'
+          : 'Web Guard paused for ${minutes}m.',
+    );
+  }
+
+  Future<void> _resumeNow() async {
+    if (_haptics) HapticFeedback.lightImpact();
+    final nextStatus = await widget.androidBridge.pauseWebGuard(0);
+    if (!mounted) return;
+    setState(() {
+      _status = nextStatus;
+      _dnsSelfTestResult = null;
+    });
+    widget.onStatusChanged?.call(nextStatus);
+    _showSnack(
+      _isTl ? 'Aktibo na ulit ang Web Guard.' : 'Web Guard resumed.',
+    );
+  }
+
+  Future<void> _runDnsSelfTest() async {
+    if (_isTestingDns) return;
+    if (_haptics) HapticFeedback.selectionClick();
+    setState(() => _isTestingDns = true);
+    try {
+      final res = await widget.androidBridge.runWebGuardDnsSelfTest();
+      if (!mounted) return;
+      setState(() => _dnsSelfTestResult = res);
+    } finally {
+      if (mounted) setState(() => _isTestingDns = false);
+    }
+  }
+
+  Future<void> _toggleAutoInstallPack(bool next) async {
+    if (!next) {
+      final allowed = await _guardWithFocusLock(
+        _isTl
+            ? 'I-off ang Auto-Installer & Bloatware Shield'
+            : 'Disable Auto-Installer & Bloatware Shield',
+      );
+      if (!allowed || !mounted) return;
+    }
+    if (_haptics) HapticFeedback.selectionClick();
+    final updated = _webSettings.copyWith(blockAutoInstallPack: next);
+    setState(() => _webSettings = updated);
+    await widget.store.saveWebGuardSettings(updated);
+    await _syncNativeConfig();
+  }
+
+  Future<void> _toggleMalvertisingPack(bool next) async {
+    if (!next) {
+      final allowed = await _guardWithFocusLock(
+        _isTl
+            ? 'I-off ang Pop-Up Adware & Malvertising Shield'
+            : 'Disable Pop-Up Adware & Malvertising Shield',
+      );
+      if (!allowed || !mounted) return;
+    }
+    if (_haptics) HapticFeedback.selectionClick();
+    final updated = _webSettings.copyWith(blockMalvertisingPack: next);
+    setState(() => _webSettings = updated);
+    await widget.store.saveWebGuardSettings(updated);
+    await _syncNativeConfig();
+  }
+
+  Future<void> _toggleAdsTrackersPack(bool next) async {
+    if (!_status.isDirectEdition) return;
+    if (!next) {
+      final allowed = await _guardWithFocusLock(
+        _isTl
+            ? 'I-off ang Full Website & In-App Ad Blocker'
+            : 'Disable Full Website & In-App Ad Blocker',
+      );
+      if (!allowed || !mounted) return;
+    }
+    if (_haptics) HapticFeedback.selectionClick();
+    final updated = _webSettings.copyWith(blockAdsTrackersPack: next);
+    setState(() => _webSettings = updated);
+    await widget.store.saveWebGuardSettings(updated);
+    await _syncNativeConfig();
+  }
+
+  Future<void> _allowDomainFromLog(String domain) async {
+    final normalized = normalizeWebGuardDomain(domain) ?? domain.trim().toLowerCase();
+    if (normalized.isEmpty) return;
+    final allowed = await _guardWithFocusLock(
+      _isTl ? 'Payagan ang $normalized' : 'Allow $normalized',
+    );
+    if (!allowed || !mounted) return;
+    if (_haptics) HapticFeedback.lightImpact();
+
+    final nextAllowlist = [
+      normalized,
+      ..._allowlist.where((d) => d != normalized),
+    ];
+    setState(() => _allowlist = nextAllowlist);
+    await widget.store.saveWebGuardAllowlist(nextAllowlist);
+    await _syncNativeConfig();
+    _showSnack(
+      _isTl
+          ? 'Idinagdag ang $normalized sa Allowlist.'
+          : 'Added $normalized to Allowlist.',
+    );
   }
 
   void _showSnack(String message) {
@@ -514,6 +665,24 @@ class _WebGuardScreenState extends State<WebGuardScreen>
 
   ({String label, GuardiaTone tone}) _reasonChipMeta(String rawReason) {
     final lower = rawReason.trim().toLowerCase();
+    if (lower.contains('auto_install') || lower.contains('bloat')) {
+      return (
+        label: _isTl ? 'Auto-Install' : 'Auto-Install',
+        tone: GuardiaTone.danger,
+      );
+    }
+    if (lower.contains('malvert') || lower.contains('popup')) {
+      return (
+        label: _isTl ? 'Pop-Up' : 'Pop-Up',
+        tone: GuardiaTone.danger,
+      );
+    }
+    if (lower.contains('ad_tracker') || lower == 'ads') {
+      return (
+        label: _isTl ? 'Ads/Tracker' : 'Ad/Tracker',
+        tone: GuardiaTone.warning,
+      );
+    }
     if (lower.contains('gambl') || lower.contains('scatter')) {
       return (
         label: _isTl ? 'Sugal' : 'Gambling',
@@ -617,6 +786,17 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                   body: isTl
                       ? '1) Sa Chrome: Settings → Privacy and security → i-off ang "Use secure DNS".\n2) Sa Android Settings → Network & internet → Private DNS → itakda sa "Off" o "Automatic" para hindi ma-bypass ang lokal na DNS filter.'
                       : '1) In Chrome: Settings → Privacy and security → turn off "Use secure DNS".\n2) In Android Settings → Network & internet → Private DNS → set to "Off" or "Automatic" so browsers don’t bypass local DNS.',
+                ),
+                const SizedBox(height: 10),
+                _HelpTipItem(
+                  iconName: 'alert-circle',
+                  tone: GuardiaTone.neutral,
+                  title: isTl
+                      ? 'Saklaw at limitasyon ng DNS filtering'
+                      : 'What DNS filtering blocks (and cannot block)',
+                  body: isTl
+                      ? 'Harang ang third-party pop-ups, scam redirectors, OEM auto-installers, at external ad servers sa lahat ng browser at apps. Hindi maaalis ng DNS mag-isa ang first-party ads na galing sa mismong domain ng app (hal. YouTube in-app video ads o Facebook feed sponsored posts).'
+                      : 'Blocks third-party pop-ups, scam redirectors, OEM auto-installers & external ad/tracker servers system-wide. DNS alone cannot strip first-party ads served from the same host as content (e.g. YouTube in-app video ads or Facebook/TikTok sponsored posts).',
                 ),
                 const SizedBox(height: 10),
                 _HelpTipItem(
@@ -1062,10 +1242,27 @@ class _WebGuardScreenState extends State<WebGuardScreen>
   }
 
   Widget _buildPacksTab(AppPalette palette, bool isTl) {
+    final autoCount = _status.autoInstallRuleCount > 0
+        ? _status.autoInstallRuleCount
+        : 141;
+    final malCount = _status.malvertisingRuleCount > 0
+        ? _status.malvertisingRuleCount
+        : 219;
+    final adsCount = _status.adsFullRuleCount;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Shield Packs (compact 2-row card)
+        // 0. Phone Adware & Auto-Install Cleaner Card
+        WebGuardAdwareCleanerCard(
+          isTaglish: isTl,
+          isDirectEdition: _status.isDirectEdition,
+          hapticsEnabled: _haptics,
+          onTap: _openAdwareCleaner,
+        ),
+        const SizedBox(height: 12),
+
+        // 1. Shield Packs (Auto-Installer, Pop-Up Malvertising, Direct Full Ads, Gambling, Scam DGA)
         SurfaceCard(
           padding: EdgeInsets.zero,
           child: ClipRRect(
@@ -1076,12 +1273,74 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _PackSwitchRow(
+                    iconName: 'download',
+                    tone: GuardiaTone.danger,
+                    title: 'OEM Auto-Installer & Bloat Shield',
+                    subtitle: '$autoCount rules',
+                    infoDetails: [
+                      isTl
+                          ? 'Hinaharang ang mga network endpoint ng Digital Turbine, AppCloud, Palm Store, Xiaomi MSA, HeyTap, at Vivo auto-installers.'
+                          : 'Blocks network endpoints for Digital Turbine, ironSource AppCloud, Palm Store, Xiaomi MSA, HeyTap, and Vivo silent auto-installers.',
+                      isTl
+                          ? 'Hindi naaapektuhan ang OS updates, Play Store, at 110 opisyal na PH banks.'
+                          : 'OS updates, Play Store downloads, and 110 official PH banks stay untouched.',
+                    ],
+                    isTaglish: isTl,
+                    hapticsEnabled: _haptics,
+                    value: _webSettings.blockAutoInstallPack,
+                    onChanged: _toggleAutoInstallPack,
+                  ),
+                  Divider(height: 1, indent: 56, color: palette.line),
+                  _PackSwitchRow(
+                    iconName: 'alert-triangle',
+                    tone: GuardiaTone.danger,
+                    title: 'Pop-Up Adware & Malvertising Shield',
+                    subtitle: '$malCount rules',
+                    infoDetails: [
+                      isTl
+                          ? 'Hinaharang ang malisyosong pop-under networks, pekeng "virus detected" redirectors, push-notification spam, at browser cryptojackers.'
+                          : 'Blocks malicious pop-under networks, fake-virus redirectors, push-notification spam, and silent browser cryptojackers.',
+                    ],
+                    isTaglish: isTl,
+                    hapticsEnabled: _haptics,
+                    value: _webSettings.blockMalvertisingPack,
+                    onChanged: _toggleMalvertisingPack,
+                  ),
+                  if (_status.isDirectEdition) ...[
+                    Divider(height: 1, indent: 56, color: palette.line),
+                    _PackSwitchRow(
+                      iconName: 'shield-ban',
+                      tone: GuardiaTone.warning,
+                      title: 'Full Website & In-App Ad Blocker',
+                      subtitle:
+                          '${adsCount > 0 ? '$adsCount' : '28,072'} rules · Direct',
+                      infoDetails: [
+                        isTl
+                            ? 'Direct Edition: Hinaharang ang third-party website banners, pop-ups, in-app ad SDKs, at cross-app trackers sa buong phone.'
+                            : 'Direct Edition: Blocks third-party website banners, pop-ups, in-app ad SDKs, and cross-app trackers system-wide.',
+                        isTl
+                            ? 'Ligtas ang 110 opisyal na PH banks at e-wallets. Paalala: hindi maaalis ng DNS mag-isa ang first-party ads tulad ng YouTube in-app video ads.'
+                            : '110 official PH banks & e-wallets stay exempt. Note: DNS alone cannot strip first-party ads like YouTube in-app video ads.',
+                      ],
+                      isTaglish: isTl,
+                      hapticsEnabled: _haptics,
+                      value: _webSettings.blockAdsTrackersPack,
+                      onChanged: _toggleAdsTrackersPack,
+                    ),
+                  ],
+                  Divider(height: 1, indent: 56, color: palette.line),
+                  _PackSwitchRow(
                     iconName: 'shield-ban',
                     tone: GuardiaTone.danger,
                     title: 'Illegal Gambling & Scatter Pack',
-                    subtitle: isTl
-                        ? 'Online casino, jili, scatter, e-sabong (${kGamblingPresetDomains.length} sites)'
-                        : 'Online casino, jili, scatter & e-sabong (${kGamblingPresetDomains.length} sites)',
+                    subtitle: '${kGamblingPresetDomains.length} sites + keywords',
+                    infoDetails: [
+                      isTl
+                          ? 'Hinaharang ang mga kilalang online casino, JILI, scatter, slots, at e-sabong domains.'
+                          : 'Blocks known illegal online casino, JILI, scatter, slots, and e-sabong domains.',
+                    ],
+                    isTaglish: isTl,
+                    hapticsEnabled: _haptics,
                     value: _webSettings.blockGamblingPack,
                     onChanged: _toggleGamblingPack,
                   ),
@@ -1091,8 +1350,15 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                     tone: GuardiaTone.warning,
                     title: 'Scam & Burner Domain Shield',
                     subtitle: isTl
-                        ? 'Gibberish h92hk2hek links, bank spoofs & abuse TLDs'
-                        : 'Gibberish h92hk2hek links, bank spoofs & abuse TLDs',
+                        ? 'Gibberish at spoof links'
+                        : 'Gibberish & spoof links',
+                    infoDetails: [
+                      isTl
+                          ? 'Hinaharang ang random burner domains (tulad ng h92hk2hek.com), pekeng PH bank/e-wallet spoofs, at high-abuse TLDs.'
+                          : 'Blocks random DGA burner domains (like h92hk2hek.com), fake PH bank/e-wallet spoofs, and high-abuse TLDs.',
+                    ],
+                    isTaglish: isTl,
+                    hapticsEnabled: _haptics,
                     value: _webSettings.blockScamDgaPack,
                     onChanged: _toggleScamDgaPack,
                   ),
@@ -1120,27 +1386,24 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Focus / Distraction Blocker',
-                          style: AppTypography.label.copyWith(
-                            fontSize: 14.5,
-                            color: palette.ink,
-                          ),
-                        ),
-                        Text(
-                          isTl
-                              ? 'I-tap para i-block sa lahat ng browser at apps'
-                              : 'Tap to block across all browsers & apps',
-                          style: AppTypography.meta.copyWith(
-                            fontSize: 12,
-                            color: palette.muted,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      'Focus Blocker',
+                      style: AppTypography.label.copyWith(
+                        fontSize: 14.5,
+                        color: palette.ink,
+                      ),
                     ),
+                  ),
+                  GuardiaInfoIconButton(
+                    title: 'Focus Blocker',
+                    iconName: 'zap',
+                    isTaglish: isTl,
+                    hapticsEnabled: _haptics,
+                    details: [
+                      isTl
+                          ? 'I-tap ang anumang app chip para i-block ito sa lahat ng browser at apps.'
+                          : 'Tap any app chip to block its domains across all browsers & apps.',
+                    ],
                   ),
                 ],
               ),
@@ -1178,9 +1441,14 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                     ? GuardiaTone.danger
                     : GuardiaTone.neutral,
                 title: 'Focus Lock (30s wait)',
-                subtitle: isTl
-                    ? '30s paghinto bago i-off o mag-unblock ng site'
-                    : '30s countdown before turning off or unblocking',
+                subtitle: isTl ? 'Anti-impulse cooldown' : 'Anti-impulse cooldown',
+                infoDetails: [
+                  isTl
+                      ? 'Maghihintay ng 30 segundo bago mo mai-off ang Web Guard o makapag-unblock ng site.'
+                      : 'Adds a 30-second countdown before turning off Web Guard or unblocking a site.',
+                ],
+                isTaglish: isTl,
+                hapticsEnabled: _haptics,
                 value: _webSettings.focusLockEnabled,
                 onChanged: _toggleFocusLock,
               ),
@@ -1258,10 +1526,15 @@ class _WebGuardScreenState extends State<WebGuardScreen>
               children: [
                 for (var i = 0; i < _logs.length; i++) ...[
                   if (i > 0) Divider(height: 1, color: palette.line),
-                  _BlockedLogRow(
+                  WebGuardEnhancedLogRow(
                     entry: _logs[i],
                     reasonMeta: _reasonChipMeta(_logs[i].reason),
                     relativeTime: _formatRelativeTime(_logs[i].timestamp),
+                    isTaglish: isTl,
+                    alreadyAllowed: _allowlist.any(
+                      (a) => matchesBlockedDomain(_logs[i].domain, a),
+                    ),
+                    onAllowDomain: () => _allowDomainFromLog(_logs[i].domain),
                   ),
                 ],
               ],
@@ -1418,6 +1691,18 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                           shieldPacksCount: _enabledShieldPackCount,
                           isTaglish: isTl,
                         ),
+                        if (isRunning) ...[
+                          const SizedBox(height: 10),
+                          WebGuardQuickControlsBar(
+                            status: _status,
+                            isTaglish: isTl,
+                            isTestingDns: _isTestingDns,
+                            hapticsEnabled: _haptics,
+                            onPauseMinutes: _pauseForMinutes,
+                            onResumeNow: _resumeNow,
+                            onRunDnsSelfTest: _runDnsSelfTest,
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -1433,6 +1718,17 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_dnsSelfTestResult != null) ...[
+                          WebGuardDnsSelfTestBanner(
+                            result: _dnsSelfTestResult!,
+                            isTaglish: isTl,
+                            onOpenNetworkSettings: () => widget.androidBridge
+                                .openAndroidSettingsTarget('private_dns'),
+                            onDismiss: () =>
+                                setState(() => _dnsSelfTestResult = null),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         _WebGuardSegmentBar(
                           selectedIndex: _selectedTab,
                           blockedCount: _customRules.length,
@@ -1729,15 +2025,9 @@ class _CanopyMasterToggleCard extends StatelessWidget {
         : (isTaglish ? 'Naka-off ang Web Guard' : 'Web Guard is off');
     final subtitle = isRunning
         ? (focusLockActive
-            ? (isTaglish
-                ? 'Focus Lock aktibo · 30s wait para i-off'
-                : 'Focus Lock active · 30s wait to turn off')
-            : (isTaglish
-                ? 'Lahat ng browser at apps · On-device DNS'
-                : 'All browsers & apps · On-device DNS'))
-        : (isTaglish
-            ? 'Harang sa lahat ng browser at apps · Walang remote VPN'
-            : 'Blocks across all browsers & apps · Zero remote VPN');
+            ? (isTaglish ? 'Focus Lock aktibo' : 'Focus Lock on')
+            : (isTaglish ? 'Lokal na DNS · Walang VPN' : 'Local DNS · No remote VPN'))
+        : (isTaglish ? 'I-tap para i-on' : 'Tap to turn on');
 
     return Material(
       color: Colors.white.withValues(alpha: 0.08),
@@ -2041,6 +2331,9 @@ class _PackSwitchRow extends StatelessWidget {
     required this.subtitle,
     required this.value,
     required this.onChanged,
+    this.infoDetails = const <String>[],
+    this.isTaglish = false,
+    this.hapticsEnabled = true,
   });
 
   final String iconName;
@@ -2049,6 +2342,9 @@ class _PackSwitchRow extends StatelessWidget {
   final String subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
+  final List<String> infoDetails;
+  final bool isTaglish;
+  final bool hapticsEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -2059,15 +2355,14 @@ class _PackSwitchRow extends StatelessWidget {
       child: InkWell(
         onTap: () => onChanged(!value),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+          padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               TintedIconBadge(
                 iconName: iconName,
-                size: 34,
-                iconSize: 16,
-                radius: 10,
+                size: 32,
+                iconSize: 15,
+                radius: 9,
                 tone: value ? tone : GuardiaTone.neutral,
               ),
               const SizedBox(width: 11),
@@ -2078,23 +2373,33 @@ class _PackSwitchRow extends StatelessWidget {
                     Text(
                       title,
                       style: AppTypography.label.copyWith(
-                        fontSize: 14.5,
+                        fontSize: 14,
                         color: palette.ink,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 1),
                     Text(
                       subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: AppTypography.meta.copyWith(
-                        fontSize: 12.5,
-                        height: 1.4,
+                        fontSize: 12,
                         color: palette.muted,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              if (infoDetails.isNotEmpty)
+                GuardiaInfoIconButton(
+                  title: title,
+                  details: infoDetails,
+                  iconName: iconName,
+                  tone: tone,
+                  isTaglish: isTaglish,
+                  hapticsEnabled: hapticsEnabled,
+                ),
+              const SizedBox(width: 2),
               ExcludeSemantics(
                 child: Switch.adaptive(
                   value: value,
@@ -2222,84 +2527,6 @@ class _AllowlistChip extends StatelessWidget {
                 padding: const EdgeInsets.all(4),
                 child: PixelIcon('x-circle', size: 15, color: palette.muted),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BlockedLogRow extends StatelessWidget {
-  const _BlockedLogRow({
-    required this.entry,
-    required this.reasonMeta,
-    required this.relativeTime,
-  });
-
-  final WebGuardLogEntry entry;
-  final ({String label, GuardiaTone tone}) reasonMeta;
-  final String relativeTime;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final (fg, bg) = switch (reasonMeta.tone) {
-      GuardiaTone.danger => (palette.riskHigh, palette.riskHighTint),
-      GuardiaTone.warning => (palette.riskMedium, palette.riskMediumTint),
-      GuardiaTone.brand => (
-          palette.isDark ? palette.brandLight : palette.brandDark,
-          palette.brandTint,
-        ),
-      _ => (palette.inkSoft, palette.tint),
-    };
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  entry.domain,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.mono.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: palette.ink,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 2.5,
-                ),
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: AppRadius.borderPill,
-                ),
-                child: Text(
-                  reasonMeta.label,
-                  style: AppTypography.monoSmall.copyWith(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: fg,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 3),
-          Text(
-            relativeTime,
-            style: AppTypography.meta.copyWith(
-              fontSize: 11.5,
-              color: palette.muted,
             ),
           ),
         ],

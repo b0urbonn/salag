@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Changelog — Guardia</title>
-  <meta name="description" content="Release notes for Guardia (formerly Salag, ph.pixel6.hinto_muna): v1.2.0 Guardia rebrand, Web Guard local DNS URL blocker, Rules v2.1.0, 10 Emergency Rescue scenarios, 20 Playbooks &amp; 34 Spotter drills, optional LiteRT-LM &amp; BYOK Gemini AI, and Offline CallBlock v2." />
+  <meta name="description" content="Release notes for Guardia v1.3.0 (Build 13, formerly Salag, ph.pixel6.hinto_muna): Dual-Flavor Play &amp; Direct APK editions, upgraded 4.4 µs Web Guard DNS engine, Phone Adware &amp; Auto-Install Cleaner, natural conversational AI, and Rules v2.1.0." />
   <meta name="theme-color" content="#F6F5F2" />
   <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
   <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://salag.vercel.app/changelog" />
   <meta property="og:title" content="Changelog — Guardia" />
-  <meta property="og:description" content="Release notes for Guardia v1.2.0 (Build 12) and earlier releases." />
+  <meta property="og:description" content="Release notes for Guardia v1.3.0 (Build 13) and earlier releases." />
   <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
   <link rel="canonical" href="https://salag.vercel.app/changelog" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -24,7 +24,7 @@
 
   <header class="site-header">
     <div class="nav-shell">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.2</span></a>
+      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.3</span></a>
       <nav class="nav-links" aria-label="Primary navigation">
         <a class="nav-link" href="/">Home</a>
         <a class="nav-link" href="/testers">Closed Beta</a>
@@ -52,7 +52,7 @@
     <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
       <a href="/testers">Join Closed Beta (PH)</a>
-      <a href="/changelog" aria-current="page">Changelog (v1.2.0)</a>
+      <a href="/changelog" aria-current="page">Changelog (v1.3.0)</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/terms">Terms &amp; Conditions</a>
       <a href="/support">Support &amp; Hotlines</a>
@@ -74,7 +74,43 @@
 
     <section class="container-narrow doc-body">
       <article class="doc-card card-tint">
-        <h2>v1.2.0 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Latest &mdash; Guardia (Build 12)</span></h2>
+        <h2>v1.3.0 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Latest &mdash; Guardia (Build 13)</span></h2>
+        <p><strong>Dual-Flavor Play &amp; Direct APK Editions, Upgraded 4.4 &micro;s Web Guard DNS Engine, NEW Phone Adware &amp; Auto-Install Cleaner, and Natural Conversational AI</strong></p>
+        <ul>
+          <li><strong>Dual-Flavor Editions (<span class="mono">--flavor play</span> &amp; <span class="mono">--flavor direct</span>):</strong>
+            <ul>
+              <li><strong>Play Edition (Google Play):</strong> 100% Google Play policy compliant — zero <span class="mono">QUERY_ALL_PACKAGES</span>, zero <span class="mono">REQUEST_DELETE_PACKAGES</span>, and zero general ad-network blocking — shipping the <strong>OEM Auto-Installer &amp; Bloatware DNS Shield (<span class="mono">141</span> roots)</strong>, <strong>Pop-Up Adware &amp; Malvertising Shield (<span class="mono">219</span> roots)</strong>, and Play-safe <span class="mono">&lt;queries&gt;&lt;package&gt;</span> Phone Adware Cleaner.</li>
+              <li><strong>Direct Edition APK (GitHub / Website):</strong> Adds the <strong>28,072-root balanced Website &amp; In-App Ad + Tracker Blocker</strong> (<span class="mono">ads_full.txt</span>, MIT StevenBlack/hosts + anudeepND/blacklist) plus the <strong>Deep Ghost/Blank-Icon Adware APK Scanner</strong> (<span class="mono">QUERY_ALL_PACKAGES</span> &amp; <span class="mono">REQUEST_DELETE_PACKAGES</span> strictly isolated to the Direct APK).</li>
+            </ul>
+          </li>
+          <li><strong>Upgraded Web Guard DNS Engine (<span class="mono">10.111.222.2/32</span>, Zero Remote VPN Server):</strong>
+            <ul>
+              <li>Rebuilt matcher with <strong><span class="mono">O(labels)</span> suffix lookup (<span class="mono">4.4 &micro;s/query</span>)</strong> and <strong><span class="mono">0.0.0.0</span>/<span class="mono">::</span> 60-second fail-fast sinkhole</strong> responses so blocked hosts fail immediately without hanging apps.</li>
+              <li>Added <strong>OEM Auto-Installer &amp; Bloatware DNS Shield (<span class="mono">141</span> roots</strong>: Digital Turbine, AppCloud, Palm Store, Xiaomi MSA, HeyTap, Vivo) and <strong>Pop-Up Adware &amp; Malvertising Shield (<span class="mono">219</span> roots)</strong>.</li>
+              <li>Added <strong>Quick Pause (<span class="mono">5m</span> / <span class="mono">15m</span>)</strong>, a <strong>Live DNS &amp; Android Private DNS Bypass Self-Test</strong>, and <strong>vendor attribution tags + 1-tap Allow</strong> right inside the local Blocked Log.</li>
+            </ul>
+          </li>
+          <li><strong>NEW &mdash; Phone Adware &amp; Auto-Install Cleaner:</strong>
+            <ul>
+              <li><strong>OEM Auto-Installer Detector</strong> with 1-tap jump to Android App Info so you can disable or uninstall bloatware installers safely.</li>
+              <li><strong>3-Step Adware Audit:</strong> Guided checks for <span class="mono">Display over other apps</span>, <span class="mono">Install unknown apps</span>, and Browser Notification Spam.</li>
+              <li><strong>Brand-Tailored EN/Taglish Ad-Kill Playbooks:</strong> Step-by-step instructions tailored for <strong>Xiaomi/Redmi/POCO</strong>, <strong>Tecno/Infinix/itel</strong>, <strong>Samsung</strong>, <strong>Oppo/Realme</strong>, and <strong>Vivo</strong>.</li>
+              <li><strong>Direct APK Exclusive:</strong> Deep Ghost/Blank-Icon Adware APK Scanner that flags hidden launcherless/blank-icon adware packages and opens Android&rsquo;s system uninstall confirmation.</li>
+            </ul>
+          </li>
+          <li><strong>Upgraded Conversational AI (Offline, On-Device LiteRT-LM &amp; BYOK Cloud Gemini):</strong>
+            <ul>
+              <li>Natural human conversation powered by <strong>intent-aware turns</strong> (<span class="mono">smallTalk</span>, <span class="mono">followUp</span>, <span class="mono">scamScan</span>, <span class="mono">generalQuestion</span>) — eliminating rigid Verdict/Red Flags templates on follow-ups or simple &ldquo;thank you&rdquo; replies.</li>
+              <li>Automatic <strong>Taglish/English language mirroring</strong> across all three AI tiers.</li>
+              <li><strong>Live SSE streaming</strong> and fast <strong>Gemini 2.5</strong> responses when opting in to BYOK Cloud Gemini.</li>
+            </ul>
+          </li>
+          <li><strong>Rules v2.1.0 &amp; Core Shields Continuity:</strong> Continues shipping 24 weighted offline scam rules, 110 official PH domains, 75 brand entries, Protected Default SMS, Live Video Call Deepfake Guard, Offline CallBlock v2, 10 PH Emergency Rescue Kits, 20 Playbooks, and 34 Spotter drills.</li>
+        </ul>
+      </article>
+
+      <article class="doc-card">
+        <h2>v1.2.0 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Guardia (Build 12)</span></h2>
         <p><strong>Guardia Carbon Minimal Rebrand, NEW Web Guard Local URL Blocker, Rules v2.1.0, 10 Rescue Kits, 20 Playbooks &amp; 34 Spotter Drills, Polished AI, and Offline CallBlock v2</strong></p>
         <ul>
           <li><strong>Rebrand &amp; 5-Tab Redesign:</strong> Salag is now <strong>Guardia</strong> with the Carbon Minimal Black &amp; White + Crimson Guard Dog identity, a cleaner 5-tab navigation shell (<span class="mono">Home</span>, <span class="mono">Scam Check</span>, <span class="mono">Deepfake</span>, <span class="mono">SMS</span>, <span class="mono">Calls</span>), and a direct <strong>Web Guard</strong> shortcut on the Home screen.</li>

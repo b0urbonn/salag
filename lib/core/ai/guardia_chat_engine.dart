@@ -11,6 +11,21 @@ import 'gemini_cloud_client.dart';
 import 'guardia_ai_models.dart';
 import 'local_model_manager.dart';
 
+/// Conversational intent of a single user turn in Scam Check chat.
+enum ChatTurnIntent {
+  /// Short greeting, thanks, acknowledgment, or casual reaction ("hi", "thank you", "salamat", "ok sige").
+  smallTalk,
+
+  /// Conversational follow-up referring to an earlier scan or message ("bakit?", "explain more", "what if I clicked it?").
+  followUp,
+
+  /// Fresh suspicious text, URL, or screenshot submitted for scam/deepfake analysis.
+  scamScan,
+
+  /// Open-ended safety question or general conversation.
+  generalQuestion,
+}
+
 @immutable
 class GuardiaReplyResult {
   const GuardiaReplyResult({
@@ -26,16 +41,16 @@ class GuardiaReplyResult {
   final bool isError;
 }
 
-/// Unified 3-tier AI ModelGateway for **Guardia**:
-/// 1. **Offline (Default)** — 100% zero-network deterministic PH scam analyzer,
-///    Link X-Ray dissector, PH scam knowledge base, and bundled LiteRT
-///    deepfake/face photo scanner.
+/// Unified 3-tier conversational AI ModelGateway for **Guardia**:
+/// 1. **Offline (Default)** — Zero-network deterministic PH scam analyzer,
+///    Link X-Ray dissector, conversational follow-up explainer, PH anti-scam
+///    knowledge base, and bundled LiteRT deepfake/face photo scanner.
 /// 2. **On-Device (Local)** — Downloadable `.litertlm` brains running privately
-///    via Android LiteRT-LM (`GuardiaLlmEngine`), with Rules-before-LLM grounding
-///    and live token streaming.
-/// 3. **Cloud (Gemini)** — Bring-your-own-key Gemini REST API with 4-model
-///    free-tier fallback, multimodal Vision, explicit privacy consent gate, and
-///    Rules-before-LLM grounding.
+///    via Android LiteRT-LM (`GuardiaLlmEngine`) with intent-aware human prompts,
+///    de-templated history hygiene, and live token streaming.
+/// 3. **Cloud (Gemini)** — Bring-your-own-key Gemini REST API with live SSE
+///    streaming, 4-model free-tier fallback, multimodal Vision, fast 2.5 config,
+///    explicit privacy consent gate, and natural human conversation.
 class GuardiaChatEngine {
   GuardiaChatEngine({
     required this.androidBridge,
@@ -50,6 +65,49 @@ class GuardiaChatEngine {
   GeminiCancelToken? _activeCloudCancel;
   String? _activeLocalRequestId;
 
+  static final RegExp _urlOrDomainRe = RegExp(
+    r'(?:https?://|www\.|\b[a-z0-9-]+\.(?:xyz|top|vip|cfd|sbs|icu|bet|casino|club|online|site|live|shop|click|link|info|biz|tk|ml|ga|cf|gq|com|net|org|ph|gov\.ph|co|io|me|ly|gl|to)\b)',
+    caseSensitive: false,
+  );
+
+  static final RegExp _smallTalkPhraseRe = RegExp(
+    r'^(?:'
+    r'(?:hi+|hey+|hello+|yo+|uy+|oi+|sup|good\s*(?:morning|afternoon|evening|night)|magandang\s*(?:umaga|hapon|gabi|araw)|kamusta|kumusta|musta)'
+    r'|(?:thank\s*(?:you|u)(?:\s*(?:so\s*much|po|very\s*much|guardia|bro|boss|lod[si]|mate))?|th(?:a?nks?|nx|x)(?:\s*(?:a\s*lot|so\s*much|po|bro|boss|guardia))?|ty(?:sm|vm)?|tq|teng?kyu|tenks|(?:maraming\s*)?salamat(?:\s*(?:po|nang\s*marami|talaga|ha|guardia|bro|boss|lod[si]))?|slmt|appreciate\s*(?:it|you|that)|laking\s*tulong|big\s*help)'
+    r'|(?:ok(?:ay|ie|i|s)?|k+|kk|sige(?:\s*po)?|cge(?:\s*po)?|ge(?:\s*po)?|noted(?:\s*po)?|got\s*(?:it|cha)|copy(?:\s*that)?|roger|alright|aight|sure|nice(?:\s*one)?|cool|awesome|great|solid|ayos|galing|goods|bet|wow|grabe|ay\s*gan(?:on|un)|ah+\s*ok(?:ay|i|s)?|ahh+|ohh+|oo(?:\s*nga|\s*po)?|yes(?:\s*po)?|nope|no\s*worries|all\s*good|no\s*problem)'
+    r'|(?:haha+|hehe+|hihi+|lol+|lmao+|lmfao+|rofl|oof|yikes|damn|sheesh)'
+    r'|(?:bye+|goodbye|see\s*(?:ya|you)|ingat(?:\s*po)?|take\s*care)'
+    r')(?:[\s,!?.~:;()\-/]*'
+    r'(?:po|ha|naman|talaga|eh|ah|bro|pre|tol|boss|ate|kuya|guardia|lods|lodz|th(?:a?nks?|nx|x)|thank\s*(?:you|u)|ty|salamat|slmt|ok(?:ay|ie|i|s)?|sige|haha+|hehe+|lol+|lmao+|ingat|nice|cool|ayos)'
+    r')*[\s,!?.~:;()\-/]*$',
+    caseSensitive: false,
+  );
+
+  static final RegExp _explicitScanCueRe = RegExp(
+    r'\b(?:pa-?check|check\s+(?:this|ito|nito|mo)|scan\s+(?:this|ito|nito)|analyze\s+(?:this|ito|nito)|is\s+this\s+(?:a\s+)?(?:scam|legit|real|fake|phishing)|scam\s+ba\s+(?:to|ito|yan|yun)|legit\s+ba\s+(?:to|ito|yan|yun))\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _followUpCueRe = RegExp(
+    r'\b(?:bakit|why|explain|elaborate|clarify|paano|pano|how\s+(?:come|did|does|do|is|are|can)|what\s+(?:if|do\s+you\s+mean|about|else|now|happens|should\s+i)|pano\s+kung|paano\s+kung|eh\s+(?:kung|paano|pano)|sure\s+ka|legit\s+ba\s+talaga|totoo\s+ba|real\s+ba|scam\s+ba\s+talaga|tell\s+me\s+more|more\s+(?:details|info|context)|anong\s+gagawin|ano\s+gagawin|tapos|then\s+what|alin\s+(?:dun|doon|dyan|jan)|which\s+(?:part|one)|paano\s+mo\s+nasabi|how\s+do\s+you\s+know|seryoso|really|wait\s+what|huh|wdym|ibig\s+sabihin|meaning)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _taglishMarkerRe = RegExp(
+    r'\b(?:bakit|paano|pano|salamat|maraming|po|naman|kasi|lang|ba|ko|mo|yung|ung|sige|cge|oo|hindi|pwede|totoo|grabe|parang|tapos|ganun|ganon|dito|yan|ito|eto|tol|pre|ate|kuya|ingat|kamusta|kumusta|ano|anong|saan|alin|sino|talaga|pero|kahit|kapag|pag|nga|eh|din|rin|daw|raw|palagi|minsan|sinasabi|pota|lods|naka|mag|nag)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _thinkTagRe = RegExp(
+    r'<think>[\s\S]*?(?:</think>|$)',
+    caseSensitive: false,
+  );
+
+  static final RegExp _templateHeaderLineRe = RegExp(
+    r'^\s*(?:#{1,4}\s*)?(?:verdict|key\s+red\s+flags|red\s+flags\s+spotted|mga\s+nakitang\s+red\s+flags|what\s+to\s+do\s+next|ano\s+ang\s+dapat\s+gawin|link\s+x-?ray(?:\s*\([^)]*\))?)\s*:?\s*$',
+    caseSensitive: false,
+  );
+
   Future<void> stopActiveGeneration() async {
     _activeCloudCancel?.cancel();
     _activeCloudCancel = null;
@@ -59,7 +117,96 @@ class GuardiaChatEngine {
     }
   }
 
-  /// Generates a Guardia AI reply using the currently selected engine mode.
+  /// Classifies whether a user turn is small talk, a follow-up question,
+  /// a fresh scam scan, or a general conversational question.
+  @visibleForTesting
+  ChatTurnIntent classifyTurn({
+    required String prompt,
+    required bool hasImage,
+    required List<GuardiaChatMessage> history,
+    ScamAnalyzer? analyzer,
+    AnalysisResult? precomputedAnalysis,
+    AnalysisResult? candidateAnalysis,
+  }) {
+    final trimmed = prompt.trim();
+    if (precomputedAnalysis != null || hasImage) {
+      return ChatTurnIntent.scamScan;
+    }
+    if (trimmed.isEmpty) {
+      return ChatTurnIntent.smallTalk;
+    }
+
+    final hasUrl = _urlOrDomainRe.hasMatch(trimmed);
+
+    // 1. Short greetings, thanks & acknowledgments are ALWAYS smallTalk (unless they pasted a URL!)
+    if (!hasUrl && trimmed.length <= 72 && _smallTalkPhraseRe.hasMatch(trimmed)) {
+      return ChatTurnIntent.smallTalk;
+    }
+
+    // 2. Pasted URLs or forwarded scam payloads with clear indicators -> scamScan
+    if (hasUrl) {
+      return ChatTurnIntent.scamScan;
+    }
+
+    final hasPriorContext = history.any((m) => !m.isError && m.text.trim().isNotEmpty);
+    final hasExplicitScanCue = _explicitScanCueRe.hasMatch(trimmed);
+    final looksLikeFollowUp = hasPriorContext && _followUpCueRe.hasMatch(trimmed);
+
+    // 3. If the user is clearly asking a follow-up question ("bakit explain it more",
+    //    "paano kung na-click ko?", "what do you mean?") without pasting a long SMS/URL -> followUp!
+    if (looksLikeFollowUp && !hasExplicitScanCue && trimmed.length < 180) {
+      final hasStrongPastedPayload =
+          candidateAnalysis != null && candidateAnalysis.score >= 55;
+      if (!hasStrongPastedPayload) {
+        return ChatTurnIntent.followUp;
+      }
+    }
+
+    // 4. Genuine scam-check candidate (matched real rule flags or explicit scan cue with body)
+    if (candidateAnalysis != null && candidateAnalysis.flags.isNotEmpty) {
+      final isGeneralQuestionAboutScams = trimmed.endsWith('?') &&
+          trimmed.length < 95 &&
+          !hasExplicitScanCue &&
+          candidateAnalysis.score < 45 &&
+          candidateAnalysis.detectedUrls.isEmpty;
+      if (!isGeneralQuestionAboutScams) {
+        return ChatTurnIntent.scamScan;
+      }
+    }
+
+    if (hasExplicitScanCue && trimmed.length >= 28) {
+      return ChatTurnIntent.scamScan;
+    }
+
+    if (looksLikeFollowUp) {
+      return ChatTurnIntent.followUp;
+    }
+
+    return ChatTurnIntent.generalQuestion;
+  }
+
+  /// Auto-detects whether the reply should feel naturally Taglish or English
+  /// based on the user's actual message wording (falling back to app setting).
+  @visibleForTesting
+  bool prefersTaglishForTurn({
+    required String prompt,
+    required List<GuardiaChatMessage> history,
+    required AppLanguage appLanguage,
+  }) {
+    if (_taglishMarkerRe.hasMatch(prompt)) return true;
+    // If prompt is very short/ambiguous ("ok", "nice", "why?"), check recent user message
+    if (prompt.trim().length <= 24) {
+      for (var i = history.length - 1; i >= 0; i--) {
+        if (history[i].isUser && history[i].text.trim().isNotEmpty) {
+          if (_taglishMarkerRe.hasMatch(history[i].text)) return true;
+          break;
+        }
+      }
+    }
+    return appLanguage == AppLanguage.taglish;
+  }
+
+  /// Generates a natural, intent-aware Guardia AI reply using the selected engine.
   Future<GuardiaReplyResult> reply({
     required String prompt,
     required GuardiaAiConfig config,
@@ -71,25 +218,45 @@ class GuardiaChatEngine {
     ValueChanged<String>? onPartialToken,
   }) async {
     final trimmed = prompt.trim();
-    final isTl = language == AppLanguage.taglish;
+    final hasImage = imagePath != null && imagePath.trim().isNotEmpty;
 
-    // 1. Always run deterministic local rules first (Rules-before-LLM cascade!)
-    AnalysisResult? analysis = precomputedAnalysis;
-    if (analysis == null && analyzer != null && _looksScannable(trimmed)) {
-      final candidate = analyzer.analyze(trimmed, source: 'chat');
-      if (candidate.flags.isNotEmpty ||
-          candidate.detectedUrls.isNotEmpty ||
-          trimmed.length >= 42) {
-        analysis = candidate;
-      }
+    // 1. Run lightweight deterministic scan candidate ONLY if text might contain a scam/URL
+    AnalysisResult? candidate;
+    if (precomputedAnalysis != null) {
+      candidate = precomputedAnalysis;
+    } else if (analyzer != null && _couldContainScamPayload(trimmed)) {
+      candidate = analyzer.analyze(trimmed, source: 'chat');
     }
+
+    final intent = classifyTurn(
+      prompt: trimmed,
+      hasImage: hasImage,
+      history: history,
+      analyzer: analyzer,
+      precomputedAnalysis: precomputedAnalysis,
+      candidateAnalysis: candidate,
+    );
+
+    // Only attach a fresh AnalysisResult to the chat bubble when this turn is actually a scamScan!
+    final AnalysisResult? activeAnalysis =
+        intent == ChatTurnIntent.scamScan ? candidate : null;
+    final AnalysisResult? priorAnalysis =
+        intent == ChatTurnIntent.followUp ? _findLatestAnalysis(history) : null;
+
+    final replyInTaglish = prefersTaglishForTurn(
+      prompt: trimmed,
+      history: history,
+      appLanguage: language,
+    );
 
     switch (config.engineMode) {
       case AiEngineMode.offline:
         return _replyOffline(
           prompt: trimmed,
-          isTaglish: isTl,
-          analysis: analysis,
+          isTaglish: replyInTaglish,
+          intent: intent,
+          analysis: activeAnalysis,
+          priorAnalysis: priorAnalysis,
           imagePath: imagePath,
         );
 
@@ -97,9 +264,11 @@ class GuardiaChatEngine {
         return _replyLocal(
           prompt: trimmed,
           config: config,
-          isTaglish: isTl,
+          isTaglish: replyInTaglish,
+          intent: intent,
           history: history,
-          analysis: analysis,
+          analysis: activeAnalysis,
+          priorAnalysis: priorAnalysis,
           imagePath: imagePath,
           onPartialToken: onPartialToken,
         );
@@ -108,10 +277,13 @@ class GuardiaChatEngine {
         return _replyCloud(
           prompt: trimmed,
           config: config,
-          isTaglish: isTl,
+          isTaglish: replyInTaglish,
+          intent: intent,
           history: history,
-          analysis: analysis,
+          analysis: activeAnalysis,
+          priorAnalysis: priorAnalysis,
           imagePath: imagePath,
+          onPartialToken: onPartialToken,
         );
     }
   }
@@ -119,13 +291,14 @@ class GuardiaChatEngine {
   Future<GuardiaReplyResult> _replyOffline({
     required String prompt,
     required bool isTaglish,
+    required ChatTurnIntent intent,
     required AnalysisResult? analysis,
+    required AnalysisResult? priorAnalysis,
     required String? imagePath,
   }) async {
     final sections = <String>[];
 
-    // If an image is attached in Offline mode, run Guardia's bundled on-device
-    // LiteRT face/deepfake model immediately and explain Vision mode options.
+    // If an image is attached in Offline mode, run bundled LiteRT face/deepfake check.
     if (imagePath != null && imagePath.trim().isNotEmpty) {
       final scan = await androidBridge.scanImagePathForDeepfake(imagePath);
       if (scan != null && scan.faceDetected) {
@@ -148,13 +321,34 @@ class GuardiaChatEngine {
       } else {
         sections.add(
           isTaglish
-              ? 'Offline Mode: Walang mukhang nakita para sa deepfake check. Para ipabasa at ipa-analyze ang text/receipt sa screenshot, piliin ang On-Device (Higher Vision) o Cloud (Gemini) sa engine pill sa itaas.'
-              : 'Offline Mode: No face detected for deepfake analysis. To read text, GCash receipts, or chat screenshots, switch the engine pill above to On-Device (Higher Vision) or Cloud (Gemini).',
+              ? 'Walang mukhang nakita para sa offline deepfake check. Kung screenshot ito ng text o GCash receipt, lumipat sa On-Device (Higher Vision) o Cloud (Gemini) sa taas para mabasa ko mismo ang nasa larawan.'
+              : 'No face detected for the offline deepfake check. If that\'s a screenshot of a text or payment receipt, switch to On-Device (Higher Vision) or Cloud (Gemini) above so I can read it directly.',
         );
       }
     }
 
-    // Grounded Scam Check + Link X-Ray analysis
+    // Conversational small talk ("thank you", "salamat", "hi", "ok") — warm & concise!
+    if (sections.isEmpty && intent == ChatTurnIntent.smallTalk) {
+      return GuardiaReplyResult(
+        text: _replySmallTalkOffline(prompt, isTaglish: isTaglish),
+        engineTag: 'Offline',
+      );
+    }
+
+    // Conversational follow-up ("bakit?", "explain more") referring to the previous scan
+    if (sections.isEmpty &&
+        intent == ChatTurnIntent.followUp &&
+        priorAnalysis != null) {
+      return GuardiaReplyResult(
+        text: _explainPriorAnalysisOffline(
+          priorAnalysis,
+          isTaglish: isTaglish,
+        ),
+        engineTag: 'Offline',
+      );
+    }
+
+    // Grounded Scam Check + Link X-Ray analysis for genuine scam scans
     if (analysis != null &&
         (analysis.flags.isNotEmpty || analysis.detectedUrls.isNotEmpty)) {
       final buf = StringBuffer();
@@ -165,9 +359,8 @@ class GuardiaChatEngine {
                   : ' (mentions **${analysis.detectedBrand}**)')
               : '';
       if (isTaglish) {
-        buf.writeln('Verdict:');
         buf.writeln(
-          '**${analysis.riskLevel.labelTaglish} (${analysis.score}/100)** — Offline Scam Analysis$brandSuffix. ${analysis.riskLevel.secondOpinionSummary}',
+          '**${analysis.riskLevel.labelTaglish} (${analysis.score}/100)**$brandSuffix — ${analysis.riskLevel.secondOpinionSummary}',
         );
       } else {
         final label = switch (analysis.riskLevel) {
@@ -181,17 +374,14 @@ class GuardiaChatEngine {
           RiskLevel.medium =>
             'Verify inside the official app or hotline before taking action.',
           RiskLevel.low =>
-            'No major offline triggers matched, but stay cautious.',
+            'No major offline triggers matched, but still stay cautious.',
         };
-        buf.writeln('Verdict:');
-        buf.writeln(
-          '**$label (${analysis.score}/100)** — Offline Scam Analysis$brandSuffix. $summaryEn',
-        );
+        buf.writeln('**$label (${analysis.score}/100)**$brandSuffix — $summaryEn');
       }
 
       if (analysis.flags.isNotEmpty) {
         buf.writeln(
-          isTaglish ? '\nMga nakitang red flags:' : '\nRed flags spotted:',
+          isTaglish ? '\nMga nakitang red flags:' : '\nWhy this stood out:',
         );
         for (final f in analysis.flags.take(4)) {
           buf.writeln('• **${f.title}** — ${f.explanation}');
@@ -221,7 +411,7 @@ class GuardiaChatEngine {
 
       if (analysis.actionSteps.isNotEmpty) {
         buf.writeln(
-          isTaglish ? '\nAno ang dapat gawin:' : '\nWhat to do next:',
+          isTaglish ? '\nAno ang magandang gawin:' : '\nBest next steps:',
         );
         for (final step in analysis.actionSteps.take(3)) {
           buf.writeln('• $step');
@@ -229,15 +419,14 @@ class GuardiaChatEngine {
       }
       sections.add(buf.toString().trim());
     } else if (prompt.isNotEmpty) {
-      // Built-in PH Anti-Scam Knowledge Base Q&A (100% offline!)
       sections.add(_answerOfflineQuestion(prompt, isTaglish: isTaglish));
     }
 
     if (sections.isEmpty) {
       sections.add(
         isTaglish
-            ? 'Mag-paste o mag-forward ng kahina-hinalang text, link, o screenshot para masuri agad ng Guardia.'
-            : 'Paste or forward any suspicious text, link, or screenshot and Guardia will inspect it right away.',
+            ? 'I-paste lang dito ang kahina-hinalang text, link, o screenshot, o magtanong ka lang kung may gusto kang ipa-check.'
+            : 'Just paste any suspicious text, link, or screenshot here, or ask me anything you want checked.',
       );
     }
 
@@ -252,8 +441,10 @@ class GuardiaChatEngine {
     required String prompt,
     required GuardiaAiConfig config,
     required bool isTaglish,
+    required ChatTurnIntent intent,
     required List<GuardiaChatMessage> history,
     required AnalysisResult? analysis,
+    required AnalysisResult? priorAnalysis,
     required String? imagePath,
     ValueChanged<String>? onPartialToken,
   }) async {
@@ -283,7 +474,6 @@ class GuardiaChatEngine {
     final effectiveBackend = await _resolveBackend(spec, config.backend);
     final modelPath = await modelManager.getModelPath(spec);
 
-    // Ensure native model is loaded with crash-recovery guard
     await modelManager.beginLoadAttempt(effectiveBackend);
     try {
       await androidBridge.llmLoadModel(
@@ -313,7 +503,10 @@ class GuardiaChatEngine {
       if (event.requestId != requestId) return;
       if (event.type == 'partial' && event.text.isNotEmpty) {
         buffer.write(event.text);
-        onPartialToken?.call(buffer.toString());
+        final live = _sanitizeReply(buffer.toString());
+        if (live.isNotEmpty) {
+          onPartialToken?.call(live);
+        }
       }
     });
 
@@ -323,18 +516,28 @@ class GuardiaChatEngine {
         hasImage: imagePath != null && imagePath.isNotEmpty,
         isTaglish: isTaglish,
       );
+      final adaptiveTemp = _effectiveTemperature(
+        configured: config.temperature,
+        intent: intent,
+      );
       final raw = await androidBridge.llmGenerateResponse(
         requestId: requestId,
         prompt: fullPrompt,
-        systemInstruction: _buildSystemPrompt(
+        systemInstruction: buildSystemPrompt(
           isTaglish: isTaglish,
+          intent: intent,
           analysis: analysis,
+          priorAnalysis: priorAnalysis,
+          compactLocal: true,
         ),
-        history: _recentTurns(history)
-            .map((t) => {'role': t.role, 'text': t.text})
-            .toList(growable: false),
+        history: buildPromptHistory(
+          history,
+          maxTurns: intent == ChatTurnIntent.smallTalk ? 4 : 8,
+          maxCharsPerTurn: 700,
+          stripTemplateHeaders: intent != ChatTurnIntent.scamScan,
+        ).map((t) => {'role': t.role, 'text': t.text}).toList(growable: false),
         imagePath: imagePath,
-        temperature: config.temperature,
+        temperature: adaptiveTemp,
         topK: config.topK,
         topP: config.topP,
       );
@@ -342,7 +545,9 @@ class GuardiaChatEngine {
       return GuardiaReplyResult(
         text: cleaned.isNotEmpty
             ? cleaned
-            : (isTaglish ? 'Walang naisagot ang on-device model. Subukan ulit.' : 'The on-device model returned an empty reply. Please try again.'),
+            : (isTaglish
+                ? 'Walang naisagot ang on-device model. Subukan ulit.'
+                : 'The on-device model returned an empty reply. Please try again.'),
         engineTag: 'On-Device · ${spec.name}',
         analysis: analysis,
       );
@@ -373,9 +578,12 @@ class GuardiaChatEngine {
     required String prompt,
     required GuardiaAiConfig config,
     required bool isTaglish,
+    required ChatTurnIntent intent,
     required List<GuardiaChatMessage> history,
     required AnalysisResult? analysis,
+    required AnalysisResult? priorAnalysis,
     required String? imagePath,
+    ValueChanged<String>? onPartialToken,
   }) async {
     if (!config.cloudConsentAccepted) {
       return GuardiaReplyResult(
@@ -401,30 +609,70 @@ class GuardiaChatEngine {
 
     final cancelToken = GeminiCancelToken();
     _activeCloudCancel = cancelToken;
+    String latestStreamed = '';
     try {
+      final adaptiveTemp = _effectiveTemperature(
+        configured: config.temperature,
+        intent: intent,
+      );
+      final maxTokens = switch (intent) {
+        ChatTurnIntent.smallTalk => 256,
+        ChatTurnIntent.followUp => 1024,
+        ChatTurnIntent.generalQuestion => 1280,
+        ChatTurnIntent.scamScan => 1536,
+      };
+      // Zero thinking budget for casual / follow-up turns keeps Gemini 2.5 snappy (<1s)
+      final thinkingBudget = intent == ChatTurnIntent.scamScan ? 256 : 0;
+
       final res = await _cloudClient.generate(
         apiKey: config.geminiApiKey,
-        systemInstruction: _buildSystemPrompt(
+        systemInstruction: buildSystemPrompt(
           isTaglish: isTaglish,
+          intent: intent,
           analysis: analysis,
+          priorAnalysis: priorAnalysis,
+          compactLocal: false,
         ),
-        history: _recentTurns(history),
+        history: buildPromptHistory(
+          history,
+          maxTurns: intent == ChatTurnIntent.smallTalk ? 6 : 12,
+          maxCharsPerTurn: 1400,
+          stripTemplateHeaders: intent != ChatTurnIntent.scamScan,
+        ),
         prompt: _composeUserPrompt(
           prompt: prompt,
           hasImage: imagePath != null && imagePath.isNotEmpty,
           isTaglish: isTaglish,
         ),
         imagePath: imagePath,
-        temperature: config.temperature,
+        temperature: adaptiveTemp,
+        maxOutputTokens: maxTokens,
+        thinkingBudget: thinkingBudget,
+        onPartialToken: onPartialToken == null
+            ? null
+            : (partial) {
+                final clean = _sanitizeReply(partial);
+                if (clean.isNotEmpty) {
+                  latestStreamed = clean;
+                  onPartialToken(clean);
+                }
+              },
         cancelToken: cancelToken,
       );
       return GuardiaReplyResult(
-        text: res.text,
+        text: _sanitizeReply(res.text),
         engineTag: 'Cloud · Gemini',
         analysis: analysis,
       );
     } on GeminiCloudException catch (e) {
       if (e.kind == GeminiErrorKind.cancelled) {
+        if (latestStreamed.isNotEmpty) {
+          return GuardiaReplyResult(
+            text: latestStreamed,
+            engineTag: 'Cloud · Gemini',
+            analysis: analysis,
+          );
+        }
         return GuardiaReplyResult(
           text: isTaglish ? 'Itinigil ang sagot.' : 'Generation stopped.',
           engineTag: 'Cloud',
@@ -444,6 +692,20 @@ class GuardiaChatEngine {
     }
   }
 
+  double _effectiveTemperature({
+    required double configured,
+    required ChatTurnIntent intent,
+  }) {
+    // Respect explicit Strict mode (< 0.3) if the user intentionally dialed it down.
+    if (configured < 0.3) return configured;
+    return switch (intent) {
+      ChatTurnIntent.scamScan => configured.clamp(0.3, 0.55),
+      ChatTurnIntent.followUp => configured < 0.65 ? 0.65 : configured,
+      ChatTurnIntent.generalQuestion => configured < 0.68 ? 0.68 : configured,
+      ChatTurnIntent.smallTalk => configured < 0.72 ? 0.72 : configured,
+    };
+  }
+
   Future<String> _resolveBackend(
     LocalLlmModelSpec spec,
     AiComputeBackend preferred,
@@ -461,19 +723,66 @@ class GuardiaChatEngine {
     };
   }
 
-  List<GeminiChatTurn> _recentTurns(List<GuardiaChatMessage> history) {
+  /// Prepares clean, alternating user/model history turns and optionally strips
+  /// rigid report headers from past assistant turns so small & cloud LLMs don't
+  /// get locked into repeating "### Verdict / ### Key Red Flags" during casual chat.
+  @visibleForTesting
+  List<GeminiChatTurn> buildPromptHistory(
+    List<GuardiaChatMessage> history, {
+    int maxTurns = 10,
+    int maxCharsPerTurn = 1000,
+    bool stripTemplateHeaders = false,
+  }) {
     final clean = history
         .where((m) => !m.isError && !m.isFlagged && m.text.trim().isNotEmpty)
         .toList();
-    final tail = clean.length > 8 ? clean.sublist(clean.length - 8) : clean;
-    return tail
-        .map(
-          (m) => GeminiChatTurn(
-            role: m.isUser ? 'user' : 'model',
-            text: m.text.length > 800 ? '${m.text.substring(0, 800)}...' : m.text,
-          ),
-        )
-        .toList(growable: false);
+    final tail =
+        clean.length > maxTurns ? clean.sublist(clean.length - maxTurns) : clean;
+
+    final normalized = <GeminiChatTurn>[];
+    for (final m in tail) {
+      final role = m.isUser ? 'user' : 'model';
+      if (normalized.isEmpty && role == 'model') continue;
+
+      var text = m.text.trim();
+      if (!m.isUser && stripTemplateHeaders) {
+        text = _stripTemplateHeaders(text);
+      }
+      if (text.length > maxCharsPerTurn) {
+        text = '${text.substring(0, maxCharsPerTurn)}...';
+      }
+      if (text.isEmpty) continue;
+
+      if (normalized.isNotEmpty && normalized.last.role == role) {
+        final prev = normalized.removeLast();
+        normalized.add(GeminiChatTurn(role: role, text: '${prev.text}\n$text'));
+      } else {
+        normalized.add(GeminiChatTurn(role: role, text: text));
+      }
+    }
+
+    // Never end history with a dangling user turn right before the new user prompt.
+    if (normalized.isNotEmpty && normalized.last.role == 'user') {
+      normalized.removeLast();
+    }
+    return List<GeminiChatTurn>.unmodifiable(normalized);
+  }
+
+  String _stripTemplateHeaders(String text) {
+    final out = <String>[];
+    for (final line in text.split('\n')) {
+      if (_templateHeaderLineRe.hasMatch(line)) continue;
+      out.add(line);
+    }
+    return out.join('\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+  }
+
+  AnalysisResult? _findLatestAnalysis(List<GuardiaChatMessage> history) {
+    for (var i = history.length - 1; i >= 0; i--) {
+      final a = history[i].analysis;
+      if (a != null) return a;
+    }
+    return null;
   }
 
   String _composeUserPrompt({
@@ -484,84 +793,195 @@ class GuardiaChatEngine {
     if (prompt.isNotEmpty) return prompt;
     if (hasImage) {
       return isTaglish
-          ? 'Suriin ang larawan/screenshot na ito. May senyales ba ng scam, pekeng receipt, phishing link, o impersonation? Ipaliwanag nang malinaw.'
-          : 'Analyze this image/screenshot for Philippine scam red flags, fake payment receipts, phishing links, or impersonation. Explain clearly what to watch out for.';
+          ? 'Tingnan mo itong screenshot/larawan — mukha bang scam, pekeng receipt, o phishing link? Ipaliwanag mo nang malinaw.'
+          : 'Take a look at this screenshot/image — does anything look like a scam, fake receipt, or phishing link? Explain naturally.';
     }
-    return 'Help me stay safe from scams.';
+    return 'Hi Guardia!';
   }
 
-  String _buildSystemPrompt({
+  /// Builds a genuinely conversational, intent-aware system prompt tailored for
+  /// both Cloud Gemini and compact On-Device LiteRT-LM models.
+  @visibleForTesting
+  String buildSystemPrompt({
     required bool isTaglish,
+    required ChatTurnIntent intent,
     required AnalysisResult? analysis,
+    AnalysisResult? priorAnalysis,
+    bool compactLocal = false,
   }) {
-    final buf = StringBuffer()
-      ..writeln(
-        'You are Guardia, a calm, trustworthy Philippine anti-scam assistant.',
-      )
-      ..writeln(
-        isTaglish
-            ? 'Respond in clear, friendly, natural Taglish (everyday Filipino + English) that is easy for parents and seniors to scan.'
-            : 'Respond in clear, calm, plain English with Philippine context (GCash, Maya, BDO, BPI, LBC, J&T, Easytrip, Autosweep, BSP, SEC, NPC, NBI, PNP-ACG, CICC 1326, NTC 1682, PAGCOR).',
-      )
-      ..writeln(
-        'Always structure your reply in this tight, scannable 3-section format:\n'
-        '### Verdict\n'
-        '1 clear sentence stating the risk and bottom line.\n'
-        '### Key Red Flags\n'
-        '- 2 to 4 short, specific bullets.\n'
-        '### What To Do Next\n'
-        '1. 2 to 3 concrete steps (mention verified PH hotlines like CICC 1326 or NTC 1682 when relevant).',
-      )
-      ..writeln(
-        'Formatting & Safety Rules: Keep answers concise and clear. Do not wrap entire paragraphs in excessive asterisks. Never invent phone numbers or bank hotlines. Never guarantee 100% safety — always remind the user to verify inside the official app or call the official hotline.',
-      );
+    final buf = StringBuffer();
+
+    buf.writeln(
+      'You are Guardia, a warm, sharp, down-to-earth Filipino anti-scam companion.',
+    );
+    buf.writeln(
+      isTaglish
+          ? 'Talk like a helpful, calm Filipino friend in natural everyday Taglish (smooth mix of Filipino and English). Never sound robotic or stiff.'
+          : 'Talk like a helpful, calm, everyday human friend in clear, plain English with Philippine context (GCash, Maya, BDO, BPI, LBC, J&T, Easytrip, Autosweep, CICC 1326, NTC 1682) only when relevant.',
+    );
+
+    switch (intent) {
+      case ChatTurnIntent.smallTalk:
+        buf.writeln(
+          'STYLE FOR THIS MESSAGE: The user is just greeting you, thanking you, or reacting casually. '
+          'Reply warmly in 1 to 2 short, natural human sentences matching their vibe. '
+          'STRICTLY DO NOT use headings (no "Verdict", "Key Red Flags", or "What To Do Next"), '
+          'DO NOT use bullet lists, and DO NOT lecture them about scams or hotlines.',
+        );
+        break;
+
+      case ChatTurnIntent.followUp:
+        buf.writeln(
+          'STYLE FOR THIS MESSAGE: The user is asking a conversational follow-up about the earlier chat. '
+          'Answer their exact question directly and naturally like a real person explaining to a friend — '
+          'use plain short paragraphs (and bullets only if truly needed). '
+          'STRICTLY DO NOT repeat a "Verdict / Key Red Flags / What To Do Next" template.',
+        );
+        break;
+
+      case ChatTurnIntent.generalQuestion:
+        buf.writeln(
+          'STYLE FOR THIS MESSAGE: Chat naturally and directly like a knowledgeable human friend. '
+          'Keep your answer clear, practical, and easy to read without forcing any rigid "Verdict / Key Red Flags / What To Do Next" template.',
+        );
+        break;
+
+      case ChatTurnIntent.scamScan:
+        buf.writeln(
+          compactLocal
+              ? 'STYLE FOR THIS MESSAGE: The user wants you to check a suspicious text, link, or screenshot. '
+                  'Give a clear, friendly bottom line first, then briefly explain the exact red flags and 2-3 practical next steps in plain language. Stay warm and natural, not robotic.'
+              : 'STYLE FOR THIS MESSAGE: The user submitted a suspicious message, link, or screenshot to inspect. '
+                  'Start with a clear, human bottom line on whether it looks risky or safe, explain the specific red flags plainly (like talking to a friend or parent), and share 2-3 concrete next steps (mention CICC 1326 or NTC 1682 only when relevant). Keep it concise and easy to scan — avoid robotic boilerplate.',
+        );
+        break;
+    }
+
+    buf.writeln(
+      'Safety: Never invent phone numbers or bank hotlines. Never guarantee 100% safety — when money or accounts are at stake, remind them to verify inside the official app. Avoid excessive asterisks.',
+    );
 
     if (analysis != null) {
-      buf.writeln('\n--- GROUNDED OFFLINE SCANNER REPORT ---');
+      buf.writeln('\n--- GROUNDED OFFLINE SCANNER FINDINGS ---');
+      _appendAnalysisSummary(buf, analysis, compact: compactLocal);
       buf.writeln(
-        'Risk Level: ${analysis.riskLevel.name.toUpperCase()} (Score: ${analysis.score}/100)',
+        'Ground your explanation in these findings naturally without copying them robotically.',
       );
-      if (analysis.detectedBrand != null) {
-        buf.writeln('Impersonated/Mentioned Brand: ${analysis.detectedBrand}');
-      }
-      if (analysis.flags.isNotEmpty) {
-        buf.writeln('Triggered Red Flags:');
-        for (final f in analysis.flags) {
-          buf.writeln('- ${f.title}: ${f.explanation}');
-        }
-      }
-      if (analysis.detectedUrls.isNotEmpty) {
-        buf.writeln('Detected URLs (defanged):');
-        for (final u in analysis.detectedUrls) {
-          final x = LinkXray.inspect(u);
-          buf.writeln(
-            '- ${x.defangedHost} (official: ${x.officialDomain ?? 'none'}, ${x.verdictEn})',
-          );
-        }
-      }
-      buf.writeln(
-        'Use these grounded findings to explain clearly WHY this message is risky or safe and what exact steps to take.',
-      );
+    } else if (priorAnalysis != null && intent == ChatTurnIntent.followUp) {
+      buf.writeln('\n--- EARLIER SCAN CONTEXT (BACKGROUND ONLY — DO NOT RE-FORMAT AS A NEW REPORT) ---');
+      _appendAnalysisSummary(buf, priorAnalysis, compact: true);
     }
 
-    return buf.toString();
+    return buf.toString().trim();
   }
 
-  bool _looksScannable(String text) {
-    if (text.isEmpty) return false;
-    final lower = text.toLowerCase();
-    // Skip very short greetings/questions unless they contain URLs or scam tokens
-    if (text.length < 24 &&
-        !lower.contains('http') &&
-        !lower.contains('.xyz') &&
-        !lower.contains('.com') &&
-        !lower.contains('.ph') &&
-        !lower.contains('otp') &&
-        !lower.contains('gcash') &&
-        !lower.contains('maya')) {
-      return false;
+  void _appendAnalysisSummary(
+    StringBuffer buf,
+    AnalysisResult a, {
+    required bool compact,
+  }) {
+    buf.writeln('Risk: ${a.riskLevel.name.toUpperCase()} (${a.score}/100)');
+    if (a.detectedBrand != null && a.detectedBrand!.isNotEmpty) {
+      buf.writeln('Mentioned Brand: ${a.detectedBrand}');
     }
-    return true;
+    if (a.flags.isNotEmpty) {
+      buf.writeln('Flags:');
+      for (final f in a.flags.take(compact ? 4 : 6)) {
+        buf.writeln('- ${f.title}: ${f.explanation}');
+      }
+    }
+    if (a.detectedUrls.isNotEmpty) {
+      buf.writeln('URLs (defanged):');
+      for (final u in a.detectedUrls.take(3)) {
+        final x = LinkXray.inspect(u);
+        buf.writeln(
+          '- ${x.defangedHost} (official: ${x.officialDomain ?? 'none'}, ${x.verdictEn})',
+        );
+      }
+    }
+  }
+
+  bool _couldContainScamPayload(String text) {
+    if (text.isEmpty) return false;
+    if (_urlOrDomainRe.hasMatch(text)) return true;
+    if (text.length <= 72 && _smallTalkPhraseRe.hasMatch(text)) return false;
+    if (text.length >= 20) return true;
+    final lower = text.toLowerCase();
+    return lower.contains('otp') ||
+        lower.contains('mpin') ||
+        lower.contains('gcash') ||
+        lower.contains('maya') ||
+        lower.contains('scatter') ||
+        lower.contains('jili');
+  }
+
+  String _replySmallTalkOffline(String raw, {required bool isTaglish}) {
+    final q = raw.trim().toLowerCase();
+    if (RegExp(r'\b(?:thank|thanks|ty|tysm|thx|tenkyu|tengkyu|salamat|appreciate)\b')
+        .hasMatch(q)) {
+      return isTaglish
+          ? 'Walang anuman! Ingat lagi, at i-send mo lang dito anytime kapag may kahina-hinalang text, link, o screenshot.'
+          : 'You\'re very welcome! Stay safe out there, and just drop any sketchy text, link, or screenshot here anytime.';
+    }
+    if (RegExp(r'\b(?:bye|goodbye|ingat|take\s*care|see\s*ya|see\s*you)\b')
+        .hasMatch(q)) {
+      return isTaglish
+          ? 'Sige, ingat ka palagi! Nandito lang ako kapag may ipapa-check ka ulit.'
+          : 'Take care and stay safe! I\'m right here whenever you need something checked.';
+    }
+    if (RegExp(r'\b(?:hi+|hey+|hello+|yo+|uy+|kamusta|kumusta|musta|good\s*(?:morning|afternoon|evening)|magandang)\b')
+        .hasMatch(q)) {
+      return isTaglish
+          ? 'Hello! Ayos naman ako. May kahina-hinalang text, link, o screenshot ka bang gusto ipa-check, o may tanong ka lang?'
+          : 'Hey there! Doing great — got a suspicious text, link, or screenshot you want me to check, or just have a question?';
+    }
+    if (RegExp(r'\b(?:haha+|hehe+|lol+|lmao+|nice|cool|awesome|great|wow|grabe)\b')
+        .hasMatch(q)) {
+      return isTaglish
+          ? 'Haha diba! Sabihin mo lang kung may iba ka pang gustong ipa-check o itanong.'
+          : 'Right? Just let me know if there\'s anything else you want me to look into.';
+    }
+    return isTaglish
+        ? 'Sige po, noted! I-message mo lang ako ulit anytime kapag may ipapa-check ka.'
+        : 'Got it! Just message me again anytime you want a second pair of eyes on something.';
+  }
+
+  String _explainPriorAnalysisOffline(
+    AnalysisResult prior, {
+    required bool isTaglish,
+  }) {
+    final buf = StringBuffer();
+    if (isTaglish) {
+      buf.writeln(
+        'Ganito kung bakit ${prior.riskLevel == RiskLevel.high ? 'mataas ang scam risk' : 'kahina-hinala'} (${prior.score}/100) yung huli nating sinuri:',
+      );
+    } else {
+      buf.writeln(
+        'Here\'s a closer look at why that last message scored ${prior.score}/100 (${prior.riskLevel.name} risk):',
+      );
+    }
+
+    if (prior.flags.isNotEmpty) {
+      for (final f in prior.flags.take(5)) {
+        buf.writeln('• **${f.title}**: ${f.explanation}');
+      }
+    }
+    if (prior.detectedUrls.isNotEmpty) {
+      for (final url in prior.detectedUrls.take(2)) {
+        final xray = LinkXray.inspect(url);
+        buf.writeln(
+          isTaglish
+              ? '• Tungkol sa link na `${xray.defangedHost}` — ${xray.verdictTaglish}'
+              : '• About the link `${xray.defangedHost}` — ${xray.verdictEn}',
+        );
+      }
+    }
+    buf.write(
+      isTaglish
+          ? '\nKung gusto mo ng mas malalim na back-and-forth na paliwanag, puwede ka ring lumipat sa On-Device AI o Cloud (Gemini) sa taas.'
+          : '\nIf you want a deeper back-and-forth explanation, you can also switch to On-Device AI or Cloud (Gemini) using the engine pill above.',
+    );
+    return buf.toString().trim();
   }
 
   String _answerOfflineQuestion(String raw, {required bool isTaglish}) {
@@ -579,18 +999,10 @@ class GuardiaChatEngine {
         q.contains('pagcor') ||
         q.contains('h92hk2hek')) {
       return isTaglish
-          ? 'Illegal Online Gambling & "Scatter" SMS Spam:\n'
-              '• Ang mga text na "FREE 100 / Unli Scatter / JILI VIP" at random burner links (tulad ng `h92hk2hek[.]com`) ay ilegal at madalas gamitin sa GCash/Maya phishing.\n'
-              '• Huwag i-click ang link, huwag i-link ang GCash o bangko, at i-block ang sender o prefix sa Guardia CallBlock/SMS.\n'
-              '\nAno ang dapat gawin:\n'
-              '• I-report ang spam SMS sa **NTC Anti-Spam (`1682`)** o `kontrascam@ntc.gov.ph`.\n'
-              '• I-report sa **CICC (`1326`)** at **PAGCOR (`online@pagcor.ph`)** — i-verify ang lisensyadong site sa `pagcor.ph` lang.'
-          : 'Illegal Online Gambling & "Scatter" SMS Spam:\n'
-              '• Unsolicited "Free 100 / Unli Scatter / JILI VIP" texts and random burner domains (like `h92hk2hek[.]com`) are illegal gambling blasts often wired to steal GCash/Maya credentials.\n'
-              '• Never tap the link, never connect your e-wallet, and block the sender or prefix in Guardia SMS/CallBlock.\n'
-              '\nWhat to do next:\n'
-              '• Report spam SMS to **NTC Anti-Spam (`1682`)** or `kontrascam@ntc.gov.ph`.\n'
-              '• Report illegal gambling sites to **CICC (`1326`)** and **PAGCOR (`online@pagcor.ph`)** (check licensed operators only at `pagcor.ph`).';
+          ? 'Yung mga text na "FREE 100 / Unli Scatter / JILI VIP" at random links (gaya ng `h92hk2hek[.]com`) ay ilegal na gambling spam na madalas may kasamang GCash/Maya phishing.\n\n'
+              'Huwag i-click ang link at huwag i-link ang e-wallet mo. Puwede mo ring i-on ang **Web Guard** para harangin agad ang mga ganitong site, at i-report sa **NTC (`1682`)** o **CICC (`1326`)**.'
+          : 'Those "Free 100 / Unli Scatter / JILI VIP" texts and random burner links (like `h92hk2hek[.]com`) are illegal gambling spam often wired to phish GCash/Maya accounts.\n\n'
+              'Don\'t tap the link or connect any wallet. You can also turn on Guardia **Web Guard** to block these domains automatically, and report them to **NTC (`1682`)** or **CICC (`1326`)**.';
     }
 
     if (q.contains('ola') ||
@@ -602,18 +1014,10 @@ class GuardiaChatEngine {
         q.contains('shaming') ||
         q.contains('harass')) {
       return isTaglish
-          ? 'Predatory OLA Loan Scams & Debt-Shaming Harassment:\n'
-              '• I-verify muna ang anumang lending app sa listahan ng **SEC (`sec.gov.ph`)** bago mag-install o magpasa ng valid ID.\n'
-              '• Ilegal sa ilalim ng Data Privacy Act (RA 10173) at SEC MC 18 ang pag-access ng phonebook para ipahiya ka sa pamilya o katrabaho.\n'
-              '\nAno ang dapat gawin:\n'
-              '• Tanggalin ang Contacts, Storage, at SMS permission ng app sa Android Settings → Apps.\n'
-              '• I-screenshot lahat ng banta at i-report sa **NPC (`privacy.gov.ph`)**, **SEC (`sec.gov.ph`)**, **PNP-ACG (`(02) 8414-1560`)**, at **CICC (`1326`)**.'
-          : 'Predatory OLA Loan Scams & Debt-Shaming Harassment:\n'
-              '• Always verify every lending app on the official **SEC (`sec.gov.ph`)** list before installing or uploading IDs.\n'
-              '• Harvesting your phonebook to shame you to family or coworkers violates the Data Privacy Act (RA 10173) and SEC MC 18.\n'
-              '\nWhat to do next:\n'
-              '• Immediately revoke the app\'s Contacts, Storage, and SMS permissions in Android Settings → Apps.\n'
-              '• Screenshot every threat and report to **NPC (`privacy.gov.ph`)**, **SEC (`sec.gov.ph`)**, **PNP-ACG (`(02) 8414-1560`)**, and **CICC (`1326`)**.';
+          ? 'Sa mga predatory OLA o loan harassment, ilegal sa ilalim ng Data Privacy Act (RA 10173) at SEC MC 18 ang pagkuha ng contacts mo para ipahiya ka.\n\n'
+              'Tanggalin agad ang Contacts, Storage, at SMS permissions ng app sa Android Settings → Apps, i-screenshot ang mga banta, at i-report sa **NPC (`privacy.gov.ph`)**, **SEC (`sec.gov.ph`)**, **PNP-ACG (`(02) 8414-1560`)**, at **CICC (`1326`)**.'
+          : 'Predatory lending apps harvesting your contacts to shame you violate the Data Privacy Act (RA 10173) and SEC MC 18.\n\n'
+              'Revoke the app\'s Contacts, Storage, and SMS permissions in Android Settings → Apps right away, screenshot every threat, and report them to **NPC (`privacy.gov.ph`)**, **SEC (`sec.gov.ph`)**, **PNP-ACG (`(02) 8414-1560`)**, and **CICC (`1326`)**.';
     }
 
     if (q.contains('wrong send') ||
@@ -625,18 +1029,10 @@ class GuardiaChatEngine {
         q.contains('rent account') ||
         q.contains('refund')) {
       return isTaglish
-          ? 'GCash "Wrong Send" Refund Trap & AFASA (RA 12010):\n'
-              '• **Wrong-Send Trap**: May magpapadala ng pekeng "You received" text o nakaw na pera at magmamakaawang i-refund mo sa *ibang* mobile number. Huwag kailanman magpadala sa third-party number — tingnan ang totoong in-app balance at ipa-handle sa official GCash/Maya support.\n'
-              '• **AFASA (RA 12010) Money-Mule Warning**: Mabigat na krimen (kulong at malaking multa) ang pagpapagamit, pagpapaupa, o pagbebenta ng GCash, Maya, o bank account bilang money mule.\n'
-              '\nAno ang dapat gawin:\n'
-              '• Huwag ibigay ang OTP/MPIN at huwag pumayag na "daanan" ng pera ng iba ang account mo.\n'
-              '• I-report agad sa official e-wallet/bank help center at **CICC (`1326`)**.'
-          : 'GCash "Wrong Send" Refund Trap & AFASA (RA 12010):\n'
-              '• **Wrong-Send Trap**: Scammers send a fake receipt or stolen funds and pressure you to "refund" to a *different* number. Never send money to a third-party account — check your real in-app balance and let official GCash/Maya support handle disputes.\n'
-              '• **AFASA (RA 12010) Money-Mule Warning**: Under the Anti-Financial Account Scamming Act (RA 12010), renting out, selling, or lending your GCash, Maya, or bank account as a money mule is a **serious criminal offense** with prison time and heavy fines.\n'
-              '\nWhat to do next:\n'
-              '• Never let strangers route transfers through your personal account.\n'
-              '• Report suspicious transfers through your official app support and **CICC (`1326`)**.';
+          ? 'Mag-ingat sa "wrong send" refund trap — huwag kailanman mag-refund sa ibang mobile number. Tingnan muna ang totoong in-app balance mo at hayaang official GCash/Maya support ang mag-handle ng dispute.\n\n'
+              'Tandaan din sa ilalim ng **AFASA (RA 12010)**, mabigat na krimen ang pagpapaupa o pagpapagamit ng sarili mong e-wallet/bank account bilang money mule. I-report agad sa official support at **CICC (`1326`)**.'
+          : 'Watch out for "wrong send" refund traps — never send money back to a different number. Check your actual in-app balance first and let official GCash/Maya support resolve disputes.\n\n'
+              'Also remember: under **AFASA (RA 12010)**, letting strangers rent or route money through your personal account as a money mule is a serious crime. Report suspicious transfers to official support and **CICC (`1326`)**.';
     }
 
     if (q.contains('easytrip') ||
@@ -651,18 +1047,10 @@ class GuardiaChatEngine {
         q.contains('passport') ||
         q.contains('mmda')) {
       return isTaglish
-          ? 'Easytrip / Autosweep RFID & eTravel / DFA Smishing:\n'
-              '• Pekeng text ang nagbabantang "deactivated" ang RFID o may maliit na unpaid toll sa random link para nakawin ang card details at OTP mo.\n'
-              '• Ang **eTravel (`etravel.gov.ph`) ay 100% LIBRE** — scam ang anumang website na naniningil para sa eTravel QR code.\n'
-              '\nOpisyal na websites (huwag sa SMS link):\n'
-              '• Easytrip: `easytrip.ph` · Autosweep: `autosweeprfid.com`\n'
-              '• eTravel: `etravel.gov.ph` · DFA: `dfa.gov.ph` / `passport.gov.ph` · MMDA: `mmda.gov.ph` (Hotline `136`)'
-          : 'Easytrip / Autosweep RFID & eTravel / DFA Smishing:\n'
-              '• Fake SMS warn that your RFID tag will be suspended for a small unpaid toll to steal your debit/credit card and OTP.\n'
-              '• **eTravel (`etravel.gov.ph`) is 100% FREE** — any site charging a fee for an eTravel QR code is a scam.\n'
-              '\nOfficial channels (never tap SMS links):\n'
-              '• Easytrip: `easytrip.ph` · Autosweep: `autosweeprfid.com`\n'
-              '• eTravel: `etravel.gov.ph` · DFA: `dfa.gov.ph` / `passport.gov.ph` · MMDA: `mmda.gov.ph` (Hotline `136`)';
+          ? 'Uso ngayon ang pekeng text na "deactivated" daw ang RFID o may unpaid toll link para nakawin ang card details at OTP mo. At tandaan: **100% LIBRE ang eTravel (`etravel.gov.ph`)** — scam ang kahit anong site na naniningil ng bayad.\n\n'
+              'Laging direkta sa opisyal na site mag-check: `easytrip.ph`, `autosweeprfid.com`, `etravel.gov.ph`, `dfa.gov.ph`, o `mmda.gov.ph` (`136`).'
+          : 'Fake RFID/toll suspension texts try to steal your card details and OTP through lookalike links — and remember, **eTravel (`etravel.gov.ph`) is 100% FREE**, so any site charging a fee is a scam.\n\n'
+              'Always check directly on the official site: `easytrip.ph`, `autosweeprfid.com`, `etravel.gov.ph`, `dfa.gov.ph`, or `mmda.gov.ph` (`136`).';
     }
 
     if (q.contains('hotline') ||
@@ -675,24 +1063,20 @@ class GuardiaChatEngine {
         q.contains('scammed') ||
         q.contains('tulong')) {
       return isTaglish
-          ? 'Opisyal na PH Anti-Scam Hotlines:\n'
-              '• **CICC Cybercrime Hotline**: `1326` (24/7 libre)\n'
-              '• **NTC Anti-Spam Hotline**: `1682` / `kontrascam@ntc.gov.ph`\n'
-              '• **PNP Anti-Cybercrime Group (PNP-ACG)**: `(02) 8414-1560`\n'
-              '• **NBI Cybercrime Division**: `(02) 8523-8231`\n'
-              '• **PAGCOR Illegal Gambling Report**: `online@pagcor.ph`\n'
-              '• **GCash Help Center**: `2882` (sa official GCash app lang)\n'
-              '\nAno ang dapat gawin:\n'
-              '• Kung nagbigay ng OTP o nag-click ng link, palitan agad ang MPIN/password at i-freeze ang account sa official app.'
-          : 'Official Philippine Anti-Scam Hotlines:\n'
-              '• **CICC Cybercrime Hotline**: `1326` (24/7)\n'
-              '• **NTC Anti-Spam Hotline**: `1682` / `kontrascam@ntc.gov.ph`\n'
-              '• **PNP Anti-Cybercrime Group (PNP-ACG)**: `(02) 8414-1560`\n'
-              '• **NBI Cybercrime Division**: `(02) 8523-8231`\n'
-              '• **PAGCOR Illegal Gambling Report**: `online@pagcor.ph`\n'
-              '• **GCash Support**: `2882` (verify inside the official app)\n'
-              '\nWhat to do next:\n'
-              '• If you shared an OTP or tapped a link, immediately change your MPIN/password and lock your account inside the official app.';
+          ? 'Heto ang mga opisyal na PH hotlines na puwede mong tawagan agad:\n'
+              '• **CICC Cybercrime**: `1326` (24/7)\n'
+              '• **NTC Anti-Spam**: `1682` / `kontrascam@ntc.gov.ph`\n'
+              '• **PNP-ACG**: `(02) 8414-1560`\n'
+              '• **NBI Cybercrime**: `(02) 8523-8231`\n'
+              '• **GCash Help Center**: `2882` (sa official app lang)\n\n'
+              'Kung naibigay mo ang OTP o na-click ang link, palitan agad ang MPIN/password at i-lock ang account mo sa official app.'
+          : 'Here are the verified Philippine anti-scam hotlines:\n'
+              '• **CICC Cybercrime**: `1326` (24/7)\n'
+              '• **NTC Anti-Spam**: `1682` / `kontrascam@ntc.gov.ph`\n'
+              '• **PNP-ACG**: `(02) 8414-1560`\n'
+              '• **NBI Cybercrime**: `(02) 8523-8231`\n'
+              '• **GCash Support**: `2882` (verify inside the official app)\n\n'
+              'If you already shared an OTP or tapped a link, change your MPIN/password immediately and freeze your account inside the official app.';
     }
 
     if (q.contains('deepfake') ||
@@ -700,16 +1084,8 @@ class GuardiaChatEngine {
         q.contains('voice') ||
         q.contains('mukha')) {
       return isTaglish
-          ? 'Paano mahuli ang Deepfake sa Video Call:\n'
-              '• Gamitin ang **Deepfake** tab ng Guardia para mag-scan nang live on-device.\n'
-              '• **Hand-Wave Test**: Ipadaan ang kamay nila sa harap ng mukha — madalas mag-glitch ang AI filter.\n'
-              '• **Side-Profile Test**: Ipa-lingon nang patagilid ang mukha.\n'
-              '• **Secret Question**: Magtanong ng memorya na kayong dalawa lang ang nakakaalam.'
-          : 'How to spot a Video Call Deepfake:\n'
-              '• Turn on Guardia Call Guard (**Deepfake** tab) for live on-device face scanning.\n'
-              '• **Hand-Wave Test**: Ask them to wave a hand slowly across their face — face-swaps often flicker or blur.\n'
-              '• **Side-Profile Test**: Ask them to turn their head sideways.\n'
-              '• **Secret Question**: Ask something only the real person would know before sending money.';
+          ? 'Para mahuli ang deepfake sa video call, buksan ang **Deepfake** tab ni Guardia para sa live on-device face scan — tapos ipa-**Hand-Wave** sila sa harap ng mukha, ipa-lingon nang patagilid (**Side-Profile**), at magtanong ng personal na memorya bago magpadala ng pera.'
+          : 'To catch a video call deepfake, turn on Guardia\'s **Deepfake** tab for live on-device scanning, then ask them to wave a hand slowly across their face, turn sideways (side-profile test), and answer a personal question only the real person would know.';
     }
 
     if (q.contains('gcash') ||
@@ -720,16 +1096,8 @@ class GuardiaChatEngine {
         q.contains('bdo') ||
         q.contains('bpi')) {
       return isTaglish
-          ? 'Paalala sa GCash, Maya, at Bank Scams:\n'
-              '• Hindi kailanman humihingi ng 6-digit OTP o MPIN ang bangko o e-wallet.\n'
-              '• Huwag mag-login mula sa SMS link (kahit mukhang opisyal ang sender ID — madaling i-spoof ang SMS header!).\n'
-              '• Buksan mismo ang official app para tingnan ang totoong status ng account mo.\n'
-              '• I-paste dito ang buong text kung gusto mong ipasuri kay Guardia.'
-          : 'GCash, Maya & PH Bank Safety Rules:\n'
-              '• Banks and e-wallets will NEVER ask for your 6-digit OTP, MPIN, or CVV.\n'
-              '• Never log in through SMS links — scammers spoof official sender names using fake cell towers (IMSI catchers).\n'
-              '• Always open the official app directly to check your account status.\n'
-              '• Paste the exact text here anytime and I will inspect every red flag and URL.';
+          ? 'Hindi kailanman humihingi ng 6-digit OTP, MPIN, o CVV ang GCash, Maya, o kahit anong bangko — at huwag mag-login sa SMS links dahil madaling i-spoof ang sender name. Buksan mismo ang official app, o i-paste dito yung buong message para ma-check natin.'
+          : 'GCash, Maya, and banks will never ask for your 6-digit OTP, MPIN, or CVV — and never log in through SMS links since sender IDs can be spoofed. Open the official app directly, or paste the exact text here and I\'ll check it with you.';
     }
 
     if (q.contains('parcel') ||
@@ -739,45 +1107,33 @@ class GuardiaChatEngine {
         q.contains('flash') ||
         q.contains('customs')) {
       return isTaglish
-          ? 'Fake Parcel / Redelivery Fee Modus:\n'
-              '• Nagpapadala ng link na may maliit na "redelivery fee" (₱35–₱150) para kunin ang credit/debit card details mo.\n'
-              '• Ang totoong LBC, J&T, o Shopee/Lazada tracking ay tinitingnan sa loob mismo ng shopping/courier app — hindi sa random `.xyz` o `bit.ly` link.'
-          : 'Fake Parcel / Redelivery Fee Scam:\n'
-              '• Scammers text a small "redelivery fee" link to steal your card number and OTP.\n'
-              '• Real LBC, J&T, Shopee, or Lazada tracking lives inside the official app — never pay through random SMS links.';
+          ? 'Yung mga text na may maliit na "redelivery fee" (₱35–₱150) sa random link ay card-stealing scam. Laging sa loob lang ng official Shopee, Lazada, LBC, o J&T app tingnan ang tracking mo.'
+          : 'Those small "redelivery fee" SMS links are card-phishing traps. Always check parcel tracking directly inside the official Shopee, Lazada, LBC, or J&T app.';
     }
 
     if (q.contains('link') || q.contains('url') || q.contains('website')) {
       return isTaglish
-          ? 'I-paste dito ang buong link o message at agad itong bubusisiin ng Link X-Ray nang hindi ito binubuksan (0 clicks!). Puwede mo ring gamitin ang On-Device o Cloud AI sa taas para sa mas detalyadong paliwanag.'
-          : 'Paste the suspicious URL or full text right here — Guardia Link X-Ray will dissect the real domain offline without opening it. For deeper Q&A or screenshot reading, switch the engine pill above to On-Device or Cloud.';
+          ? 'I-paste lang dito yung link o buong text — bubusisiin agad ng Link X-Ray ang totoong domain nang hindi mo kailangang i-click!'
+          : 'Paste the link or full message right here — Link X-Ray will inspect the real destination offline with zero clicks!';
     }
 
-    // Check matching playbook from LearnContent
     for (final item in LearnContent.sampleScams) {
       if (q.contains(item.chipLabel.toLowerCase()) ||
           q.contains(item.category.toLowerCase())) {
-        return '${item.title}:\n• ${item.lessonTaglish}';
+        return '${item.title}: ${item.lessonTaglish}';
       }
     }
 
     return isTaglish
-        ? 'Naka-Offline Mode si Guardia ngayon:\n'
-            '• I-paste o i-forward ang kahina-hinalang text o link para sa instant Scam Check + Link X-Ray\n'
-            '• Mag-attach ng larawan para sa offline Deepfake Face Check\n'
-            '• Magtanong tungkol sa GCash/bank OTP, scatter/gambling spam, OLA harassment, RFID/eTravel, wrong-send/AFASA, deepfake calls, o PH hotlines\n'
-            '• O piliin ang On-Device / Cloud sa engine pill sa itaas para sa full AI conversation at screenshot reading.'
-        : 'Guardia is running in Offline Mode right now:\n'
-            '• Paste or forward any suspicious text or link for instant Scam Check + Link X-Ray\n'
-            '• Attach a photo for an instant offline Deepfake Face Check\n'
-            '• Ask about GCash/bank OTPs, scatter/gambling spam, OLA loans, RFID/eTravel, wrong-send/AFASA, deepfake calls, or PH hotlines\n'
-            '• Or tap the engine pill above to switch to an On-Device AI brain or Cloud (Gemini) for full open-ended chat & screenshot analysis.';
+        ? 'Naka-Offline Mode ako ngayon kaya deterministic scam rules at PH guides lang ang nasasagot ko. I-paste lang dito ang text/link na gusto mong ipa-check, o lumipat sa **On-Device AI** o **Cloud (Gemini)** sa taas para makapag-usap tayo nang mas natural at full conversation!'
+        : 'I\'m in Offline Mode right now, so I handle instant scam/link checks and PH safety guides locally. Paste any text or link to inspect, or switch to **On-Device AI** or **Cloud (Gemini)** above for full open-ended conversation!';
   }
 
   String _sanitizeReply(String raw) {
     return raw
+        .replaceAll(_thinkTagRe, '')
         .replaceAll(RegExp(r'<\|[^|]+\|>'), '')
-        .replaceAll(RegExp(r'</?(?:start_of_turn|end_of_turn)>'), '')
+        .replaceAll(RegExp(r'</?(?:start_of_turn|end_of_turn|eos|bos)>'), '')
         .trim();
   }
 }

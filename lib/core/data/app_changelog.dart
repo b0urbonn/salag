@@ -5,9 +5,9 @@ import 'package:flutter/foundation.dart';
 class AppReleaseInfo {
   AppReleaseInfo._();
 
-  static const String appVersion = '1.2.0';
+  static const String appVersion = '1.3.0';
   static const String appVersionLabel = 'v$appVersion';
-  static const int buildNumber = 12;
+  static const int buildNumber = 13;
   static const String bundledRulesVersion = '2.1.0';
   static const String effectiveDateEn = 'December 2026';
   static const String effectiveDateTaglish = 'Disyembre 2026';
@@ -89,6 +89,54 @@ class AppChangelog {
 
   static const List<ChangelogRelease> releases = [
     ChangelogRelease(
+      version: 'v1.3.0',
+      dateEn: 'December 26, 2026',
+      dateTaglish: 'Disyembre 26, 2026',
+      headlineEn:
+          'Pop-Up Adware & Auto-Installer Shield, Phone Adware Cleaner & Dual-Edition DNS Engine',
+      headlineTaglish:
+          'Pop-Up Adware at Auto-Installer Shield, Phone Adware Cleaner at Mas Mabilis na DNS Engine',
+      isLatest: true,
+      items: [
+        ChangelogItem(
+          tag: ChangelogTag.added,
+          titleEn: 'OEM Auto-Installer & Pop-Up Malvertising DNS Shields',
+          titleTaglish: 'OEM Auto-Installer at Pop-Up Malvertising DNS Shields',
+          detailEn:
+              'New offline Web Guard packs stop silent carrier/OEM auto-installers (Digital Turbine, ironSource AppCloud, Palm Store, Xiaomi MSA, HeyTap, Vivo push) and malicious pop-under/fake-virus redirectors while keeping 110 official PH banks, e-wallets & payment gateways protected.',
+          detailTaglish:
+              'Bagong offline packs sa Web Guard na pumipigil sa kusang nag-i-install na OEM apps (Digital Turbine, AppCloud, Palm Store, Xiaomi MSA, HeyTap, Vivo) at malisyosong pop-up/fake-virus redirectors habang ligtas ang 110 opisyal na PH banks at e-wallets.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.added,
+          titleEn: 'Phone Adware & Auto-Install Cleaner',
+          titleTaglish: 'Phone Adware at Auto-Install Cleaner',
+          detailEn:
+              'Inspects installed OEM auto-installers & system ad daemons with 1-tap App Info shortcuts, 3-step Display-Over-Other-Apps / Install-Unknown-Apps / Browser Notification Spam audits, and brand-tailored ad-kill guides for Xiaomi/POCO, Tecno/Infinix/itel, Samsung, Oppo/Realme, and Vivo.',
+          detailTaglish:
+              'Sinusuri ang mga nakakabit na OEM auto-installers at system ad apps na may 1-tap App Info, 3-step audit para sa pop-up ads at browser notification spam, at gabay ayon sa brand ng phone (Xiaomi/POCO, Tecno/Infinix/itel, Samsung, Oppo/Realme, Vivo).',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.improved,
+          titleEn: 'O(labels) DNS Engine, 0.0.0.0 Sinkhole, Quick Pause & 1-Tap Log Allow',
+          titleTaglish: 'Mas Mabilis na DNS Engine, Quick Pause at 1-Tap Allow sa Log',
+          detailEn:
+              'Upgraded local DNS matching to O(labels) suffix lookup with 60s 0.0.0.0/:: fail-fast responses, live DNS Self-Test (detects Android Private DNS bypasses), Quick Pause (5m/15m), vendor tags, and 1-tap Allow directly inside the Blocked Log.',
+          detailTaglish:
+              'Pinalakas ang local DNS lookup gamit ang O(labels) matching at 60s fail-fast response, may live DNS Self-Test (nakikita ang Private DNS bypass), Quick Pause (5m/15m), vendor tags, at 1-tap Allow sa Blocked Log.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.improved,
+          titleEn: 'Natural Conversational AI & Live Cloud SSE Streaming',
+          titleTaglish: 'Mas Natural na AI Chat at Live Cloud Streaming',
+          detailEn:
+              'Cloud Gemini, On-Device LiteRT-LM, and Offline chat now respond like a real human — matching your Taglish or English naturally, answering follow-ups ("why?", "explain more") and casual replies ("thank you") without forcing rigid Verdict/Red Flags templates, with real-time SSE token streaming on Cloud Gemini.',
+          detailTaglish:
+              'Mas natural at parang totoong kausap na ang Cloud Gemini, On-Device AI, at Offline chat — sumasabay sa Taglish o English mo, sumasagot nang direkta sa follow-up ("bakit?", "explain more") at "thank you" nang hindi palaging naka-Verdict template, at may live streaming na sa Cloud Gemini.',
+        ),
+      ],
+    ),
+    ChangelogRelease(
       version: 'v1.2.0',
       dateEn: 'December 25, 2026',
       dateTaglish: 'Disyembre 25, 2026',
@@ -96,7 +144,7 @@ class AppChangelog {
           'Guardia · Web Guard, Rules v2.1.0, Clean Scam Check AI & Expanded Rescue/Learn',
       headlineTaglish:
           'Guardia · Web Guard, Rules v2.1.0, Malinis na Scam Check AI at Pinalawak na Rescue/Learn',
-      isLatest: true,
+      isLatest: false,
       items: [
         ChangelogItem(
           tag: ChangelogTag.added,

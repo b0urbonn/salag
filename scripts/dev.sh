@@ -12,6 +12,7 @@ export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle-local}"
 mkdir -p "$GRADLE_USER_HOME"
 
 cmd="${1:-run}"
+flavor="${2:-direct}"
 
 case "$cmd" in
   emu)
@@ -24,37 +25,39 @@ case "$cmd" in
         sleep 1
       done
     fi
-    echo "Virtual Android phone ready. Starting live Flutter Hot Reload..."
-    exec flutter run -d emulator-5554
+    echo "Virtual Android phone ready. Starting live Flutter Hot Reload (flavor=$flavor)..."
+    exec flutter run -d emulator-5554 --flavor "$flavor"
     ;;
   run)
     echo "Checking connected Android devices..."
     adb devices -l
-    echo "Starting Flutter live session (press 'r' for Hot Reload, 'R' for Hot Restart, 'q' to quit)..."
-    exec flutter run
+    echo "Starting Flutter live session (flavor=$flavor; press 'r' for Hot Reload, 'R' for Hot Restart, 'q' to quit)..."
+    exec flutter run --flavor "$flavor"
     ;;
   mirror)
     echo "Checking connected Android devices..."
     adb devices -l
     if command -v scrcpy >/dev/null 2>&1; then
       echo "Launching scrcpy mirror in background..."
-      scrcpy --window-title "Hinto Muna — POCO Live" >/dev/null 2>&1 &
+      scrcpy --window-title "Guardia — Live" >/dev/null 2>&1 &
       SCRCPY_PID=$!
       trap 'kill "$SCRCPY_PID" 2>/dev/null || true' EXIT
     fi
-    echo "Starting Flutter live session (press 'r' for Hot Reload, 'R' for Hot Restart, 'q' to quit)..."
-    flutter run
+    echo "Starting Flutter live session (flavor=$flavor; press 'r' for Hot Reload, 'R' for Hot Restart, 'q' to quit)..."
+    flutter run --flavor "$flavor"
     ;;
   test)
+    python3 scripts/build_web_guard_lists.py --verify
     flutter analyze
     flutter test
     ;;
   apk)
+    python3 scripts/build_web_guard_lists.py --verify
     flutter analyze
     flutter test
-    flutter build apk --release --split-per-abi
-    APK="$ROOT_DIR/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
-    echo "=== Release APK Permission Check ==="
+    flutter build apk --release --flavor "$flavor" --split-per-abi
+    APK="$ROOT_DIR/build/app/outputs/flutter-apk/app-arm64-v8a-${flavor}-release.apk"
+    echo "=== Release APK Permission Check ($flavor) ==="
     "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions "$APK"
     echo "Built: $APK"
     if adb devices | grep -q $'\tdevice$'; then
@@ -63,21 +66,22 @@ case "$cmd" in
     fi
     ;;
   bundle)
+    python3 scripts/build_web_guard_lists.py --verify
     flutter analyze
     flutter test
-    flutter build appbundle --release
-    AAB="$ROOT_DIR/build/app/outputs/bundle/release/app-release.aab"
-    echo "=== Release App Bundle Built ==="
+    flutter build appbundle --release --flavor play
+    AAB="$ROOT_DIR/build/app/outputs/bundle/playRelease/app-play-release.aab"
+    echo "=== Google Play Release App Bundle Built ==="
     ls -lh "$AAB"
     ;;
   *)
-    echo "Usage: ./scripts/dev.sh [emu|run|mirror|test|apk|bundle]"
+    echo "Usage: ./scripts/dev.sh [emu|run|mirror|test|apk|bundle] [play|direct]"
     echo "  emu    - Boot virtual Android phone (HintoMuna_Phone) + live Flutter Hot Reload"
-    echo "  run    - Live Flutter Hot Reload on connected phone"
+    echo "  run    - Live Flutter Hot Reload on connected phone (default flavor: direct)"
     echo "  mirror - Open scrcpy phone mirror + live Flutter Hot Reload"
-    echo "  test   - Run flutter analyze + flutter test"
-    echo "  apk    - Build arm64 release APK, verify permissions, and install if phone attached"
-    echo "  bundle - Build signed Google Play App Bundle (.aab)"
+    echo "  test   - Verify Web Guard lists + flutter analyze + flutter test"
+    echo "  apk    - Build arm64 release APK (play or direct), verify permissions, install if attached"
+    echo "  bundle - Build signed Google Play App Bundle (.aab, always flavor=play)"
     exit 1
     ;;
 esac

@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -23,6 +25,8 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.nio.charset.StandardCharsets
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ExecutorService
@@ -49,18 +53,28 @@ class GuardiaWebGuardVpnService : VpnService() {
         val focusDomains: Set<String> = emptySet(),
         val allowlistDomains: Set<String> = emptySet(),
         val blockGamblingPack: Boolean = true,
-        val blockScamDgaPack: Boolean = true
+        val blockScamDgaPack: Boolean = true,
+        val blockAutoInstallPack: Boolean = true,
+        val blockMalvertisingPack: Boolean = true,
+        val blockAdsTrackersPack: Boolean = false,
+        val pauseUntilEpochMs: Long = 0L,
+        val packBundle: WebGuardRulePacks.PackBundle = WebGuardRulePacks.PackBundle.EMPTY
     ) {
+        internal val normalizedCustom: Set<String> by lazy { normalizeDomainSet(customDomains) }
+        internal val normalizedGambling: Set<String> by lazy { normalizeDomainSet(gamblingDomains) }
+        internal val normalizedFocus: Set<String> by lazy { normalizeDomainSet(focusDomains) }
+        internal val normalizedAllowlist: Set<String> by lazy { normalizeDomainSet(allowlistDomains) }
+
         val activeRuleCount: Int
             get() {
                 val explicitDomains = HashSet<String>(
-                    customDomains.size + focusDomains.size +
-                        if (blockGamblingPack) gamblingDomains.size else 0
+                    normalizedCustom.size + normalizedFocus.size +
+                        if (blockGamblingPack) normalizedGambling.size else 0
                 )
-                explicitDomains.addAll(customDomains)
-                explicitDomains.addAll(focusDomains)
+                explicitDomains.addAll(normalizedCustom)
+                explicitDomains.addAll(normalizedFocus)
                 if (blockGamblingPack) {
-                    explicitDomains.addAll(gamblingDomains)
+                    explicitDomains.addAll(normalizedGambling)
                 }
                 var total = explicitDomains.size
                 if (blockGamblingPack) {
@@ -69,13 +83,34 @@ class GuardiaWebGuardVpnService : VpnService() {
                 if (blockScamDgaPack) {
                     total += ABUSE_SCAM_TLDS.size + 2 // PH brand-spoof + DGA gibberish shields
                 }
+                if (blockAutoInstallPack) {
+                    total += packBundle.autoInstallDomains.size
+                }
+                if (blockMalvertisingPack) {
+                    total += packBundle.malvertisingDomains.size
+                }
+                if (blockAdsTrackersPack) {
+                    total += packBundle.adsFullDomains.size
+                }
                 return total
             }
+
+        private fun normalizeDomainSet(raw: Set<String>): Set<String> {
+            if (raw.isEmpty()) return emptySet()
+            val out = HashSet<String>(raw.size)
+            for (item in raw) {
+                val clean = item.trim().lowercase(Locale.ROOT).trimEnd('.')
+                if (clean.isNotEmpty()) out.add(clean)
+            }
+            return out
+        }
     }
 
     internal data class ParsedDnsQuestion(
         val qname: String,
-        val questionEndOffset: Int
+        val questionEndOffset: Int,
+        val qtype: Int = DNS_QTYPE_A,
+        val qclass: Int = DNS_QCLASS_IN
     )
 
     companion object {
@@ -88,17 +123,25 @@ class GuardiaWebGuardVpnService : VpnService() {
         const val KEY_ALLOWLIST_DOMAINS = "allowlist_domains"
         const val KEY_BLOCK_GAMBLING_PACK = "block_gambling_pack"
         const val KEY_BLOCK_SCAM_DGA_PACK = "block_scam_dga_pack"
+        const val KEY_BLOCK_AUTOINSTALL_PACK = "block_autoinstall_pack"
+        const val KEY_BLOCK_MALVERTISING_PACK = "block_malvertising_pack"
+        const val KEY_BLOCK_ADS_TRACKERS_PACK = "block_ads_trackers_pack"
+        const val KEY_PAUSE_UNTIL_MS = "pause_until_epoch_ms"
         const val KEY_LOGS_JSON = "blocked_logs_json"
         const val KEY_BLOCKED_COUNT = "blocked_count"
 
         const val ACTION_START = "ph.pixel6.hinto_muna.ACTION_START_WEB_GUARD"
         const val ACTION_STOP = "ph.pixel6.hinto_muna.ACTION_STOP_WEB_GUARD"
         const val ACTION_RELOAD = "ph.pixel6.hinto_muna.ACTION_RELOAD_WEB_GUARD"
+        const val ACTION_PAUSE_10M = "ph.pixel6.hinto_muna.ACTION_PAUSE_10M_WEB_GUARD"
+        const val ACTION_RESUME = "ph.pixel6.hinto_muna.ACTION_RESUME_WEB_GUARD"
 
         private const val CHANNEL_ID = "guardia_web_guard"
         private const val NOTIFICATION_ID = 7402
         private const val REQ_CODE_OPEN_APP = 200
         private const val REQ_CODE_STOP_SERVICE = 201
+        private const val REQ_CODE_PAUSE_SERVICE = 202
+        private const val REQ_CODE_RESUME_SERVICE = 203
 
         private const val VPN_MTU = 1500
         private const val VPN_IPV4_ADDRESS = "10.111.222.1"
@@ -108,17 +151,30 @@ class GuardiaWebGuardVpnService : VpnService() {
 
         private const val IP_PROTO_UDP = 17
         private const val DNS_PORT = 53
+        internal const val DNS_QTYPE_A = 1
+        internal const val DNS_QTYPE_AAAA = 28
+        internal const val DNS_QTYPE_HTTPS = 65
+        internal const val DNS_QCLASS_IN = 1
+        private const val SINKHOLE_TTL_SECONDS = 60
+        private const val CANARY_TTL_SECONDS = 5
+        internal const val CANARY_DOMAIN = "check.guardia-shield.internal"
+        private val CANARY_IPV4 = byteArrayOf(10, 111, 222.toByte(), 99)
+
         private const val UPSTREAM_TIMEOUT_MS = 2500
         private const val UPSTREAM_WORKERS = 4
         private const val UPSTREAM_QUEUE_CAPACITY = 128
 
-        private const val MAX_LOGS = 80
+        private const val MAX_LOGS = 100
         private const val DEDUP_WINDOW_MS = 2000L
+        private const val COUNTER_FLUSH_INTERVAL_MS = 5000L
 
         const val REASON_CUSTOM = "custom"
         const val REASON_FOCUS = "focus"
         const val REASON_GAMBLING = "gambling"
         const val REASON_SCAM_DGA = "scam_dga"
+        const val REASON_AUTO_INSTALL = "auto_install"
+        const val REASON_MALVERTISING = "malvertising"
+        const val REASON_AD_TRACKER = "ad_tracker"
 
         private val UPSTREAM_DNS_SERVERS: List<InetAddress> = listOf(
             InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1)),
@@ -213,13 +269,23 @@ class GuardiaWebGuardVpnService : VpnService() {
             "pcso.gov.ph", "nbi.gov.ph", "comelec.gov.ph", "gov.ph",
             "sec.gov.ph", "bsp.gov.ph", "ntc.gov.ph", "cicc.gov.ph",
             "mmda.gov.ph", "dfa.gov.ph", "passport.gov.ph", "philsys.gov.ph",
-            "egov.gov.ph", "pagcor.ph", "npc.gov.ph", "pnp.gov.ph"
+            "egov.gov.ph", "pagcor.ph", "npc.gov.ph", "pnp.gov.ph",
+            // Anti-breakage PH payment gateways, captchas & auth infrastructure
+            "paymongo.com", "dragonpay.ph", "xendit.co", "pesopay.com",
+            "paynamics.net", "instapay.org.ph",
+            "hcaptcha.com", "recaptcha.net", "challenges.cloudflare.com",
+            "fcm.googleapis.com", "mtalk.google.com", "play.googleapis.com",
+            "accounts.google.com", "auth0.com", "okta.com",
+            "grab.com", "foodpanda.ph", "angkas.com",
+            "huggingface.co", "vercel.app"
         )
 
         private val serviceRunning = AtomicBoolean(false)
         private val ipIdCounter = AtomicInteger(1)
         private val logLock = Any()
         private val lastLoggedAtByDomain = HashMap<String, Long>()
+        private val inMemoryBlockedCount = AtomicLong(-1L)
+        private val lastCountFlushMs = AtomicLong(0L)
 
         @Volatile
         private var currentConfig: ConfigSnapshot? = null
@@ -269,11 +335,112 @@ class GuardiaWebGuardVpnService : VpnService() {
                 false
             }
             val config = loadConfig(appCtx)
+            flushBlockedCountIfNeeded(appCtx, force = true)
             val blockedCount = getBlockedCount(appCtx)
+            val now = System.currentTimeMillis()
+            val isPaused = config.pauseUntilEpochMs > now
+            val packCounts = WebGuardRulePacks.getPackCounts(appCtx)
             return mapOf(
                 "isRunning" to isServiceRunning(),
                 "vpnPermissionGranted" to vpnGranted,
                 "blockedCount" to blockedCount,
+                "activeRuleCount" to config.activeRuleCount,
+                "isPaused" to isPaused,
+                "pauseUntilEpochMs" to if (isPaused) config.pauseUntilEpochMs else 0L,
+                "fullAdBlockAvailable" to WebGuardRulePacks.isFullAdBlockSupported,
+                "distributionChannel" to WebGuardRulePacks.distributionChannel,
+                "supportUrl" to BuildConfig.SUPPORT_URL,
+                "autoInstallRuleCount" to (packCounts["autoInstallCount"] ?: 0),
+                "malvertisingRuleCount" to (packCounts["malvertisingCount"] ?: 0),
+                "adsFullRuleCount" to (packCounts["adsFullCount"] ?: 0)
+            )
+        }
+
+        fun setPauseDuration(context: Context, durationMinutes: Int): Map<String, Any> {
+            val appCtx = context.applicationContext
+            val pauseUntil = if (durationMinutes > 0) {
+                System.currentTimeMillis() + durationMinutes.coerceAtMost(240) * 60_000L
+            } else {
+                0L
+            }
+            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putLong(KEY_PAUSE_UNTIL_MS, pauseUntil).apply()
+
+            val updated = loadConfig(appCtx).copy(pauseUntilEpochMs = pauseUntil)
+            currentConfig = updated
+            val runningInst = activeInstance?.get()
+            if (runningInst != null && serviceRunning.get()) {
+                runningInst.applyConfigUpdate(updated)
+            }
+            return getStatusMap(appCtx)
+        }
+
+        fun runDnsSelfTest(context: Context): Map<String, Any> {
+            val appCtx = context.applicationContext
+            val config = loadConfig(appCtx)
+            val running = isServiceRunning()
+            val inst = activeInstance?.get()
+            val tunLive = running && inst != null && inst.hasActiveTun()
+            val now = System.currentTimeMillis()
+            val isPaused = config.pauseUntilEpochMs > now
+
+            var privateDnsActive = false
+            var privateDnsHost = ""
+            var hasInternet = false
+            var vpnTransportActive = false
+
+            try {
+                val cm = appCtx.getSystemService(ConnectivityManager::class.java)
+                if (cm != null) {
+                    val networks = cm.allNetworks
+                    for (net in networks) {
+                        val caps = cm.getNetworkCapabilities(net) ?: continue
+                        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                            vpnTransportActive = true
+                        }
+                        if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                            !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                        ) {
+                            hasInternet = true
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                val lp = cm.getLinkProperties(net)
+                                if (lp != null && lp.isPrivateDnsActive) {
+                                    val host = lp.privateDnsServerName?.trim().orEmpty()
+                                    // Strict Private DNS hostname (DoT) bypasses local UDP/53 VPN DNS
+                                    if (host.isNotEmpty()) {
+                                        privateDnsActive = true
+                                        privateDnsHost = host
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Fallback check on default activeNetwork if loop didn't catch non-VPN internet
+                    val activeNet = cm.activeNetwork
+                    if (activeNet != null && !hasInternet) {
+                        val caps = cm.getNetworkCapabilities(activeNet)
+                        hasInternet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Connectivity inspection during DNS self-test failed", e)
+            }
+
+            val status = when {
+                !running || !tunLive -> "vpn_off"
+                isPaused -> "paused"
+                privateDnsActive -> "private_dns_bypass"
+                !hasInternet -> "offline"
+                else -> "active"
+            }
+            val intercepted = status == "active" && (vpnTransportActive || tunLive)
+
+            return mapOf(
+                "status" to status,
+                "intercepted" to intercepted,
+                "privateDnsActive" to privateDnsActive,
+                "privateDnsHost" to privateDnsHost,
+                "isPaused" to isPaused,
                 "activeRuleCount" to config.activeRuleCount
             )
         }
@@ -285,7 +452,11 @@ class GuardiaWebGuardVpnService : VpnService() {
             focusDomains: Collection<String>,
             allowlistDomains: Collection<String>,
             blockGamblingPack: Boolean,
-            blockScamDgaPack: Boolean
+            blockScamDgaPack: Boolean,
+            blockAutoInstallPack: Boolean = true,
+            blockMalvertisingPack: Boolean = true,
+            blockAdsTrackersPack: Boolean = WebGuardRulePacks.isFullAdBlockSupported,
+            pauseUntilEpochMs: Long? = null
         ) {
             val appCtx = context.applicationContext
             val normCustom = customDomains.mapNotNull(::normalizeRuleDomain).toSet()
@@ -293,17 +464,32 @@ class GuardiaWebGuardVpnService : VpnService() {
             val normFocus = focusDomains.mapNotNull(::normalizeRuleDomain).toSet()
             val normAllowlist = allowlistDomains.mapNotNull(::normalizeRuleDomain).toSet()
 
+            val effectiveAdsPack = blockAdsTrackersPack && WebGuardRulePacks.isFullAdBlockSupported
+            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val resolvedPauseUntil = pauseUntilEpochMs ?: prefs.getLong(KEY_PAUSE_UNTIL_MS, 0L)
+
+            val bundle = WebGuardRulePacks.loadForConfig(
+                context = appCtx,
+                needAutoInstall = blockAutoInstallPack,
+                needMalvertising = blockMalvertisingPack,
+                needAdsFull = effectiveAdsPack
+            )
+
             val snapshot = ConfigSnapshot(
                 customDomains = normCustom,
                 gamblingDomains = normGambling,
                 focusDomains = normFocus,
                 allowlistDomains = normAllowlist,
                 blockGamblingPack = blockGamblingPack,
-                blockScamDgaPack = blockScamDgaPack
+                blockScamDgaPack = blockScamDgaPack,
+                blockAutoInstallPack = blockAutoInstallPack,
+                blockMalvertisingPack = blockMalvertisingPack,
+                blockAdsTrackersPack = effectiveAdsPack,
+                pauseUntilEpochMs = resolvedPauseUntil,
+                packBundle = bundle
             )
             currentConfig = snapshot
 
-            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs.edit()
                 .putStringSet(KEY_CUSTOM_DOMAINS, HashSet(normCustom))
                 .putStringSet(KEY_GAMBLING_DOMAINS, HashSet(normGambling))
@@ -311,6 +497,10 @@ class GuardiaWebGuardVpnService : VpnService() {
                 .putStringSet(KEY_ALLOWLIST_DOMAINS, HashSet(normAllowlist))
                 .putBoolean(KEY_BLOCK_GAMBLING_PACK, blockGamblingPack)
                 .putBoolean(KEY_BLOCK_SCAM_DGA_PACK, blockScamDgaPack)
+                .putBoolean(KEY_BLOCK_AUTOINSTALL_PACK, blockAutoInstallPack)
+                .putBoolean(KEY_BLOCK_MALVERTISING_PACK, blockMalvertisingPack)
+                .putBoolean(KEY_BLOCK_ADS_TRACKERS_PACK, effectiveAdsPack)
+                .putLong(KEY_PAUSE_UNTIL_MS, resolvedPauseUntil)
                 .apply()
 
             val runningInst = activeInstance?.get()
@@ -329,7 +519,22 @@ class GuardiaWebGuardVpnService : VpnService() {
         }
 
         private fun reloadConfigFromPrefs(context: Context): ConfigSnapshot {
-            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val appCtx = context.applicationContext
+            val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val blockAutoInstall = prefs.getBoolean(KEY_BLOCK_AUTOINSTALL_PACK, true)
+            val blockMalvertising = prefs.getBoolean(KEY_BLOCK_MALVERTISING_PACK, true)
+            val defaultAdsPack = WebGuardRulePacks.isFullAdBlockSupported
+            val blockAdsTrackers = prefs.getBoolean(KEY_BLOCK_ADS_TRACKERS_PACK, defaultAdsPack) &&
+                WebGuardRulePacks.isFullAdBlockSupported
+            val pauseUntil = prefs.getLong(KEY_PAUSE_UNTIL_MS, 0L)
+
+            val bundle = WebGuardRulePacks.loadForConfig(
+                context = appCtx,
+                needAutoInstall = blockAutoInstall,
+                needMalvertising = blockMalvertising,
+                needAdsFull = blockAdsTrackers
+            )
+
             val snapshot = ConfigSnapshot(
                 customDomains = prefs.getStringSet(KEY_CUSTOM_DOMAINS, emptySet())
                     ?.mapNotNull(::normalizeRuleDomain)
@@ -348,7 +553,12 @@ class GuardiaWebGuardVpnService : VpnService() {
                     ?.toSet()
                     .orEmpty(),
                 blockGamblingPack = prefs.getBoolean(KEY_BLOCK_GAMBLING_PACK, true),
-                blockScamDgaPack = prefs.getBoolean(KEY_BLOCK_SCAM_DGA_PACK, true)
+                blockScamDgaPack = prefs.getBoolean(KEY_BLOCK_SCAM_DGA_PACK, true),
+                blockAutoInstallPack = blockAutoInstall,
+                blockMalvertisingPack = blockMalvertising,
+                blockAdsTrackersPack = blockAdsTrackers,
+                pauseUntilEpochMs = pauseUntil,
+                packBundle = bundle
             )
             currentConfig = snapshot
             return snapshot
@@ -365,10 +575,15 @@ class GuardiaWebGuardVpnService : VpnService() {
                         val obj = arr.optJSONObject(i) ?: continue
                         val domain = obj.optString("domain")
                         if (domain.isEmpty()) continue
+                        val reason = obj.optString("reason")
+                        val vendor = obj.optString("vendor").ifEmpty {
+                            WebGuardRulePacks.resolveVendorTag(domain, reason)
+                        }
                         out.add(
                             mapOf(
                                 "domain" to domain,
-                                "reason" to obj.optString("reason"),
+                                "reason" to reason,
+                                "vendor" to vendor,
                                 "timestamp" to obj.optLong("timestamp", 0L)
                             )
                         )
@@ -385,6 +600,8 @@ class GuardiaWebGuardVpnService : VpnService() {
             return synchronized(logLock) {
                 try {
                     lastLoggedAtByDomain.clear()
+                    inMemoryBlockedCount.set(0L)
+                    lastCountFlushMs.set(System.currentTimeMillis())
                     val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     prefs.edit()
                         .putString(KEY_LOGS_JSON, "[]")
@@ -401,12 +618,34 @@ class GuardiaWebGuardVpnService : VpnService() {
         private fun getBlockedCount(context: Context): Int {
             return synchronized(logLock) {
                 try {
-                    val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    prefs.getLong(KEY_BLOCKED_COUNT, 0L)
-                        .coerceIn(0L, Int.MAX_VALUE.toLong())
-                        .toInt()
+                    val cached = inMemoryBlockedCount.get()
+                    val count = if (cached >= 0L) {
+                        cached
+                    } else {
+                        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        val loaded = prefs.getLong(KEY_BLOCKED_COUNT, 0L)
+                        inMemoryBlockedCount.set(loaded)
+                        loaded
+                    }
+                    count.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
                 } catch (_: Exception) {
                     0
+                }
+            }
+        }
+
+        private fun flushBlockedCountIfNeeded(context: Context, force: Boolean) {
+            synchronized(logLock) {
+                val count = inMemoryBlockedCount.get()
+                if (count < 0L) return
+                val now = System.currentTimeMillis()
+                if (!force && (now - lastCountFlushMs.get()) < COUNTER_FLUSH_INTERVAL_MS) {
+                    return
+                }
+                lastCountFlushMs.set(now)
+                runCatching {
+                    val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    prefs.edit().putLong(KEY_BLOCKED_COUNT, count).apply()
                 }
             }
         }
@@ -416,37 +655,52 @@ class GuardiaWebGuardVpnService : VpnService() {
             synchronized(logLock) {
                 try {
                     val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    val nextCount = prefs.getLong(KEY_BLOCKED_COUNT, 0L) + 1L
+                    var current = inMemoryBlockedCount.get()
+                    if (current < 0L) {
+                        current = prefs.getLong(KEY_BLOCKED_COUNT, 0L)
+                    }
+                    val nextCount = current + 1L
+                    inMemoryBlockedCount.set(nextCount)
+
                     val prevAt = lastLoggedAtByDomain[domain]
                     val isBurstDuplicate = prevAt != null && (now - prevAt) < DEDUP_WINDOW_MS
 
-                    val editor = prefs.edit().putLong(KEY_BLOCKED_COUNT, nextCount)
-                    if (!isBurstDuplicate) {
-                        if (lastLoggedAtByDomain.size > 128) {
-                            val cutoff = now - DEDUP_WINDOW_MS
-                            lastLoggedAtByDomain.entries.removeAll { it.value < cutoff }
+                    if (isBurstDuplicate) {
+                        if (now - lastCountFlushMs.get() >= COUNTER_FLUSH_INTERVAL_MS) {
+                            lastCountFlushMs.set(now)
+                            prefs.edit().putLong(KEY_BLOCKED_COUNT, nextCount).apply()
                         }
-                        lastLoggedAtByDomain[domain] = now
-
-                        val existing = try {
-                            JSONArray(prefs.getString(KEY_LOGS_JSON, "[]") ?: "[]")
-                        } catch (_: Exception) {
-                            JSONArray()
-                        }
-                        val next = JSONArray()
-                        val entry = JSONObject().apply {
-                            put("domain", domain)
-                            put("reason", reason)
-                            put("timestamp", now)
-                        }
-                        next.put(entry)
-                        val limit = minOf(existing.length(), MAX_LOGS - 1)
-                        for (i in 0 until limit) {
-                            next.put(existing.get(i))
-                        }
-                        editor.putString(KEY_LOGS_JSON, next.toString())
+                        return
                     }
-                    editor.apply()
+
+                    if (lastLoggedAtByDomain.size > 160) {
+                        val cutoff = now - DEDUP_WINDOW_MS
+                        lastLoggedAtByDomain.entries.removeAll { it.value < cutoff }
+                    }
+                    lastLoggedAtByDomain[domain] = now
+
+                    val existing = try {
+                        JSONArray(prefs.getString(KEY_LOGS_JSON, "[]") ?: "[]")
+                    } catch (_: Exception) {
+                        JSONArray()
+                    }
+                    val next = JSONArray()
+                    val entry = JSONObject().apply {
+                        put("domain", domain)
+                        put("reason", reason)
+                        put("vendor", WebGuardRulePacks.resolveVendorTag(domain, reason))
+                        put("timestamp", now)
+                    }
+                    next.put(entry)
+                    val limit = minOf(existing.length(), MAX_LOGS - 1)
+                    for (i in 0 until limit) {
+                        next.put(existing.get(i))
+                    }
+                    lastCountFlushMs.set(now)
+                    prefs.edit()
+                        .putLong(KEY_BLOCKED_COUNT, nextCount)
+                        .putString(KEY_LOGS_JSON, next.toString())
+                        .apply()
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to record blocked domain log", e)
                 }
@@ -458,9 +712,15 @@ class GuardiaWebGuardVpnService : VpnService() {
          * and deterministic unit testing.
          *
          * Returns `null` if the domain is ALLOWED, or one of [REASON_CUSTOM],
-         * [REASON_FOCUS], [REASON_GAMBLING], [REASON_SCAM_DGA] if BLOCKED.
+         * [REASON_FOCUS], [REASON_GAMBLING], [REASON_SCAM_DGA],
+         * [REASON_AUTO_INSTALL], [REASON_MALVERTISING], or [REASON_AD_TRACKER]
+         * if BLOCKED.
          */
-        fun evaluateDomainForTest(domain: String, config: ConfigSnapshot): String? {
+        fun evaluateDomainForTest(
+            domain: String,
+            config: ConfigSnapshot,
+            nowEpochMs: Long = System.currentTimeMillis()
+        ): String? {
             val qname = domain.trim().lowercase(Locale.ROOT).trimEnd('.')
 
             // 1. Ignore empty, single-label, localhost, .local, .arpa, and IP literals
@@ -476,38 +736,41 @@ class GuardiaWebGuardVpnService : VpnService() {
                 return null
             }
 
-            // 2. Allowlist ALWAYS wins
-            if (matchesDomainSet(qname, config.allowlistDomains)) {
+            // 2. Temporary Quick Pause allows traffic until pause expires
+            if (config.pauseUntilEpochMs > nowEpochMs) {
                 return null
             }
 
-            // 3. Custom Blocked Sites
-            if (matchesDomainSet(qname, config.customDomains)) {
+            // 3. Allowlist ALWAYS wins
+            if (WebGuardRulePacks.matchesSuffix(qname, config.normalizedAllowlist)) {
+                return null
+            }
+
+            // 4. Custom Blocked Sites (O(labels) suffix walk)
+            if (WebGuardRulePacks.matchesSuffix(qname, config.normalizedCustom)) {
                 return REASON_CUSTOM
             }
 
-            // 4. Focus / Distraction Pack
-            if (matchesDomainSet(qname, config.focusDomains)) {
+            // 5. Focus / Distraction Pack (O(labels) suffix walk)
+            if (WebGuardRulePacks.matchesSuffix(qname, config.normalizedFocus)) {
                 return REASON_FOCUS
             }
 
-            // 5. Gambling & Scatter Pack
+            // 6. Core OS, Anti-Breakage & 110 Official PH Domains protect from pack/heuristic FPs
+            val isSafeEssential = matchesExactSafeDomain(qname, SAFE_HEURISTIC_DOMAINS)
+
+            // 7. Gambling & Scatter Pack
             if (config.blockGamblingPack) {
-                if (matchesDomainSet(qname, config.gamblingDomains)) {
+                if (WebGuardRulePacks.matchesSuffix(qname, config.normalizedGambling)) {
                     return REASON_GAMBLING
                 }
-                if (!matchesExactSafeDomain(qname, SAFE_HEURISTIC_DOMAINS) &&
-                    matchesGamblingHeuristic(qname)
-                ) {
+                if (!isSafeEssential && matchesGamblingHeuristic(qname)) {
                     return REASON_GAMBLING
                 }
             }
 
-            // 6. Scam & Burner DGA/TLD Shield
-            if (config.blockScamDgaPack) {
-                if (matchesExactSafeDomain(qname, SAFE_HEURISTIC_DOMAINS)) {
-                    return null
-                }
+            // 8. Scam & Burner DGA/TLD Shield
+            if (config.blockScamDgaPack && !isSafeEssential) {
                 val tld = qname.substringAfterLast('.')
                 if (tld in ABUSE_SCAM_TLDS) {
                     return REASON_SCAM_DGA
@@ -517,6 +780,27 @@ class GuardiaWebGuardVpnService : VpnService() {
                 }
                 if (matchesDgaGibberish(qname)) {
                     return REASON_SCAM_DGA
+                }
+            }
+
+            // 9. OEM Auto-Installer & Bloatware Shield (Play + Direct)
+            if (config.blockAutoInstallPack && !isSafeEssential) {
+                if (WebGuardRulePacks.matchesSuffix(qname, config.packBundle.autoInstallDomains)) {
+                    return REASON_AUTO_INSTALL
+                }
+            }
+
+            // 10. Malvertising & Pop-Up Adware Shield (Play + Direct)
+            if (config.blockMalvertisingPack && !isSafeEssential) {
+                if (WebGuardRulePacks.matchesSuffix(qname, config.packBundle.malvertisingDomains)) {
+                    return REASON_MALVERTISING
+                }
+            }
+
+            // 11. Full System-Wide Ad & Tracker Blocker Pack (Direct flavor only)
+            if (config.blockAdsTrackersPack && !isSafeEssential) {
+                if (WebGuardRulePacks.matchesSuffix(qname, config.packBundle.adsFullDomains)) {
+                    return REASON_AD_TRACKER
                 }
             }
 
@@ -545,18 +829,6 @@ class GuardiaWebGuardVpnService : VpnService() {
             }
             if (value.isEmpty() || !value.contains('.')) return null
             return value
-        }
-
-        private fun matchesDomainSet(qname: String, domainSet: Set<String>): Boolean {
-            if (domainSet.isEmpty()) return false
-            for (rawRule in domainSet) {
-                val rule = rawRule.trim().lowercase(Locale.ROOT).trimEnd('.')
-                if (rule.isEmpty()) continue
-                if (qname == rule || qname.endsWith(".$rule")) {
-                    return true
-                }
-            }
-            return false
         }
 
         private fun matchesExactSafeDomain(qname: String, safeSet: Set<String>): Boolean {
@@ -794,10 +1066,105 @@ class GuardiaWebGuardVpnService : VpnService() {
             val questionEndOffset = endOfNamePos + 4 // QTYPE (2) + QCLASS (2)
             if (questionEndOffset > dnsLen) return null
 
+            val qtype = readU16(dns, endOfNamePos)
+            val qclass = readU16(dns, endOfNamePos + 2)
             val qname = labels.joinToString(".")
                 .lowercase(Locale.ROOT)
                 .trimEnd('.')
-            return ParsedDnsQuestion(qname = qname, questionEndOffset = questionEndOffset)
+            return ParsedDnsQuestion(
+                qname = qname,
+                questionEndOffset = questionEndOffset,
+                qtype = qtype,
+                qclass = qclass
+            )
+        }
+
+        /**
+         * Builds a fail-fast local sinkhole response with a 60-second TTL so
+         * aggressive mobile ad SDKs cache the block cleanly instead of looping.
+         * - QTYPE A (1)    -> 0.0.0.0 (TTL 60s)
+         * - QTYPE AAAA (28)-> :: (TTL 60s)
+         * - Other (HTTPS/SVCB/etc.) -> NXDOMAIN
+         */
+        internal fun buildBlockedDnsResponse(
+            dnsQuery: ByteArray,
+            parsed: ParsedDnsQuestion
+        ): ByteArray? {
+            if (parsed.qclass == DNS_QCLASS_IN) {
+                when (parsed.qtype) {
+                    DNS_QTYPE_A -> return buildAddressResponse(
+                        dnsQuery = dnsQuery,
+                        questionEndOffset = parsed.questionEndOffset,
+                        qtype = DNS_QTYPE_A,
+                        rdata = ByteArray(4), // 0.0.0.0
+                        ttlSeconds = SINKHOLE_TTL_SECONDS
+                    )
+                    DNS_QTYPE_AAAA -> return buildAddressResponse(
+                        dnsQuery = dnsQuery,
+                        questionEndOffset = parsed.questionEndOffset,
+                        qtype = DNS_QTYPE_AAAA,
+                        rdata = ByteArray(16), // ::
+                        ttlSeconds = SINKHOLE_TTL_SECONDS
+                    )
+                }
+            }
+            return buildNxdomainResponse(dnsQuery, parsed.questionEndOffset)
+        }
+
+        internal fun buildCanaryResponse(
+            dnsQuery: ByteArray,
+            parsed: ParsedDnsQuestion
+        ): ByteArray? {
+            if (parsed.qclass == DNS_QCLASS_IN && parsed.qtype == DNS_QTYPE_A) {
+                return buildAddressResponse(
+                    dnsQuery = dnsQuery,
+                    questionEndOffset = parsed.questionEndOffset,
+                    qtype = DNS_QTYPE_A,
+                    rdata = CANARY_IPV4,
+                    ttlSeconds = CANARY_TTL_SECONDS
+                )
+            }
+            return buildNxdomainResponse(dnsQuery, parsed.questionEndOffset)
+        }
+
+        private fun buildAddressResponse(
+            dnsQuery: ByteArray,
+            questionEndOffset: Int,
+            qtype: Int,
+            rdata: ByteArray,
+            ttlSeconds: Int
+        ): ByteArray? {
+            if (questionEndOffset < 12 || questionEndOffset > dnsQuery.size) return null
+            val questionLen = questionEndOffset - 12
+            val answerLen = 12 + rdata.size // name ptr (2) + type (2) + class (2) + ttl (4) + rdlen (2) + rdata
+            val out = ByteArray(12 + questionLen + answerLen)
+            // Copy Transaction ID
+            out[0] = dnsQuery[0]
+            out[1] = dnsQuery[1]
+            // QR=1 (0x80), OPCODE=0, AA=0, TC=0, RD=copied from query
+            out[2] = (0x80 or (dnsQuery[2].toInt() and 0x01)).toByte()
+            // RA=1 (0x80), RCODE=0 (NOERROR)
+            out[3] = 0x80.toByte()
+            // QDCOUNT = 1, ANCOUNT = 1
+            out[4] = 0
+            out[5] = 1
+            out[6] = 0
+            out[7] = 1
+            System.arraycopy(dnsQuery, 12, out, 12, questionLen)
+
+            val ans = 12 + questionLen
+            // Compression pointer to QNAME at offset 12 (0xC00C)
+            out[ans] = 0xC0.toByte()
+            out[ans + 1] = 0x0C.toByte()
+            writeU16(out, ans + 2, qtype)
+            writeU16(out, ans + 4, DNS_QCLASS_IN)
+            out[ans + 6] = ((ttlSeconds ushr 24) and 0xFF).toByte()
+            out[ans + 7] = ((ttlSeconds ushr 16) and 0xFF).toByte()
+            out[ans + 8] = ((ttlSeconds ushr 8) and 0xFF).toByte()
+            out[ans + 9] = (ttlSeconds and 0xFF).toByte()
+            writeU16(out, ans + 10, rdata.size)
+            System.arraycopy(rdata, 0, out, ans + 12, rdata.size)
+            return out
         }
 
         internal fun buildNxdomainResponse(
@@ -994,6 +1361,14 @@ class GuardiaWebGuardVpnService : VpnService() {
                 stopVpnAndSelf()
                 return START_NOT_STICKY
             }
+            ACTION_PAUSE_10M -> {
+                setPauseDuration(applicationContext, 10)
+                return if (isRunning.get()) START_STICKY else START_NOT_STICKY
+            }
+            ACTION_RESUME -> {
+                setPauseDuration(applicationContext, 0)
+                return if (isRunning.get()) START_STICKY else START_NOT_STICKY
+            }
             ACTION_RELOAD -> {
                 val updated = reloadConfigFromPrefs(applicationContext)
                 configSnapshot = updated
@@ -1038,6 +1413,8 @@ class GuardiaWebGuardVpnService : VpnService() {
         teardownVpnResources()
         super.onDestroy()
     }
+
+    private fun hasActiveTun(): Boolean = isRunning.get() && tunInterface != null
 
     private fun applyConfigUpdate(snapshot: ConfigSnapshot) {
         configSnapshot = snapshot
@@ -1162,6 +1539,7 @@ class GuardiaWebGuardVpnService : VpnService() {
             upstreamExecutor = null
         }
 
+        runCatching { flushBlockedCountIfNeeded(applicationContext, force = true) }
         runCatching { pfdToClose?.close() }
         runCatching { executorToShutdown?.shutdownNow() }
         if (threadToInterrupt != null && threadToInterrupt !== Thread.currentThread()) {
@@ -1306,13 +1684,24 @@ class GuardiaWebGuardVpnService : VpnService() {
 
         val parsed = if (opcode == 0) parseDnsQuestion(dnsPayload, dnsPayload.size) else null
         if (parsed != null) {
+            if (parsed.qname == CANARY_DOMAIN) {
+                val canary = buildCanaryResponse(dnsPayload, parsed) ?: return
+                val replyPacket = if (isIpv6) {
+                    buildIpv6UdpPacket(serverIp, clientIp, serverPort, clientPort, canary)
+                } else {
+                    buildIpv4UdpPacket(serverIp, clientIp, serverPort, clientPort, canary)
+                } ?: return
+                writeTunPacket(replyPacket)
+                return
+            }
+
             val blockReason = evaluateDomainForTest(parsed.qname, configSnapshot)
             if (blockReason != null) {
-                val nxdomain = buildNxdomainResponse(dnsPayload, parsed.questionEndOffset) ?: return
+                val blocked = buildBlockedDnsResponse(dnsPayload, parsed) ?: return
                 val replyPacket = if (isIpv6) {
-                    buildIpv6UdpPacket(serverIp, clientIp, serverPort, clientPort, nxdomain)
+                    buildIpv6UdpPacket(serverIp, clientIp, serverPort, clientPort, blocked)
                 } else {
-                    buildIpv4UdpPacket(serverIp, clientIp, serverPort, clientPort, nxdomain)
+                    buildIpv4UdpPacket(serverIp, clientIp, serverPort, clientPort, blocked)
                 } ?: return
 
                 writeTunPacket(replyPacket)
@@ -1479,16 +1868,26 @@ class GuardiaWebGuardVpnService : VpnService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val isPaused = config.pauseUntilEpochMs > System.currentTimeMillis()
         val ruleCount = config.activeRuleCount
-        val contentText = if (ruleCount > 0) {
-            "$ruleCount active rules · Blocking sites locally on device · No remote VPN"
+        val title = if (isPaused) {
+            "Guardia Web Guard paused"
         } else {
-            "Blocking sites locally on device · No remote VPN"
+            "Guardia Web Guard active"
+        }
+        val contentText = if (isPaused) {
+            val untilStr = SimpleDateFormat("HH:mm", Locale.getDefault())
+                .format(Date(config.pauseUntilEpochMs))
+            "Temporarily paused until $untilStr · Tap Resume to re-enable DNS shield"
+        } else if (ruleCount > 0) {
+            "$ruleCount active rules · Filtering locally on device · No remote VPN"
+        } else {
+            "Filtering locally on device · No remote VPN"
         }
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_splash_mark)
-            .setContentTitle("Guardia Web Guard active")
+            .setContentTitle(title)
             .setContentText(contentText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -1497,6 +1896,30 @@ class GuardiaWebGuardVpnService : VpnService() {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(openPendingIntent)
+
+        if (isPaused) {
+            val resumeIntent = Intent(this, GuardiaWebGuardVpnService::class.java)
+                .setAction(ACTION_RESUME)
+            val resumePendingIntent = PendingIntent.getService(
+                this,
+                REQ_CODE_RESUME_SERVICE,
+                resumeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(android.R.drawable.ic_media_play, "Resume", resumePendingIntent)
+        } else {
+            val pauseIntent = Intent(this, GuardiaWebGuardVpnService::class.java)
+                .setAction(ACTION_PAUSE_10M)
+            val pausePendingIntent = PendingIntent.getService(
+                this,
+                REQ_CODE_PAUSE_SERVICE,
+                pauseIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(android.R.drawable.ic_media_pause, "Pause 10m", pausePendingIntent)
+        }
+
+        return builder
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPendingIntent)
             .build()
     }

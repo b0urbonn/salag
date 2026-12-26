@@ -179,18 +179,14 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
       AiEngineMode.offline => (
           icon: 'wifi-off',
           title: 'Offline Rules',
-          subtitle: isTl
-              ? 'PH scam rules, Link X-Ray at deepfake face check — laging handa.'
-              : 'PH scam rules, Link X-Ray & deepfake photo scan — always ready.',
+          subtitle: isTl ? 'Laging handa · 0 KB' : 'Instant rules · Zero net',
           badge: isTl ? '0 KB Net' : 'Zero Net',
           badgeTone: GuardiaTone.success,
         ),
       AiEngineMode.local => (
           icon: 'cpu',
           title: 'On-Device AI',
-          subtitle: isTl
-              ? 'LiteRT-LM models na tumatakbo nang pribado sa phone mo.'
-              : 'Local LiteRT-LM models running privately on your phone.',
+          subtitle: isTl ? 'Lokal sa phone mo' : 'Private local models',
           badge: _downloaded.isEmpty
               ? (isTl ? '0 naka-install' : '0 installed')
               : '${_downloaded.length} ${isTl ? 'handa' : 'ready'}',
@@ -201,9 +197,7 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
       AiEngineMode.cloud => (
           icon: 'cloud',
           title: 'Cloud Gemini',
-          subtitle: isTl
-              ? 'Sarili mong Google Gemini API key (Text & Vision).'
-              : 'Your own Google Gemini API key for Text & Vision chat.',
+          subtitle: isTl ? 'Live streaming · BYOK' : 'Live streaming · BYOK',
           badge: isCloudReady
               ? (isTl ? 'Handa' : 'Ready')
               : (isTl ? 'I-setup' : 'Set Up'),
@@ -1511,8 +1505,8 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
               const SizedBox(height: 10),
               Text(
                 isTl
-                    ? 'Auto-fallback: gemini-2.5-flash → 2.5-flash-lite → 2.0-flash'
-                    : 'Auto-fallback: gemini-2.5-flash → 2.5-flash-lite → 2.0-flash',
+                    ? 'Live SSE streaming · Auto-fallback: gemini-2.5-flash → 2.5-flash-lite → 2.0-flash → 2.0-flash-lite'
+                    : 'Live SSE streaming · Auto-fallback: gemini-2.5-flash → 2.5-flash-lite → 2.0-flash → 2.0-flash-lite',
                 style: AppTypography.monoSmall.copyWith(
                   fontSize: 11,
                   color: palette.muted,

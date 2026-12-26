@@ -8,7 +8,7 @@ If you discover a security vulnerability, privacy leak, permission regression, c
 
 Please include:
 
-- Guardia version (from Settings or `pubspec.yaml`, e.g., `1.2.0+11`)
+- Guardia version and flavor (from Settings or `pubspec.yaml`, e.g., `1.3.0+13 (play)` or `1.3.0+13 (direct)`)
 - Android version and device model
 - Clear reproduction steps or a minimal proof of concept
 - For scam detection bypasses, an **anonymized** sample text (redact all real names, mobile numbers, OTPs, and account numbers)
@@ -19,11 +19,14 @@ For routine new Philippine or international scam texts that do not involve an ap
 
 Guardia is engineered so core protection operates **100% offline** with **zero Guardia backend servers**, **zero accounts**, **zero ads**, and **zero telemetry**:
 
-- **100% Offline Core Protection:** Text Scam Check (Rules v2.1.0 — 24 weighted rules, 110 official domains, 75 brands), Link X-Ray, Protected Default SMS (`ROLE_SMS`), Offline CallBlock v2 (`ROLE_CALL_SCREENING`, `<1 ms` local screening, zero fake logs), Video Call Deepfake Guard (`CallGuardService`), 10-scenario Emergency Rescue Kit, 20 PH Playbooks / 34 Spotter drills, and Zero-PII Warning Cards never open a network connection.
-- **Web Guard Local DNS-Only `VpnService` Boundary (`GuardiaWebGuardVpnService`):** Routes **only** local DNS packets (`10.111.222.2/32`) to an on-device TUN loopback to sinkhole custom domains (`*.domain`), Illegal Gambling & Scatter, Scam & Burner DGA/TLD (110 official PH domains always exempt), and Focus/Distraction packs. Non-DNS traffic never enters the TUN interface. Operates with **zero remote VPN servers**, **zero traffic logging**, **zero browsing data uploaded**, **zero ad manipulation**, and **zero `AccessibilityService`** — gated behind a prominent in-app privacy disclosure, Android's system VPN consent prompt, and an ongoing `FOREGROUND_SERVICE_SPECIAL_USE` notification with 1-tap Stop.
+- **100% Offline Core Protection:** Text Scam Check (Rules v2.1.0 — 24 weighted rules, 110 official domains, 75 brands), Phone Adware & Auto-Install Cleaner (`OemAdwareScanner.kt`), Link X-Ray, Protected Default SMS (`ROLE_SMS`), Offline CallBlock v2 (`ROLE_CALL_SCREENING`, `<1 ms` local screening, zero fake logs), Video Call Deepfake Guard (`CallGuardService`), 10-scenario Emergency Rescue Kit, 20 PH Playbooks / 34 Spotter drills, and Zero-PII Warning Cards never open a network connection.
+- **Upgraded Web Guard Local DNS-Only `VpnService` Boundary (`GuardiaWebGuardVpnService` + `WebGuardRulePacks.kt`):** Routes **only** local DNS packets (`10.111.222.2/32`) to an on-device TUN loopback using an `O(labels)` suffix-walk HashSet matcher (`~4.4 µs/query` across up to 28,432 rules), returning `0.0.0.0` / `::` 60s TTL fail-fast sinkhole answers with debounced counter flushes. Supports the **OEM Auto-Installer & Bloatware Shield** (`141` roots), **Pop-Up Adware & Malvertising Shield** (`219` roots), Illegal Gambling & Scatter, Scam & Burner DGA/TLD (all **110 official PH domains & PH payment gateways** always exempt), Focus/Distraction packs, custom domains (`*.domain`), Allowlist, Quick Pause (`5m`/`15m` + notification `Pause 10m`/`Resume`), Live DNS & Android Private DNS bypass Self-Test, and vendor attribution tags + 1-tap `Allow` inside the local Blocked Log. Non-DNS traffic never enters the TUN interface. Operates with **zero remote VPN servers**, **zero traffic logging**, **zero browsing data uploaded**, and **zero `AccessibilityService`** — gated behind a prominent in-app privacy disclosure, Android's system VPN consent prompt, and an ongoing `FOREGROUND_SERVICE_SPECIAL_USE` notification with 1-tap Stop.
+- **Dual-Flavor Compile-Time Isolation (`play` vs `direct`):** Guardia enforces strict Gradle flavor boundaries (`flavorDimensions += "distribution"`):
+  - **`play` flavor (`app-play-release.aab` / `app-arm64-v8a-play-release.apk`):** Physically excludes `QUERY_ALL_PACKAGES`, `REQUEST_DELETE_PACKAGES`, and `ads_full.txt` (`BuildConfig.ENABLE_FULL_ADBLOCK = false`, `BuildConfig.ENABLE_GHOST_APK_SCAN = false`). Phone Adware & Auto-Install Cleaner uses Play-safe explicit `<queries><package>` entries in `android/app/src/main/AndroidManifest.xml` to inspect ~44 known OEM auto-installers/system ad daemons & common browsers with zero general ad-network blocking and zero broad package enumeration.
+  - **`direct` flavor (`app-arm64-v8a-direct-release.apk`, GitHub / website APK only):** Adds `android/app/src/direct/assets/web_guard/ads_full.txt` (**28,072** balanced Website & In-App Ad/Tracker roots from MIT StevenBlack/hosts + anudeepND/blacklist) and `android/app/src/direct/AndroidManifest.xml` (`QUERY_ALL_PACKAGES` & `REQUEST_DELETE_PACKAGES` strictly for local on-device Deep Ghost/Blank-Icon Adware APK detection and user-confirmed system uninstall prompts). Installed-app metadata and DNS queries **never leave the device** in either flavor.
 - **Strict HTTPS-Only Optional AI Endpoints:** `android.permission.INTERNET` is declared solely for two strictly optional, user-initiated HTTPS/TLS flows:
-  1. **On-Device `.litertlm` Model Downloads (`https://huggingface.co`):** Triggered only when the user manually downloads an open-weight LiteRT-LM brain (Qwen 2.5 1.5B, Gemma 3 1B, Gemma 4 E2B/E4B Vision). Once downloaded, inference executes 100% offline via `com.google.ai.edge.litertlm:litertlm-android:0.21.0`.
-  2. **Opt-In BYOK Cloud Gemini AI (`https://generativelanguage.googleapis.com`):** Disabled by default and gated behind **both** a user-supplied Gemini API key and an explicit privacy consent toggle. Requests travel directly from the device to Google's Gemini REST API with zero Guardia proxy in between.
+  1. **On-Device `.litertlm` Model Downloads (`https://huggingface.co`):** Triggered only when the user manually downloads an open-weight LiteRT-LM brain (Qwen 2.5 1.5B, Gemma 3 1B, Gemma 4 E2B/E4B Vision). Once downloaded, inference executes 100% offline via `com.google.ai.edge.litertlm:litertlm-android:0.21.0` (`GuardiaLlmEngine.kt`).
+  2. **Opt-In BYOK Cloud Gemini AI (`https://generativelanguage.googleapis.com`):** Disabled by default and gated behind **both** a user-supplied Gemini API key and an explicit privacy consent toggle. Supports live SSE token streaming with fast Gemini 2.5 configuration (`thinkingBudget: 0` on conversational turns / `256` on deep scam scans) and de-templated alternating history hygiene. Requests travel directly from the device to Google's Gemini REST API with zero Guardia proxy in between.
 - **BYOK `x-goog-api-key` Header Hygiene:** In `lib/core/ai/gemini_cloud_client.dart`, the user's Gemini API key is passed exclusively via the `x-goog-api-key` HTTP request header — never in URL query strings, never written to debug logs, and never echoed back in error messages.
 - **No Cloud or Device-to-Device Backup Leakage:** `android:allowBackup="false"` and `android:dataExtractionRules="@xml/data_extraction_rules"` disable both Google Drive Auto Backup and Android 12+ device-to-device (D2D) transfers so local SMS scan history, Web Guard lists/blocked log, CallBlock rules, chat history, and optional keys/tokens are never silently backed up or copied off the device.
 - **Zero `READ_CALL_LOG` Permission:** Offline CallBlock v2 uses Android's `CallScreeningService` (`ROLE_CALL_SCREENING`, API 29+) without requesting `READ_CALL_LOG`, `WRITE_CALL_LOG`, or `PROCESS_OUTGOING_CALLS`.
@@ -31,21 +34,32 @@ Guardia is engineered so core protection operates **100% offline** with **zero G
 - **AI-Generated Content Safeguards:** Every AI assistant bubble shows its exact provenance (`Offline`, `On-Device`, or `Cloud · Gemini`) and includes a Play-compliant in-app **Flag AI** feedback + optional user-initiated email handoff control.
 - **Explicit External Browser Handoff:** Actions such as **Check on VirusTotal** or opening official directory links invoke `Intent.ACTION_VIEW` for `https://` URLs only when tapped by the user.
 
-## Independently Auditing the Release APK (Permission Allowlist)
+## Independently Auditing Release APKs (Permission & Flavor Allowlist)
 
-Anyone can inspect the exact merged permissions of a compiled Guardia release APK with Android SDK `aapt2`:
+Anyone can inspect the exact merged permissions and bundled assets of a compiled Guardia release APK with Android SDK `aapt2`:
 
 ```bash
-aapt2 dump permissions build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+# Audit Play flavor APK
+aapt2 dump permissions build/app/outputs/flutter-apk/app-arm64-v8a-play-release.apk
+
+# Audit Direct flavor APK
+aapt2 dump permissions build/app/outputs/flutter-apk/app-arm64-v8a-direct-release.apk
 ```
 
-Automated **allowlist** verification (exits non-zero if any unauthorized permission — such as `READ_CALL_LOG`, `ACCESS_FINE_LOCATION`, `RECORD_AUDIO`, `CAMERA`, `QUERY_ALL_PACKAGES`, or `AD_ID` — enters the release APK):
+Automated **allowlist** verification for BOTH `play` (default, strict zero `QUERY_ALL_PACKAGES`, zero `REQUEST_DELETE_PACKAGES`, zero `ads_full.txt`) and `direct` (`--direct` flag adds only `QUERY_ALL_PACKAGES` and `REQUEST_DELETE_PACKAGES`):
 
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
 
-APK="${1:-build/app/outputs/flutter-apk/app-arm64-v8a-release.apk}"
+FLAVOR="play"
+if [ "${1:-}" = "--direct" ]; then
+  FLAVOR="direct"
+  shift
+fi
+
+DEFAULT_APK="build/app/outputs/flutter-apk/app-arm64-v8a-${FLAVOR}-release.apk"
+APK="${1:-$DEFAULT_APK}"
 
 ALLOWED_PERMISSIONS=(
   "android.permission.INTERNET"
@@ -63,10 +77,17 @@ ALLOWED_PERMISSIONS=(
   "ph.pixel6.hinto_muna.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 )
 
+if [ "$FLAVOR" = "direct" ]; then
+  ALLOWED_PERMISSIONS+=(
+    "android.permission.QUERY_ALL_PACKAGES"
+    "android.permission.REQUEST_DELETE_PACKAGES"
+  )
+fi
+
 # Note: BIND_VPN_SERVICE (GuardiaWebGuardVpnService) and BIND_SCREENING_SERVICE
 # (GuardiaCallScreeningService) are service-level android:permission attributes
 # enforced by Android on system binding — not <uses-permission> declarations.
-# BIND_ACCESSIBILITY_SERVICE is NEVER declared.
+# BIND_ACCESSIBILITY_SERVICE is NEVER declared in any flavor.
 
 FOUND="$(aapt2 dump permissions "$APK" | sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" | sort -u)"
 
@@ -81,16 +102,23 @@ while IFS= read -r perm; do
     fi
   done
   if [ "$allowed" -eq 0 ]; then
-    echo "FAIL: Unauthorized permission found in release APK: $perm"
+    echo "FAIL: Unauthorized permission found in ${FLAVOR} APK: $perm"
     unexpected=1
   fi
 done <<< "$FOUND"
+
+if [ "$FLAVOR" = "play" ]; then
+  if unzip -l "$APK" | grep -q "assets/web_guard/ads_full.txt"; then
+    echo "FAIL: Direct-only ads_full.txt leaked into play flavor APK!"
+    unexpected=1
+  fi
+fi
 
 if [ "$unexpected" -ne 0 ]; then
   exit 1
 fi
 
-echo "PASS: Release APK matches Guardia's strict permission allowlist (zero READ_CALL_LOG, location, mic, camera, AccessibilityService, or ad ID)."
+echo "PASS: ${FLAVOR} APK matches Guardia v1.3.0 strict permission & asset allowlist (zero READ_CALL_LOG, location, mic, camera, AccessibilityService, or ad ID)."
 ```
 
 ## Scope & Honest Disclaimer
@@ -99,7 +127,7 @@ Guardia is an **automated second opinion**, not a 100% guarantee of safety or le
 
 - Novel phishing domains, hijacked legitimate accounts, social-engineering chats without known cues, spoofed caller IDs, or subtle deepfake calls can score **Low Risk** or **Natural** (false negatives).
 - Legitimate messages containing shortened links or urgent wording, or low-light/compressed video frames, can occasionally trigger warnings (false positives).
-- Generative AI explanations (whether On-Device LiteRT-LM or optional BYOK Cloud Gemini) can make mistakes; use the in-app **Flag / Report** button if an AI response looks wrong.
+- Generative AI explanations (whether On-Device LiteRT-LM or optional BYOK Cloud Gemini) can make mistakes; use the in-app **Flag AI** button if an AI response looks wrong.
 - Never rely solely on an automated score before sending money, sharing an OTP/MPIN, or entering credentials. Always verify directly inside the official bank, e-wallet, courier, or government app, or call a trusted hotline you already know.
 
 ---

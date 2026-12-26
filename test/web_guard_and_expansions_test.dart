@@ -16,6 +16,7 @@ import 'package:hinto_muna/core/storage/local_store.dart';
 import 'package:hinto_muna/screens/emergency_rescue_screen.dart';
 import 'package:hinto_muna/screens/guardia_home_screen.dart';
 import 'package:hinto_muna/screens/learn_history_screen.dart';
+import 'package:hinto_muna/screens/phone_adware_guard_screen.dart';
 import 'package:hinto_muna/screens/scam_spotter_screen.dart';
 import 'package:hinto_muna/screens/web_guard_screen.dart';
 import 'package:hinto_muna/theme/app_theme.dart';
@@ -24,39 +25,115 @@ class _FakeWebGuardBridge extends AndroidBridge {
   bool running = false;
   bool vpnPermissionGranted = false;
   bool denyNextStart = false;
+  bool directEdition = false;
+  int pauseUntilEpochMs = 0;
   int startCalls = 0;
   int stopCalls = 0;
   int syncCalls = 0;
   int clearLogCalls = 0;
+  int pauseCalls = 0;
+  int selfTestCalls = 0;
   List<String> lastCustomDomains = const [];
   List<String> lastGamblingDomains = const [];
   List<String> lastFocusDomains = const [];
   List<String> lastAllowlistDomains = const [];
   bool lastBlockGamblingPack = false;
   bool lastBlockScamDgaPack = false;
+  bool lastBlockAutoInstallPack = false;
+  bool lastBlockMalvertisingPack = false;
+  bool lastBlockAdsTrackersPack = false;
   String? dialedNumber;
+  String? lastSettingsTarget;
+  String? lastSettingsPackage;
+  String? lastUninstallPackage;
+
+  WebGuardDnsSelfTestResult selfTestResult = const WebGuardDnsSelfTestResult(
+    status: 'active',
+    intercepted: true,
+    privateDnsActive: false,
+    activeRuleCount: 400,
+  );
+
+  OemAdwareScanResult oemScanResult = const OemAdwareScanResult(
+    manufacturer: 'Xiaomi',
+    brand: 'POCO',
+    model: 'POCO X6',
+    brandFamily: 'xiaomi',
+    deepScanSupported: true,
+    distributionChannel: 'direct',
+    detectedApps: [
+      DetectedAdwareApp(
+        packageName: 'com.fake.ghost.cleaner',
+        displayName: '(Hidden / Blank App Name)',
+        vendor: 'Sideloaded APK',
+        category: 'ghost_adware',
+        note: 'Invisible or blank app name — classic hidden pop-up adware trait',
+        isEnabled: true,
+        isSystemApp: false,
+        riskFlags: ['blank_name', 'hidden_icon', 'sideloaded', 'overlay_perm'],
+      ),
+      DetectedAdwareApp(
+        packageName: 'com.miui.msa.global',
+        displayName: 'MIUI System Ads (MSA)',
+        vendor: 'Xiaomi / POCO',
+        category: 'oem_ad_engine',
+        note: 'Core system ad-delivery daemon across MIUI/HyperOS',
+        isEnabled: true,
+        isSystemApp: true,
+        riskFlags: ['oem_ad_engine'],
+      ),
+    ],
+    installedBrowsers: [
+      InstalledBrowserEntry(
+        packageName: 'com.android.chrome',
+        displayName: 'Google Chrome',
+      ),
+    ],
+  );
 
   List<WebGuardLogEntry> logs = [
     WebGuardLogEntry(
       domain: 'scatter88.xyz',
       reason: 'gambling',
+      vendor: 'Illegal Gambling / Scatter',
       timestamp: DateTime.now().subtract(const Duration(minutes: 2)),
+    ),
+    WebGuardLogEntry(
+      domain: 'ignite.digitalturbine.com',
+      reason: 'auto_install',
+      vendor: 'Digital Turbine Auto-Installer',
+      timestamp: DateTime.now().subtract(const Duration(minutes: 4)),
     ),
     WebGuardLogEntry(
       domain: 'h92hk2hek.com',
       reason: 'scam_dga',
+      vendor: 'Scam / Burner Domain',
       timestamp: DateTime.now().subtract(const Duration(minutes: 5)),
     ),
   ];
 
   @override
   Future<WebGuardStatus> getWebGuardStatus() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final paused = pauseUntilEpochMs > now;
     return WebGuardStatus(
       isRunning: running,
       vpnPermissionGranted: vpnPermissionGranted,
       blockedCount: logs.length,
       activeRuleCount:
-          lastCustomDomains.length + lastGamblingDomains.length + lastFocusDomains.length,
+          lastCustomDomains.length +
+          lastGamblingDomains.length +
+          lastFocusDomains.length +
+          (lastBlockAutoInstallPack ? 141 : 0) +
+          (lastBlockMalvertisingPack ? 219 : 0) +
+          (directEdition && lastBlockAdsTrackersPack ? 28072 : 0),
+      isPaused: paused,
+      pauseUntilEpochMs: paused ? pauseUntilEpochMs : 0,
+      fullAdBlockAvailable: directEdition,
+      distributionChannel: directEdition ? 'direct' : 'play',
+      autoInstallRuleCount: 141,
+      malvertisingRuleCount: 219,
+      adsFullRuleCount: directEdition ? 28072 : 0,
     );
   }
 
@@ -94,6 +171,10 @@ class _FakeWebGuardBridge extends AndroidBridge {
     required List<String> allowlistDomains,
     required bool blockGamblingPack,
     required bool blockScamDgaPack,
+    bool blockAutoInstallPack = true,
+    bool blockMalvertisingPack = true,
+    bool blockAdsTrackersPack = false,
+    int? pauseUntilEpochMs,
   }) async {
     syncCalls += 1;
     lastCustomDomains = List<String>.of(customDomains);
@@ -102,6 +183,50 @@ class _FakeWebGuardBridge extends AndroidBridge {
     lastAllowlistDomains = List<String>.of(allowlistDomains);
     lastBlockGamblingPack = blockGamblingPack;
     lastBlockScamDgaPack = blockScamDgaPack;
+    lastBlockAutoInstallPack = blockAutoInstallPack;
+    lastBlockMalvertisingPack = blockMalvertisingPack;
+    lastBlockAdsTrackersPack = blockAdsTrackersPack;
+    if (pauseUntilEpochMs != null) {
+      this.pauseUntilEpochMs = pauseUntilEpochMs;
+    }
+    return true;
+  }
+
+  @override
+  Future<WebGuardStatus> pauseWebGuard(int durationMinutes) async {
+    pauseCalls += 1;
+    pauseUntilEpochMs = durationMinutes > 0
+        ? DateTime.now()
+            .add(Duration(minutes: durationMinutes))
+            .millisecondsSinceEpoch
+        : 0;
+    return getWebGuardStatus();
+  }
+
+  @override
+  Future<WebGuardDnsSelfTestResult> runWebGuardDnsSelfTest() async {
+    selfTestCalls += 1;
+    return selfTestResult;
+  }
+
+  @override
+  Future<OemAdwareScanResult> scanOemAdwarePackages() async {
+    return oemScanResult;
+  }
+
+  @override
+  Future<bool> openAndroidSettingsTarget(
+    String target, {
+    String? packageName,
+  }) async {
+    lastSettingsTarget = target;
+    lastSettingsPackage = packageName;
+    return true;
+  }
+
+  @override
+  Future<bool> requestUninstallPackage(String packageName) async {
+    lastUninstallPackage = packageName;
     return true;
   }
 
@@ -305,12 +430,15 @@ void main() {
           200,
           scrollable: find.byType(Scrollable).first,
         );
-        final focusSwitch = find.byType(Switch).last;
-        await tester.tap(focusSwitch);
+        await tester.ensureVisible(focusLockTitle);
+        await tester.tap(focusLockTitle);
         await _pumpFrames(tester, ms: 250);
 
         // Scroll back to top & try turning off Web Guard -> triggers Focus Lock countdown
-        await tester.drag(find.byType(Scrollable).first, const Offset(0, 600));
+        tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position
+            .jumpTo(0);
         await _pumpFrames(tester, ms: 250);
         await tester.tap(find.byType(Switch).first);
         await _pumpFrames(tester, ms: 200);
@@ -370,6 +498,142 @@ void main() {
       expect(find.byType(WebGuardScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'v1.3.0 Dual-Flavor gating hides full ad blocker on Play edition, unlocks on Direct, supports Pause, DNS Self-Test & 1-tap Log Allow',
+      (tester) async {
+        // 1. Play Edition: full general ad-blocker toggle MUST be hidden
+        final playBridge = _FakeWebGuardBridge()..directEdition = false;
+        await tester.pumpWidget(
+          _wrapScreen(
+            WebGuardScreen(
+              settings: const AppSettings(),
+              store: LocalStore(),
+              androidBridge: playBridge,
+              focusLockDurationSeconds: 1,
+            ),
+          ),
+        );
+        await _pumpFrames(tester);
+        await tester.tap(find.text('Packs'));
+        await _pumpFrames(tester, ms: 250);
+
+        expect(find.text('OEM Auto-Installer & Bloat Shield'), findsOneWidget);
+        expect(find.text('Pop-Up Adware & Malvertising Shield'), findsOneWidget);
+        expect(find.text('Full Website & In-App Ad Blocker'), findsNothing);
+        expect(playBridge.lastBlockAdsTrackersPack, isFalse);
+
+        // 2. Direct Edition: full 28,000+ Ad Blocker toggle appears & syncs, plus Pause, DNS Self-Test & 1-tap Allow
+        final directBridge = _FakeWebGuardBridge()
+          ..directEdition = true
+          ..running = true
+          ..vpnPermissionGranted = true
+          ..selfTestResult = const WebGuardDnsSelfTestResult(
+            status: 'private_dns_bypass',
+            intercepted: false,
+            privateDnsActive: true,
+            privateDnsHost: 'dns.google',
+            activeRuleCount: 28432,
+          );
+        await tester.pumpWidget(
+          _wrapScreen(
+            WebGuardScreen(
+              settings: const AppSettings(),
+              store: LocalStore(),
+              androidBridge: directBridge,
+              focusLockDurationSeconds: 1,
+            ),
+          ),
+        );
+        await _pumpFrames(tester);
+
+        // Tap Test Shield -> displays Private DNS bypass banner with Network Settings CTA
+        await tester.tap(find.text('Test Shield'));
+        await _pumpFrames(tester, ms: 250);
+        expect(directBridge.selfTestCalls, 1);
+        expect(find.text('Bypassed by Android Private DNS'), findsOneWidget);
+        await tester.tap(find.text('Open Network & Private DNS Settings'));
+        await _pumpFrames(tester, ms: 150);
+        expect(directBridge.lastSettingsTarget, 'private_dns');
+
+        // Tap Pause 5m -> shows Paused until banner & Resume now
+        await tester.tap(find.text('Pause 5m'));
+        await _pumpFrames(tester, ms: 250);
+        expect(directBridge.pauseCalls, 1);
+        expect(find.text('Resume now'), findsOneWidget);
+        await tester.tap(find.text('Resume now'));
+        await _pumpFrames(tester, ms: 250);
+        expect(directBridge.pauseCalls, 2);
+
+        // Packs tab -> Full Website & In-App Ad Blocker IS visible on Direct
+        await tester.tap(find.text('Packs'));
+        await _pumpFrames(tester, ms: 250);
+        expect(find.text('Full Website & In-App Ad Blocker'), findsOneWidget);
+        expect(directBridge.lastBlockAdsTrackersPack, isTrue);
+
+        // Log tab -> shows vendor tag + 1-tap Allow adds domain to allowlist
+        await tester.tap(find.text('Log'));
+        await _pumpFrames(tester, ms: 250);
+        expect(find.textContaining('Digital Turbine Auto-Installer'), findsOneWidget);
+        await tester.tap(find.text('Allow').first);
+        await _pumpFrames(tester, ms: 250);
+        expect(directBridge.lastAllowlistDomains, contains('scatter88.xyz'));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'PhoneAdwareGuardScreen renders ghost APKs, OEM auto-installers, 3-step audit & brand guide at 200% font scale',
+      (tester) async {
+        final bridge = _FakeWebGuardBridge()..directEdition = true;
+        await tester.pumpWidget(
+          _wrapScreen(
+            PhoneAdwareGuardScreen(
+              settings: const AppSettings(),
+              androidBridge: bridge,
+            ),
+            textScale: 2.0,
+          ),
+        );
+        await _pumpFrames(tester, ms: 400);
+
+        expect(find.text('Adware & Auto-Install Guard'), findsOneWidget);
+        expect(find.text('(Hidden / Blank App Name)'), findsOneWidget);
+        expect(find.text('MIUI System Ads (MSA)'), findsOneWidget);
+
+        // Tap Uninstall on ghost APK -> triggers requestUninstallPackage
+        final uninstallBtn = find.text('Uninstall');
+        await tester.scrollUntilVisible(
+          uninstallBtn,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(uninstallBtn);
+        await _pumpFrames(tester, ms: 200);
+        expect(bridge.lastUninstallPackage, 'com.fake.ghost.cleaner');
+
+        // Scroll to 3-step audit -> tap Display over other apps shortcut
+        final overlayRow = find.text('1. Display over other apps');
+        await tester.scrollUntilVisible(
+          overlayRow,
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(overlayRow);
+        await _pumpFrames(tester, ms: 200);
+        expect(bridge.lastSettingsTarget, 'overlay');
+
+        // Scroll to Xiaomi/POCO Brand Ad-Kill Playbook
+        final msaGuide = find.textContaining('Revoke MSA');
+        await tester.scrollUntilVisible(
+          msaGuide,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(msaGuide, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('Emergency Rescue (10), Learn Hub (20/7/43) & Scam Spotter (34)', () {
@@ -495,6 +759,24 @@ void main() {
       );
       expect(missedHeader, findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    test('WebGuardStatus keeps supportUrl isolated to Direct edition only', () {
+      final playStatus = WebGuardStatus.fromMap(const {
+        'distributionChannel': 'play',
+        'fullAdBlockAvailable': false,
+        'supportUrl': '',
+      });
+      expect(playStatus.isDirectEdition, isFalse);
+      expect(playStatus.supportUrl, isEmpty);
+
+      final directStatus = WebGuardStatus.fromMap(const {
+        'distributionChannel': 'direct',
+        'fullAdBlockAvailable': true,
+        'supportUrl': 'https://buymeacoffee.com/b0urbon',
+      });
+      expect(directStatus.isDirectEdition, isTrue);
+      expect(directStatus.supportUrl, 'https://buymeacoffee.com/b0urbon');
     });
   });
 }

@@ -2,10 +2,24 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Salag (Live Hot Reload)",
+      "name": "Guardia — Direct (Full Ad Blocker)",
       "request": "launch",
       "type": "dart",
       "program": "lib/main.dart",
+      "args": ["--flavor", "direct"],
+      "env": {
+        "JAVA_HOME": "/opt/homebrew/opt/openjdk@17",
+        "ANDROID_HOME": "${env:HOME}/Library/Android/sdk",
+        "ANDROID_SDK_ROOT": "${env:HOME}/Library/Android/sdk",
+        "GRADLE_USER_HOME": "${env:HOME}/.gradle-local"
+      }
+    },
+    {
+      "name": "Guardia — Play (Google Play Edition)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "args": ["--flavor", "play"],
       "env": {
         "JAVA_HOME": "/opt/homebrew/opt/openjdk@17",
         "ANDROID_HOME": "${env:HOME}/Library/Android/sdk",

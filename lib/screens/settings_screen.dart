@@ -44,6 +44,7 @@ class SettingsScreen extends StatefulWidget {
     this.onOpenChat,
     this.onOpenLearn,
     this.onOpenWebGuard,
+    this.onOpenAdwareGuard,
     this.webGuardActive,
     this.webGuardBlockedCount = 0,
     this.showBackButton = false,
@@ -62,6 +63,7 @@ class SettingsScreen extends StatefulWidget {
   final VoidCallback? onOpenChat;
   final VoidCallback? onOpenLearn;
   final VoidCallback? onOpenWebGuard;
+  final VoidCallback? onOpenAdwareGuard;
   final bool? webGuardActive;
   final int webGuardBlockedCount;
   final bool showBackButton;
@@ -842,8 +844,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                                                         : 'Active · On-device DNS filter');
                                               })()
                                             : (isTl
-                                                ? 'I-block ang nakaka-distract, sugal, at scam sites offline'
-                                                : 'Block distracting, gambling & scam websites on-device'),
+                                                ? 'Sites, pop-ups at scams'
+                                                : 'Sites, pop-ups & scams'),
                                         trailing: _statusPill(
                                           palette,
                                           label: (widget.webGuardActive ??
@@ -855,6 +857,25 @@ class _SettingsScreenState extends State<SettingsScreen>
                                         ),
                                         stackTrailingOnLargeText: true,
                                         onTap: widget.onOpenWebGuard!,
+                                      ),
+                                    ],
+                                    if (widget.onOpenAdwareGuard != null) ...[
+                                      const _InsetDivider(),
+                                      _SettingsActionRow(
+                                        iconName: 'shield-search',
+                                        iconTone: GuardiaTone.warning,
+                                        title: isTl
+                                            ? 'Adware Cleaner'
+                                            : 'Adware Cleaner',
+                                        subtitle: isTl
+                                            ? 'OEM bloat at pop-up apps'
+                                            : 'OEM bloat & pop-up apps',
+                                        trailing: PixelIcon(
+                                          'chevron-right',
+                                          size: 16,
+                                          color: palette.muted,
+                                        ),
+                                        onTap: widget.onOpenAdwareGuard!,
                                       ),
                                     ],
                                     if (widget.onOpenChat != null) ...[
@@ -1126,8 +1147,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                                             ? 'Scam Playbooks at Spotter Quiz'
                                             : 'Learn & Scam Spotter',
                                         subtitle: isTl
-                                            ? 'Mga modus sa Pilipinas at 60s scam drill'
-                                            : 'Common PH scam playbooks & 60s Spotter drill',
+                                            ? '20 gabay · 34 drills'
+                                            : '20 playbooks · 34 drills',
                                         trailing: PixelIcon(
                                           'chevron-right',
                                           size: 16,
@@ -1144,8 +1165,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           ? 'Opisyal na Direktoryo at Hotlines'
                                           : 'Directory & Hotlines',
                                       subtitle: isTl
-                                          ? '16 verified PH domains, CICC 1326, PNP-ACG, GCash'
-                                          : '16 verified PH domains, CICC 1326, PNP-ACG, GCash',
+                                          ? '43 PH hotlines at domains'
+                                          : '43 PH hotlines & domains',
                                       trailing: PixelIcon(
                                         'chevron-right',
                                         size: 16,
@@ -1161,8 +1182,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           ? 'Paano Gumagana ang Guardia'
                                           : 'How Guardia Works',
                                       subtitle: isTl
-                                          ? 'Text check, SMS inbox, Call Guard, at AI chat'
-                                          : 'Text checks, SMS inbox, Call Guard, and AI chat',
+                                          ? 'Gabay sa lahat ng features'
+                                          : 'Quick guide to all features',
                                       trailing: PixelIcon(
                                         'chevron-right',
                                         size: 16,
@@ -1242,6 +1263,34 @@ class _SettingsScreenState extends State<SettingsScreen>
                                       ),
                                       onTap: () => _showContactSheet(isTl),
                                     ),
+                                    if (_webGuardStatus.isDirectEdition &&
+                                        _webGuardStatus
+                                            .supportUrl.isNotEmpty) ...[
+                                      const _InsetDivider(),
+                                      _SettingsActionRow(
+                                        iconName: 'heart',
+                                        iconTone: GuardiaTone.warning,
+                                        title: isTl
+                                            ? 'Suportahan ang Guardia'
+                                            : 'Support Guardia',
+                                        subtitle: isTl
+                                            ? 'Optional lang · walang ma-uunlock, tulong sa maintenance'
+                                            : 'Optional · unlocks nothing, helps maintain the app',
+                                        trailing: PixelIcon(
+                                          'external-link',
+                                          size: 16,
+                                          color: palette.muted,
+                                        ),
+                                        onTap: () => _openExternalLink(
+                                          _webGuardStatus.supportUrl,
+                                          fallbackCopyText:
+                                              _webGuardStatus.supportUrl,
+                                          fallbackToast: isTl
+                                              ? 'Nakopya ang support link.'
+                                              : 'Support link copied.',
+                                        ),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "builtOn": "2026-12-26",
+  "license": "MIT",
+  "packs": {
+    "autoinstall": {
+      "file": "autoinstall.txt",
+      "count": 141,
+      "sha256": "7d90c1c66651b806288462684f6c37ca5bb446db1b68992b1f07c8ea7ec15e33"
+    },
+    "malvertising": {
+      "file": "malvertising.txt",
+      "count": 219,
+      "sha256": "4e25a92b7e8791c2e8a578b283be6aef97d9f5571ca088e8a5630eae7341e660"
+    }
+  },
+  "sources": [
+    {
+      "name": "stevenblack_hosts",
+      "license": "MIT",
+      "attribution": "StevenBlack/hosts (MIT License)"
+    },
+    {
+      "name": "anudeepnd_adservers",
+      "license": "MIT",
+      "attribution": "anudeepND/blacklist (MIT License)"
+    }
+  ]
+}

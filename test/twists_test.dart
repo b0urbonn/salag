@@ -205,7 +205,7 @@ void main() {
     await tester.tap(find.text('Back'));
     await _pumpFrames(tester);
 
-    final learnRow = find.text('Learn & Scam Spotter');
+    final learnRow = find.text('Learn & Spotter');
     await tester.scrollUntilVisible(
       learnRow,
       250,

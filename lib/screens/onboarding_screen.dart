@@ -316,13 +316,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           context,
           palette: palette,
           stage: const _TourFeatureStage(iconName: 'phone-off'),
-          eyebrow: 'CALL GUARD',
+          eyebrow: 'CALLBLOCK',
           title: strings.isTaglish
-              ? 'Proteksyon sa pekeng tawag'
-              : 'Call Guard & Verification',
+              ? 'Offline CallBlock sa scam calls'
+              : 'Offline CallBlock Protection',
           description: strings.isTaglish
-              ? 'Maging alerto laban sa impostor na "bangko" o "bagong number" na kamag-anak gamit ang mabilis na callback drills at opisyal na PH hotlines.'
-              : 'Stay sharp against urgent impostor calls and voice-cloning scams with quick identity checks, emergency rescue playbooks, and verified PH hotlines.',
+              ? 'Tahimikin nang 100% offline ang scam numbers, wildcard prefixes (0917555*), high-risk scam country codes (+855/+95), at hidden caller IDs — walang READ_CALL_LOG.'
+              : 'Silence scam callers, wildcard prefixes (0917555*), high-risk scam country codes (+855/+95), and hidden caller IDs 100% offline — with zero READ_CALL_LOG.',
         ),
       _featureDeepfakeStep => _buildFeatureTourPage(
           context,
@@ -340,13 +340,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           context,
           palette: palette,
           stage: const _TourFeatureStage(iconName: 'globe'),
-          eyebrow: 'WEB GUARD',
+          eyebrow: 'WEB GUARD & ADWARE',
           title: strings.isTaglish
-              ? 'Web Guard at Link X-Ray'
-              : 'Web Guard & Link X-Ray',
+              ? 'Web Guard at Adware Cleaner'
+              : 'Web Guard & Adware Cleaner',
           description: strings.isTaglish
-              ? 'Hinihimay offline ang kahina-hinalang URL para mabisto ang pekeng GCash, Maya, bangko, at courier domain bago ka mag-click.'
-              : 'Dissects suspicious links offline before you tap — exposing lookalike GCash, Maya, bank, and courier phishing domains with zero clicks.',
+              ? 'Harang sa device ang OEM auto-installers, pop-up adware, scatter/gambling, at burner scam links — plus Phone Adware Cleaner at zero-click Link X-Ray.'
+              : 'Block OEM auto-installers, pop-up malvertising, gambling, and burner scam domains locally — paired with Phone Adware Cleaner and zero-click Link X-Ray.',
         ),
       _featureAiChatStep => _buildFeatureTourPage(
           context,
@@ -354,11 +354,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           stage: const _TourFeatureStage(iconName: 'cpu-ai'),
           eyebrow: 'GUARDIA AI CHAT',
           title: strings.isTaglish
-              ? 'Offline, Local, o Cloud AI'
-              : 'Private AI Scam Assistant',
+              ? 'Natural na Taglish / English AI'
+              : 'Conversational AI Scam Guard',
           description: strings.isTaglish
-              ? 'I-forward ang text o mag-attach ng screenshot sa chat para ipa-analyze at ipa-explain. Pumili ng Offline, On-Device brain, o Cloud Gemini.'
-              : 'Forward suspicious texts or attach screenshots straight into chat to analyze and explain them — powered by Offline rules, On-Device AI, or optional Cloud Gemini.',
+              ? 'Makipag-usap nang natural, mag-paste ng text, o mag-attach ng screenshot — pumili ng Offline, On-Device brain, o live-streaming Cloud Gemini.'
+              : 'Chat naturally in English or Taglish, paste suspicious texts, or attach screenshots — powered by Offline rules, On-Device brains, or live-streaming Cloud Gemini.',
         ),
       _comfortStep => _buildComfortStep(context, palette, strings),
       _liveScanStep => _buildLiveScanStep(context, palette, strings),

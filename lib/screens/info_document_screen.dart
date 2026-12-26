@@ -59,8 +59,8 @@ class InfoDocumentScreen extends StatelessWidget {
 
   String get _heroMeta => switch (type) {
         InfoDocType.howItWorks => _isTaglish
-            ? 'Lahat ng pangunahing scam check, SMS guard, Link X-Ray, at deepfake scan ay tumatakbo offline sa phone mo — na may opsyonal na Local o Cloud AI chat.'
-            : 'Core scam checks, SMS Guard, Link X-Ray, and video deepfake scans run directly on your phone offline — with optional Local or Cloud AI chat.',
+            ? 'Lahat ng core scam check, SMS Guard, CallBlock, Web Guard, Phone Adware Cleaner, Link X-Ray, at deepfake scan ay tumatakbo offline sa phone mo — na may natural na Local o Cloud AI chat.'
+            : 'Core scam checks, SMS Guard, CallBlock, Web Guard, Phone Adware Cleaner, Link X-Ray, and video deepfake scans run directly on your phone — with natural Local or Cloud AI chat.',
         InfoDocType.privacyPolicy => _isTaglish
             ? 'Petsa ng Bisa: ${AppReleaseInfo.effectiveDateTaglish} · Bersyon ${AppReleaseInfo.appVersion}'
             : 'Effective Date: ${AppReleaseInfo.effectiveDateEn} · Version ${AppReleaseInfo.appVersion}',
@@ -236,8 +236,8 @@ class InfoDocumentScreen extends StatelessWidget {
             ? 'Pinagsamang Scam Check at Guardia AI'
             : 'Unified Scam Check & Guardia AI',
         body: isTl
-            ? 'Buksan ang Home o Scam Check tab para mag-paste o mag-share ng kahina-hinalang text, link, o screenshot. Agad sinusuri ng offline PH scam rules at Link X-Ray ang OTP traps at pekeng domain — na may opsyonal na On-Device LiteRT-LM AI brain o BYOK Cloud Gemini chat para sa paliwanag.'
-            : 'Use the Home or Scam Check tab to paste or share any suspicious text, link, or screenshot. Offline Philippine scam rules and Link X-Ray catch OTP traps and fake domains immediately — paired with optional On-Device LiteRT-LM brains or opt-in BYOK Cloud Gemini chat.',
+            ? 'Buksan ang Home o Scam Check tab para mag-chat nang natural sa Taglish o English, mag-paste ng text/link, o mag-attach ng screenshot. Agad sinusuri ng Rules v2.1.0 at Link X-Ray ang OTP traps, gambling spam, at pekeng domain — na may opsyonal na On-Device LiteRT-LM o live-streaming BYOK Cloud Gemini.'
+            : 'Use Home or Scam Check to chat naturally in English or Taglish, paste any suspicious text/link, or attach a screenshot. Offline Rules v2.1.0 and Link X-Ray catch OTP traps, gambling spam, and fake domains immediately — paired with On-Device LiteRT-LM brains or live-streaming BYOK Cloud Gemini.',
       ),
       (
         number: '02',
@@ -260,21 +260,31 @@ class InfoDocumentScreen extends StatelessWidget {
         iconName: 'phone-off',
         title: isTl ? 'Offline CallBlock' : 'Offline CallBlock',
         body: isTl
-            ? 'Sa Calls / CallBlock tab, i-enable nang opsyonal ang Android Call Screening (ROLE_CALL_SCREENING) para tahimikin nang 100% offline ang mga numerong nasa Blocklist mo, nakatagong caller ID, o non-PH international spam — walang READ_CALL_LOG permission at walang server upload.'
-            : 'In the Calls / CallBlock tab, optionally enable Android Call Screening (ROLE_CALL_SCREENING) to silence numbers on your local Blocklist, hidden caller IDs, or non-PH international spam 100% offline — with zero READ_CALL_LOG permission and zero server uploads.',
+            ? 'Sa Calls / CallBlock tab, i-enable nang opsyonal ang Android Call Screening (ROLE_CALL_SCREENING) para tahimikin nang 100% offline ang Blocklist, wildcard prefixes (0917555*), High-Risk Scam Country Codes (+855/+95/+856/+234), nakatagong caller ID, o international spam — walang READ_CALL_LOG permission.'
+            : 'In the Calls / CallBlock tab, optionally enable Android Call Screening (ROLE_CALL_SCREENING) to silence your local Blocklist, wildcard prefixes (0917555*), High-Risk Scam Country Codes (+855/+95/+856/+234), hidden caller IDs, or international spam 100% offline — with zero READ_CALL_LOG permission.',
       ),
       (
         number: '05',
         iconName: 'globe',
         title: isTl
-            ? 'Web Guard (On-Device Website Blocker)'
-            : 'Web Guard (On-Device Website Blocker)',
+            ? 'Web Guard (On-Device DNS Shield)'
+            : 'Web Guard (On-Device DNS Shield)',
         body: isTl
-            ? 'Buksan ang Web Guard mula sa Home o Settings para i-block nang lokal ang mga nakaka-distract na website, PH illegal gambling/scatter domains, at gibberish/burner scam links gamit ang lokal na on-device Android VpnService DNS sinkhole. May Focus Lock (30s wait), sariling Allowlist, at awtomatikong protektado ang 110 opisyal na PH domains — walang remote VPN server at walang browsing history na ina-upload.'
-            : 'Open Web Guard from Home or Settings to block distracting websites, PH illegal gambling/scatter domains, and gibberish/burner scam links locally using an on-device Android VpnService DNS sinkhole. Includes Focus Lock (30s cooldown), personal Allowlist, and automatic protection for 110 official PH domains — with zero remote VPN servers and zero browsing history uploaded.',
+            ? 'Buksan ang Web Guard mula sa Home o Settings para harangin nang lokal ang OEM auto-installers (141 roots), pop-up adware & malvertising (219 roots), PH illegal gambling/scatter, gibberish scam domains, at custom/focus sites gamit ang mabilis na O(labels) local DNS sinkhole (0.0.0.0/:: fail-fast). May Quick Pause (5m/15m), Live DNS & Private DNS Self-Test, 1-tap Allow sa Blocked Log, Focus Lock (30s wait), at awtomatikong protektado ang 110 opisyal na PH domains — walang remote VPN server.'
+            : 'Open Web Guard from Home or Settings to locally block OEM auto-installers (141 roots), pop-up adware & malvertising (219 roots), PH illegal gambling/scatter, gibberish scam domains, and custom/focus sites via an O(labels) on-device DNS sinkhole (0.0.0.0/:: fail-fast). Includes Quick Pause (5m/15m), Live DNS & Private DNS Self-Test, 1-tap Allow in Blocked Log, Focus Lock (30s cooldown), and automatic protection for 110 official PH domains — zero remote VPN server.',
       ),
       (
         number: '06',
+        iconName: 'shield-search',
+        title: isTl
+            ? 'Phone Adware at Auto-Install Cleaner'
+            : 'Phone Adware & Auto-Install Cleaner',
+        body: isTl
+            ? 'Sinusuri nang lokal ang mga nakakabit na OEM auto-installers at system ad daemons (Digital Turbine, AppCloud, Palm Store, Xiaomi MSA, HeyTap, Vivo) na may 1-tap App Info shortcuts, 3-step audit para sa Display Over Other Apps, Install Unknown Apps, at Browser Notification Spam, at brand-tailored Ad-Kill playbooks.'
+            : 'Locally inspects known OEM auto-installers and system ad daemons (Digital Turbine, AppCloud, Palm Store, Xiaomi MSA, HeyTap, Vivo) with 1-tap App Info shortcuts, a 3-step Display Over Other Apps / Install Unknown Apps / Browser Notification Spam audit, and brand-tailored Ad-Kill playbooks.',
+      ),
+      (
+        number: '07',
         iconName: 'clock',
         title: isTl ? 'Pinagsamang History' : 'Unified History',
         body: isTl
@@ -383,8 +393,16 @@ class InfoDocumentScreen extends StatelessWidget {
             ? 'VpnService · FOREGROUND_SERVICE_SPECIAL_USE (Web Guard · Opsyonal)'
             : 'VpnService · FOREGROUND_SERVICE_SPECIAL_USE (Web Guard · Optional)',
         explanation: isTl
-            ? 'Opsyonal na lokal na on-device Android VpnService DNS sinkhole upang i-filter lamang ang DNS lookups para sa mga website na pinili mong i-block sa Web Guard (custom blocklist, gambling/scam shields, at focus blockers). Walang traffic na dumadaan sa kahit anong remote VPN server, walang browsing history na lumalabas sa phone mo, at puwede mo itong ihinto anumang oras sa Web Guard o sa notification bar.'
-            : 'Optional local on-device Android VpnService DNS sinkhole used strictly to filter DNS lookups for websites you choose to block in Web Guard (custom blocklist, gambling/scam shields, and focus blockers). Zero internet traffic is routed to any remote VPN server, zero browsing history leaves your phone, and you can stop it anytime from Web Guard or the notification bar.',
+            ? 'Opsyonal na lokal na on-device Android VpnService DNS sinkhole (10.111.222.2/32) upang i-filter lamang ang DNS lookups para sa mga domain na pinili mong i-block sa Web Guard (custom sites, OEM auto-installer shield, pop-up malvertising shield, gambling/scam shields, at focus blockers). Walang traffic na dumadaan sa kahit anong remote VPN server, walang browsing history na lumalabas sa phone mo, at puwede mo itong i-pause o ihinto anumang oras.'
+            : 'Optional local on-device Android VpnService DNS sinkhole (10.111.222.2/32) used strictly to filter DNS lookups for domains you choose to block in Web Guard (custom sites, OEM auto-installer shield, pop-up malvertising shield, gambling/scam shields, and focus blockers). Zero internet traffic is routed to any remote VPN server, zero browsing history leaves your phone, and you can pause or stop it anytime.',
+      ),
+      (
+        name: isTl
+            ? 'Explicit <queries> Package Checks (Phone Adware Cleaner · Lokal)'
+            : 'Explicit <queries> Package Checks (Phone Adware Cleaner · Local)',
+        explanation: isTl
+            ? 'Gumagamit ang Google Play edition ng tahasang <queries> package visibility para lamang makita ang kilalang OEM auto-installers at browsers sa device — walang QUERY_ALL_PACKAGES at walang listahan ng apps na ina-upload.'
+            : 'The Google Play edition uses explicit <queries> package entries strictly to detect known OEM auto-installers and browsers locally — with zero QUERY_ALL_PACKAGES permission and zero app lists ever uploaded.',
       ),
       (
         name: isTl ? 'INTERNET (Opsyonal · AI lamang)' : 'INTERNET (Optional · AI only)',
@@ -417,8 +435,8 @@ class InfoDocumentScreen extends StatelessWidget {
       (
         name: 'POST_NOTIFICATIONS',
         explanation: isTl
-            ? 'Ginagamit para sa agarang offline scam SMS alerts at sa kinakailangang notification habang tumatakbo ang Video Call Guard.'
-            : 'Used for instant offline scam SMS alerts and the required foreground indicator while Video Call Guard is active.',
+            ? 'Ginagamit para sa agarang offline scam SMS alerts at sa kinakailangang notification habang tumatakbo ang Video Call Guard o Web Guard (may 1-tap Pause/Stop).'
+            : 'Used for instant offline scam SMS alerts and the required foreground indicator while Video Call Guard or Web Guard (with 1-tap Pause/Stop) is active.',
       ),
     ];
 

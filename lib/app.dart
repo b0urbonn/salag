@@ -22,6 +22,7 @@ import 'screens/history_screen.dart';
 import 'screens/learn_history_screen.dart';
 import 'screens/messages_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/phone_adware_guard_screen.dart';
 import 'screens/result_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/sms_thread_screen.dart';
@@ -88,6 +89,8 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   WebGuardStatus _webGuardStatus = const WebGuardStatus();
   final ValueNotifier<WebGuardStatus> _webGuardStatusNotifier =
       ValueNotifier<WebGuardStatus>(const WebGuardStatus());
+  bool _callBlockActive = false;
+  bool _smsShieldActive = false;
   List<AnalysisResult> _history = const [];
   final ValueNotifier<List<AnalysisResult>> _historyNotifier =
       ValueNotifier<List<AnalysisResult>>(const []);
@@ -151,7 +154,40 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       unawaited(_checkPendingNavTargets());
       unawaited(_refreshCallGuardStatus());
       unawaited(_refreshWebGuardStatus());
+      unawaited(_refreshBackgroundShieldStatuses());
     }
+  }
+
+  Future<void> _refreshBackgroundShieldStatuses() async {
+    final results = await Future.wait<Object>([
+      _bridge.getCallScreeningStatus(),
+      _bridge.getSmsStatus(),
+    ]);
+    if (!mounted) return;
+    final callScreen = results[0] as CallScreeningStatus;
+    final sms = results[1] as SmsGuardStatus;
+    final nextCallBlock = callScreen.isDefaultScreening;
+    final nextSmsShield = sms.isDefaultSms || sms.hasSmsPermissions;
+    if (nextCallBlock != _callBlockActive ||
+        nextSmsShield != _smsShieldActive) {
+      setState(() {
+        _callBlockActive = nextCallBlock;
+        _smsShieldActive = nextSmsShield;
+      });
+    }
+  }
+
+  Future<void> _pickImageForHomeScan({String? draftText}) async {
+    final path = await _bridge.pickChatImage();
+    if (!mounted || path == null || path.isEmpty) return;
+    final trimmedDraft = draftText?.trim();
+    _forwardToChat(
+      text: (trimmedDraft != null && trimmedDraft.isNotEmpty)
+          ? trimmedDraft
+          : null,
+      imagePath: path,
+      autoSend: false,
+    );
   }
 
   Future<void> _refreshWebGuardStatus() async {
@@ -176,6 +212,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
 
     _webGuardStatusNotifier.value = initialStatus;
     setState(() => _webGuardStatus = initialStatus);
+    unawaited(_refreshBackgroundShieldStatuses());
 
     final customDomains =
         blocklist.map((r) => r.domain).toList(growable: false);
@@ -196,6 +233,10 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       allowlistDomains: effectiveAllowlist,
       blockGamblingPack: webSettings.blockGamblingPack,
       blockScamDgaPack: webSettings.blockScamDgaPack,
+      blockAutoInstallPack: webSettings.blockAutoInstallPack,
+      blockMalvertisingPack: webSettings.blockMalvertisingPack,
+      blockAdsTrackersPack:
+          initialStatus.isDirectEdition && webSettings.blockAdsTrackersPack,
     );
   }
 
@@ -598,6 +639,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                                 onOpenChat: _openEngineScreenFromSettings,
                                 onOpenLearn: _openLearnScreen,
                                 onOpenWebGuard: _openWebGuard,
+                                onOpenAdwareGuard: _openPhoneAdwareGuard,
                                 webGuardActive: liveWebGuard.isRunning,
                                 webGuardBlockedCount: liveWebGuard.blockedCount,
                               );
@@ -706,6 +748,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                 store: _store,
                 androidBridge: _bridge,
                 officialDomains: kBundledOfficialPhDomains,
+                onOpenAdwareGuard: _openPhoneAdwareGuard,
                 onStatusChanged: (status) {
                   if (!mounted) return;
                   _webGuardStatusNotifier.value = status;
@@ -1060,6 +1103,46 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     );
   }
 
+  void _openPhoneAdwareGuard() {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+    navigator.push(
+      PageRouteBuilder<void>(
+        transitionDuration: AppDurations.pageTransition,
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return ValueListenableBuilder<AppSettings>(
+            valueListenable: _settingsNotifier,
+            builder: (context, liveSettings, _) {
+              return PhoneAdwareGuardScreen(
+                settings: liveSettings,
+                androidBridge: _bridge,
+                onOpenWebGuard: _openWebGuard,
+              );
+            },
+          );
+        },
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (MediaQuery.disableAnimationsOf(context)) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.03),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _openEmergencyRescue({
     String? scenarioId,
     String? suspiciousDomain,
@@ -1387,8 +1470,14 @@ class _HintoMunaAppState extends State<HintoMunaApp>
             activeRoot = _AppShell(
               key: const ValueKey('app_shell'),
               tabIndex: _tabIndex.clamp(0, 4),
-              onTabSelected: (index) =>
-                  setState(() => _tabIndex = index.clamp(0, 4)),
+              onTabSelected: (index) {
+                final clamped = index.clamp(0, 4);
+                setState(() => _tabIndex = clamped);
+                if (clamped == 0) {
+                  unawaited(_refreshWebGuardStatus());
+                  unawaited(_refreshBackgroundShieldStatuses());
+                }
+              },
               callGuardActive: callGuardActive,
               callGuardAlert: callGuardAlert,
               messagesBadgeCount: _messagesBadgeCount,
@@ -1411,7 +1500,13 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                 onOpenLearn: _openLearnScreen,
                 webGuardActive: _webGuardStatus.isRunning,
                 webGuardBlockedCount: _webGuardStatus.blockedCount,
+                webGuardIsDirectEdition: _webGuardStatus.isDirectEdition,
+                callBlockActive: _callBlockActive,
+                smsShieldActive: _smsShieldActive,
                 onOpenWebGuard: _openWebGuard,
+                onOpenAdwareGuard: _openPhoneAdwareGuard,
+                onScanImage: (draft) =>
+                    _pickImageForHomeScan(draftText: draft),
                 onScanText: (text) => _analyzeAndOpen(
                   text,
                   senderImpersonationConfirmed: false,

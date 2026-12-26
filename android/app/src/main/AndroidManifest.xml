@@ -4,6 +4,7 @@
          INTERNET is used ONLY when the user explicitly downloads an on-device
          LiteRT-LM brain or opts into Cloud AI (Gemini) with their own API key. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
@@ -178,5 +179,73 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="mailto" />
         </intent>
+        <!-- Play-safe explicit package visibility for known OEM auto-installers,
+             pre-installed system ad engines, and common browsers (zero QUERY_ALL_PACKAGES). -->
+        <!-- Digital Turbine / DT Ignite / Carrier Auto-Installers -->
+        <package android:name="com.dti.samsung" />
+        <package android:name="com.dti.att" />
+        <package android:name="com.dti.cricket" />
+        <package android:name="com.dti.folderlauncher" />
+        <package android:name="com.dti.globe" />
+        <package android:name="com.dti.smart" />
+        <package android:name="com.digitalturbine.ignite" />
+        <package android:name="com.LogiaGroup.LogiaDeck" />
+        <!-- ironSource AppCloud / Aura Silent App Installer -->
+        <package android:name="com.aura.oobe.samsung" />
+        <package android:name="com.aura.oobe.samsung.gl" />
+        <package android:name="com.aura.oobe.vodafone" />
+        <package android:name="com.ironsource.appcloud.oobe" />
+        <package android:name="com.ironsource.appcloud.oobe.hutchison" />
+        <package android:name="com.ironsource.appmanager" />
+        <!-- Xiaomi / Redmi / POCO (MSA, System Ad Solution, Analytics, GetApps, Glance) -->
+        <package android:name="com.miui.msa.global" />
+        <package android:name="com.miui.systemAdSolution" />
+        <package android:name="com.miui.analytics" />
+        <package android:name="com.miui.hybrid" />
+        <package android:name="com.miui.hybrid.accessory" />
+        <package android:name="com.xiaomi.mipicks" />
+        <package android:name="com.xiaomi.glgm" />
+        <package android:name="com.mi.globalminusscreen" />
+        <package android:name="com.mi.android.globalminusscreen" />
+        <package android:name="com.miui.android.fashiongallery" />
+        <!-- Transsion Holdings (Tecno, Infinix, itel: Palm Store, Aha Games, Phoenix, HiOS/XOS) -->
+        <package android:name="com.transsion.palmstore" />
+        <package android:name="com.afmobi.boomplayer" />
+        <package android:name="com.transsion.ahagames" />
+        <package android:name="com.transsion.phoenix" />
+        <package android:name="com.transsion.hilauncher" />
+        <package android:name="com.transsion.XOSLauncher" />
+        <package android:name="com.transsion.plat.appupdate" />
+        <package android:name="com.transsion.dynamicbar" />
+        <package android:name="com.transsnet.store" />
+        <package android:name="com.transsion.magazineservice.hios" />
+        <package android:name="com.transsion.magazineservice.xos" />
+        <!-- Oppo / Realme / OnePlus (HeyTap App Market, Lockscreen Magazine, Hot Apps) -->
+        <package android:name="com.heytap.market" />
+        <package android:name="com.oppo.market" />
+        <package android:name="com.heytap.pictorial" />
+        <package android:name="com.heytap.browser" />
+        <package android:name="com.nearme.gamecenter" />
+        <package android:name="com.finshell.fin" />
+        <package android:name="com.coloros.appmanager" />
+        <!-- Vivo / iQOO (V-Appstore, Global Search, Lockscreen Poster) -->
+        <package android:name="com.vivo.appstore" />
+        <package android:name="com.vivo.browser" />
+        <package android:name="com.vivo.magazine" />
+        <package android:name="com.bbk.appstore" />
+        <package android:name="com.vivo.global.search" />
+        <!-- Samsung & Cross-OEM Lockscreen Ad Engines -->
+        <package android:name="com.glance.internet" />
+        <package android:name="com.glance.lockscreenM" />
+        <package android:name="com.samsung.android.app.spage" />
+        <!-- Common Android Browsers (for 1-tap notification spam cleaner shortcuts) -->
+        <package android:name="com.android.chrome" />
+        <package android:name="com.sec.android.app.sbrowser" />
+        <package android:name="com.opera.browser" />
+        <package android:name="com.opera.mini.native" />
+        <package android:name="com.microsoft.emmx" />
+        <package android:name="com.brave.browser" />
+        <package android:name="org.mozilla.firefox" />
+        <package android:name="com.UCMobile.intl" />
     </queries>
 </manifest>

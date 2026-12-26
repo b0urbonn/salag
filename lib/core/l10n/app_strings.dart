@@ -161,7 +161,7 @@ class AppStrings {
   String get tryInChecker =>
       isTaglish ? 'Subukan sa Checker' : 'Try in scanner';
   String get goldenRulesHeading =>
-      isTaglish ? '5 Gintong Paalala' : '5 Golden Rules';
+      isTaglish ? '7 Gintong Paalala' : '7 Golden Rules';
   String get hotlinesHeading =>
       isTaglish ? 'Mga Opisyal na Hotline' : 'Official PH Hotlines';
 
@@ -209,8 +209,8 @@ class AppStrings {
       ? 'Bantayan ang scam\nbago mag-click.'
       : 'Deflect scams\nbefore they land.';
   String get onboard1Sub => isTaglish
-      ? 'Offline-first na scam check, SMS guard, call guard, deepfake scan, web guard, at AI chat sa phone mo.'
-      : 'Offline-first Scam Check, SMS Guard, Call Guard, Deepfake Scan, Web Guard, and private AI Chat.';
+      ? 'Offline-first na Scam Check, SMS Guard, CallBlock, Deepfake Scan, Web Guard, Adware Cleaner, at natural na AI Chat sa phone mo.'
+      : 'Offline-first Scam Check, SMS Guard, CallBlock, Deepfake Scan, Web Guard, Adware Cleaner, and natural AI Chat.';
   String get onboard2Title =>
       isTaglish ? 'Ayusin ayon sa gusto mo' : 'Make it comfortable';
   String get onboard2Sub => isTaglish

@@ -1,5 +1,5 @@
-Guardia v1.2.0 (formerly Salag):
-- Offline Default SMS shield, Unified Scam Check & Rules v2.1.0 (24 rules, 110 official domains, 75 brands), Report Scam & On-Device/BYOK AI with Flag AI
-- NEW Web Guard: local DNS-only URL blocker (Gambling, Scam DGA & Focus packs, 30s Focus Lock — zero VPN server)
-- Live Deepfake Guard + CallBlock v2 (wildcards, scam country codes, zero READ_CALL_LOG)
-- 10 Rescue kits, 20 Playbooks, 43 Official Directory & 34 Spotter drills
+Guardia v1.3.0:
+- NEW OEM Auto-Installer (141 roots: Digital Turbine, AppCloud, Palm Store, Xiaomi MSA) & Pop-Up Malvertising (219 roots) DNS Shields; 110 PH domains exempt
+- NEW Phone Adware & Auto-Install Cleaner: ~44 OEM inspector, 3-step pop-up/unknown-app/browser audit & brand guides
+- Upgraded Web Guard: O(labels) DNS, Quick Pause (5m/15m), Private DNS Self-Test & 1-tap Allow in Log
+- Upgraded Conversational AI: natural intent-aware chat, Taglish/EN mirroring & live streaming

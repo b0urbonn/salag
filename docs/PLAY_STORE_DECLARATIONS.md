@@ -1,14 +1,16 @@
-# Guardia — Google Play Console Declarations & Review Playbook (v1.2.0+12)
+# Guardia — Google Play Console Declarations & Review Playbook (v1.3.0+13)
 
-Copy-paste-ready answers for every Google Play Console form for **Guardia** *(formerly Salag)*, version **`1.2.0`** (`versionCode: 11`), package ID **`ph.pixel6.hinto_muna`**, `targetSdk 36`, 16 KB ELF alignment (`com.google.ai.edge.litertlm:litertlm-android:0.21.0` + `com.google.mlkit:face-detection:16.1.7`), `android:allowBackup="false"`, and `android:dataExtractionRules="@xml/data_extraction_rules"`.
+Copy-paste-ready answers for every Google Play Console form for **Guardia** *(formerly Salag)*, version **`1.3.0`** (`versionCode: 13`, Gradle flavor **`play`**), package ID **`ph.pixel6.hinto_muna`**, `targetSdk 36`, `minSdk 24`, 16 KB ELF alignment (`com.google.ai.edge.litertlm:litertlm-android:0.21.0` + `com.google.mlkit:face-detection:16.1.7`), `android:allowBackup="false"`, and `android:dataExtractionRules="@xml/data_extraction_rules"`.
+
+> **v1.3.0 Dual-Flavor Isolation Note:** Always build Google Play bundles with `flutter build appbundle --release --flavor play` (producing `build/app/outputs/bundle/playRelease/app-play-release.aab`). The `play` flavor physically excludes `QUERY_ALL_PACKAGES`, `REQUEST_DELETE_PACKAGES`, and the Direct-only `ads_full.txt` general ad-network list — keeping `play` strictly scoped to device-security malvertising/scam-redirector/OEM-auto-installer protection and explicit `<queries><package>` OEM inspection with zero ad-monetization interference.
 
 ---
 
 ## 1. Upload Keystore & Play App Signing Setup (One-Time)
 
-Google Play **rejects** debug-signed bundles. Before uploading `app-release.aab`:
+Google Play **rejects** debug-signed bundles. Before uploading `app-play-release.aab`:
 
-1. Create your private upload keystore outside the git repo (if upgrading from Salag v1.0/v1.1, continue using your existing Play App Signing upload keystore):
+1. Create your private upload keystore outside the git repo (if upgrading from Salag v1.0/v1.1 or Guardia v1.2, continue using your existing Play App Signing upload keystore):
    ```bash
    keytool -genkey -v -keystore ~/guardia-upload-keystore.jks \
      -keyalg RSA -keysize 2048 -validity 10000 -alias guardia-upload
@@ -17,11 +19,15 @@ Google Play **rejects** debug-signed bundles. Before uploading `app-release.aab`
    ```bash
    cp android/key.properties.example android/key.properties
    ```
-3. Build the signed release App Bundle:
+3. Build the signed Play-flavor release App Bundle (and optional Play-flavor split APK for `aapt2` auditing):
    ```bash
-   flutter build appbundle --release
+   flutter build appbundle --release --flavor play
+   # Output: build/app/outputs/bundle/playRelease/app-play-release.aab
+
+   flutter build apk --release --flavor play --split-per-abi
+   # Output: build/app/outputs/flutter-apk/app-arm64-v8a-play-release.apk
    ```
-4. Upload `build/app/outputs/bundle/release/app-release.aab` in Play Console under **Play App Signing**.
+4. Upload `build/app/outputs/bundle/playRelease/app-play-release.aab` in Play Console under **Play App Signing**.
 5. Back up your `.jks` keystore and passwords in a secure password manager — never commit them to Git.
 
 ---
@@ -42,19 +48,19 @@ Google Play **rejects** debug-signed bundles. Before uploading `app-release.aab`
 
 ---
 
-## 3. Data Safety Form (100% Verifiable Against Release APK/AAB)
+## 3. Data Safety Form (100% Verifiable Against `play` Release APK/AAB)
 
-Guardia follows an **Offline-First + Optional User-Initiated AI** architecture:
+Guardia (`play` flavor) follows an **Offline-First + Optional User-Initiated AI** architecture:
 
-- **Core features (100% local on-device, zero Guardia servers / zero remote VPN servers):** Text Scam Check (Rules v2.1.0 — 24 weighted rules, 110 official domains, 75 brands, offline DGA gibberish burner-domain detection), **Web Guard** local DNS-only URL blocker (`GuardiaWebGuardVpnService` on `10.111.222.2/32`), Link X-Ray, Protected Default SMS Inbox (`ROLE_SMS`), Offline CallBlock v2 (`ROLE_CALL_SCREENING`), Video Call Deepfake Guard (`CallGuardService`), 10-scenario Emergency Rescue Kit, Learn Hub (20 Playbooks / 7 Golden Rules / 43 Official PH Institutions) & 34-drill Scam Spotter, and Zero-PII Warning Cards.
-- **Optional On-Device AI:** Users may optionally download open-weight `.litertlm` model files directly from **Hugging Face (`https://huggingface.co`)** (Qwen 2.5 1.5B, Gemma 3 1B, Gemma 4 E2B/E4B Vision). No user messages or photos are sent to Hugging Face; once downloaded, inference runs 100% offline.
-- **Optional BYOK Cloud Gemini AI:** Disabled by default. Only if a user manually enters their own Google Gemini API key **and** enables the explicit Cloud AI consent toggle are prompts (and any user-attached screenshots) transmitted directly via HTTPS to Google's Gemini API (`https://generativelanguage.googleapis.com`) using the `x-goog-api-key` header. Guardia operates **zero backend servers**.
+- **Core features (100% local on-device, zero Guardia servers / zero remote VPN servers):** Text Scam Check (Rules v2.1.0 — 24 weighted rules, 110 official domains, 75 brands, offline DGA gibberish burner-domain detection), **Upgraded Web Guard** local DNS-only URL shield (`GuardiaWebGuardVpnService` + `WebGuardRulePacks.kt` on `10.111.222.2/32`, `O(labels)` suffix-walk lookup, `0.0.0.0`/`::` 60s TTL sinkhole, OEM Auto-Installer & Bloatware Shield 141 roots, Pop-Up Adware & Malvertising Shield 219 roots, Gambling/Scam DGA/Focus packs), **Phone Adware & Auto-Install Cleaner** (`OemAdwareScanner.kt` using explicit `<queries><package>` for ~44 known OEM auto-installers/system ad daemons & common browsers — zero `QUERY_ALL_PACKAGES`), Link X-Ray, Protected Default SMS Inbox (`ROLE_SMS`), Offline CallBlock v2 (`ROLE_CALL_SCREENING`), Video Call Deepfake Guard (`CallGuardService`), 10-scenario Emergency Rescue Kit, Learn Hub (20 Playbooks / 7 Golden Rules / 43 Official PH Institutions) & 34-drill Scam Spotter, and Zero-PII Warning Cards.
+- **Optional On-Device AI:** Users may optionally download open-weight `.litertlm` model files directly from **Hugging Face (`https://huggingface.co`)** (Qwen 2.5 1.5B, Gemma 3 1B, Gemma 4 E2B/E4B Vision). No user messages or photos are sent to Hugging Face; once downloaded, inference runs 100% offline (`GuardiaLlmEngine.kt`).
+- **Optional BYOK Cloud Gemini AI:** Disabled by default. Only if a user manually enters their own Google Gemini API key **and** enables the explicit Cloud AI consent toggle are prompts (and any user-attached screenshots) transmitted directly via HTTPS (live SSE streaming, Gemini 2.5 `thinkingBudget: 0` on chat / `256` on scans) to Google's Gemini API (`https://generativelanguage.googleapis.com`) using the `x-goog-api-key` header. Guardia operates **zero backend servers**.
 
 ### Play Console Data Safety Answers
 
 - **Does your app collect or share any of the required user data types?** → **Yes** *(strictly optional, user-initiated BYOK Cloud Gemini AI mode only)*
 - **Is all of the user data collected by your app encrypted in transit?** → **Yes** *(HTTPS/TLS exclusively to `generativelanguage.googleapis.com` when Cloud Gemini is opted in)*
-- **Do you provide a way for users to request that their data is deleted?** → **No accounts exist** *(Guardia has zero user accounts and zero Guardia servers. Local scan/chat history, CallBlock lists, downloaded models, and optional API keys can be erased anytime in-app via Settings / AI Engine or by uninstalling. Public instructions: `https://salag.vercel.app/delete-data`.)*
+- **Do you provide a way for users to request that their data is deleted?** → **No accounts exist** *(Guardia has zero user accounts and zero Guardia servers. Local scan/chat history, Web Guard lists/blocked log, CallBlock lists, downloaded models, and optional API keys can be erased anytime in-app via Settings / AI Engine or by uninstalling. Public instructions: `https://salag.vercel.app/delete-data`.)*
 
 ### Declared Data Types (Optional BYOK Cloud Gemini Mode Only)
 
@@ -65,18 +71,19 @@ Guardia follows an **Offline-First + Optional User-Initiated AI** architecture:
 
 ### Zero-Collection Data Types (Explicitly NOT Collected or Shared)
 
-- **Web Guard DNS / Browsing activity (`VpnService`):** Not collected / Not shared *(local on-device DNS-only sinkhole `10.111.222.2/32` with zero remote VPN server, zero traffic logging, and zero uploaded browsing history; local Blocked Log stays in app-private storage with 1-tap Clear).*
+- **Web Guard DNS / Browsing activity (`VpnService`):** Not collected / Not shared *(local on-device DNS-only sinkhole `10.111.222.2/32` with zero remote VPN server, zero traffic logging, and zero uploaded browsing history; local Blocked Log stays in app-private storage with 1-tap Allow & Clear).*
+- **Installed apps / Phone Adware Cleaner (`<queries><package>`):** Not collected / Not shared *(Play flavor uses explicit `<queries><package>` entries for ~44 known OEM auto-installers/system ad daemons & common browsers strictly on-device; zero `QUERY_ALL_PACKAGES`, zero `REQUEST_DELETE_PACKAGES`, zero app inventory transmitted).*
 - **SMS or MMS:** Not collected / Not shared *(100% offline Android Telephony provider only).*
 - **Contacts:** Not collected / Not shared *(100% offline local contact name lookup only).*
 - **Call logs / Call screening:** Not collected / Not shared *(zero `READ_CALL_LOG` permission; `<1 ms` local `CallScreeningService`).*
 - **Video Call Deepfake frames:** Not collected / Not shared *(in-memory on-device ML Kit + LiteRT FP16 only; never recorded or uploaded).*
 - **Location, Financial info, App activity, Device IDs, Crash logs, Diagnostics:** Not collected / Not shared *(zero analytics, zero ads, zero Firebase, zero telemetry SDKs).*
 
-### Auditable Binary Hardening
+### Auditable Binary Hardening (`play` Flavor)
 
 - `android:allowBackup="false"` and `android:dataExtractionRules="@xml/data_extraction_rules"` disable both Google Drive cloud backup and Android 12+ device-to-device (D2D) transfers.
 - Native dependencies are limited to `com.google.ai.edge.litertlm:litertlm-android:0.21.0` (transitively shipping `litert-ynnpack:2.5.0` for `DeepfakeDetector.kt`, 16 KB ELF aligned) and `com.google.mlkit:face-detection:16.1.7`.
-- Zero ad SDKs, zero analytics SDKs, zero Firebase SDKs, zero crash reporters.
+- Zero `QUERY_ALL_PACKAGES`, zero `REQUEST_DELETE_PACKAGES`, zero `READ_CALL_LOG`, zero `BIND_ACCESSIBILITY_SERVICE`, zero `ads_full.txt`, zero ad SDKs, zero analytics SDKs, zero Firebase SDKs, zero crash reporters.
 
 ---
 
@@ -88,7 +95,7 @@ Guardia follows an **Offline-First + Optional User-Initiated AI** architecture:
 - **Justification (copy-paste into Play Console):**
   > Guardia (formerly Salag, package `ph.pixel6.hinto_muna`) is an offline-first Default SMS App (`ROLE_SMS`) built for Filipino families and everyday Android users to send, receive, search, and manage SMS conversations with built-in local phishing and scam detection.
   >
-  > Before requesting the Android Default SMS role, Guardia presents a prominent in-app privacy disclosure explaining SMS and optional Contacts access, with explicit Continue and Not now buttons. Declining keeps Guardia's Unified Scam Check, Link X-Ray, Video Call Deepfake Guard, Offline CallBlock, Emergency Rescue Kit, and Learn hub fully usable.
+  > Before requesting the Android Default SMS role, Guardia presents a prominent in-app privacy disclosure explaining SMS and optional Contacts access, with explicit Continue and Not now buttons. Declining keeps Guardia's Conversational Scam Check, Link X-Ray, Web Guard, Phone Adware Cleaner, Video Call Deepfake Guard, Offline CallBlock, Emergency Rescue Kit, and Learn hub fully usable.
   >
   > When enabled as the Default SMS App, Guardia handles `SMS_DELIVER`, `WAP_PUSH_DELIVER`, `RESPOND_VIA_MESSAGE`, and `sms:`/`smsto:` intents, persists incoming/outgoing messages to Android's Telephony provider, supports full two-way messaging, thread search, unread/scam filters, multi-select and Select All bulk Mark Read and deletion, safe 1-tap Copy OTP on verified-clean texts, unified `+63`/`09xx` threads, IMSI-catcher spoofed-thread warning guidance, and scores incoming SMS messages strictly offline (`<2 ms`) using bundled Rules v2.1.0 (24 weighted rules, 110 official allowlisted domains, and 75 brands covering illegal online gambling/scatter/JILI/e-sabong spam, offline DGA gibberish burner domains like `h92hk2hek.com` on any TLD, Easytrip/Autosweep RFID & fake eTravel/DFA smishing, predatory OLA cash-loan & debt-shaming blasts, wrong-send/money-mule traps under AFASA RA 12010, unverified promo links, and malicious `.apk` sideloading lures). If the user revokes Default SMS status, Guardia immediately stops accessing SMS permissions (verified in `SmsReceiver.kt` and `MainActivity.kt`).
   >
@@ -106,7 +113,7 @@ Guardia follows an **Offline-First + Optional User-Initiated AI** architecture:
 
 ## 5. Foreground Service Declarations — `mediaProjection` & `specialUse`
 
-Guardia declares two strictly user-initiated foreground service types — **`mediaProjection`** (Video Call Deepfake Guard) and **`specialUse`** (Web Guard local DNS-only `VpnService` URL blocker). Submit **both** justifications in **Play Console → Policy and programs → App content → Foreground service permissions**.
+Guardia declares two strictly user-initiated foreground service types — **`mediaProjection`** (Video Call Deepfake Guard) and **`specialUse`** (Web Guard local DNS-only `VpnService` URL shield). Submit **both** justifications in **Play Console → Policy and programs → App content → Foreground service permissions**.
 
 ### 5A. `mediaProjection` — Video Call Deepfake Guard (`CallGuardService`)
 
@@ -130,20 +137,20 @@ Guardia declares two strictly user-initiated foreground service types — **`med
 
 ---
 
-### 5B. `specialUse` — Web Guard Local DNS-Only Blocker (`GuardiaWebGuardVpnService`)
+### 5B. `specialUse` — Web Guard Local DNS-Only Shield (`GuardiaWebGuardVpnService`)
 
 **Declared service:** `ph.pixel6.hinto_muna.GuardiaWebGuardVpnService` (`android:foregroundServiceType="specialUse"`, `android:permission="android.permission.BIND_VPN_SERVICE"`)
 **Declared permissions:** `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`
 
 - **Selected foreground service type:** **`specialUse`** *(declared with `android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE` in `AndroidManifest.xml`)*
 - **Functionality description & justification (copy-paste into Play Console → App content → Foreground service permissions → `specialUse`):**
-  > Guardia's Web Guard feature is a user-initiated, local on-device website & URL blocker that protects users from illegal online gambling/scatter sites, phishing & gibberish DGA burner domains, custom blocked domains (`*.domain`), and self-selected distraction sites (Facebook, TikTok, Instagram, X/Twitter, Reddit, YouTube).
+  > Guardia's Web Guard feature is a user-initiated, local on-device security & URL shield that protects users from silent OEM auto-installer/bloatware endpoints (141 roots: Digital Turbine, ironSource AppCloud/Aura, Transsion Palm Store/Aha Games/HiOS/XOS, Xiaomi MSA/Analytics, Oppo/Realme HeyTap, Vivo push), pop-up adware & malvertising redirectors (219 roots: pop-unders, fake-virus push spam, scam redirectors, cryptojackers), illegal online gambling/scatter sites, phishing & gibberish DGA burner domains (with all 110 official PH domains & PH payment gateways always exempt), custom blocked domains (`*.domain`), and self-selected distraction sites (Facebook, TikTok, Instagram, X/Twitter, Reddit, YouTube).
   >
-  > Web Guard runs a local DNS-only `VpnService` loopback sinkhole (`10.111.222.2/32`) strictly on-device with zero remote VPN servers. Only DNS queries enter the local TUN interface; regular internet traffic never passes through the TUN. The foreground service starts strictly after the user opens Web Guard from the Home Screen shortcut, reads the prominent in-app privacy disclosure, and approves Android's system VPN consent prompt.
+  > Web Guard runs a local DNS-only `VpnService` loopback sinkhole (`10.111.222.2/32`) strictly on-device with zero remote VPN servers, `O(labels)` suffix-walk HashSet lookup, and `0.0.0.0` / `::` 60s TTL fail-fast sinkhole responses. Only DNS queries enter the local TUN interface; regular internet traffic never passes through the TUN. The foreground service starts strictly after the user opens Web Guard from the Home Screen shortcut, reads the prominent in-app privacy disclosure, and approves Android's system VPN consent prompt.
   >
-  > While active, `GuardiaWebGuardVpnService` displays an ongoing user-visible foreground notification showing Web Guard status with a 1-tap Stop action. Stopping via the notification, inside Web Guard, or in Android VPN Settings immediately closes the TUN interface and terminates the foreground service.
+  > While active, `GuardiaWebGuardVpnService` displays an ongoing user-visible foreground notification showing Web Guard status with quick Pause 10m / Resume and 1-tap Stop actions. Stopping via the notification, inside Web Guard, or in Android VPN Settings immediately closes the TUN interface and terminates the foreground service.
 - **Why no other standard FGS type applies & why this task cannot be deferred (`WorkManager`):**
-  > Android does not provide a dedicated standard foreground service type for a local on-device DNS-sinkhole `VpnService` (it is neither `connectedDevice`, `dataSync`, `location`, `mediaPlayback`, nor `remoteMessaging`). DNS filtering must intercept live domain lookups synchronously in real time whenever the user taps a link or opens a browser; deferring execution to `WorkManager` or a periodic job cannot block phishing, illegal gambling, or focus-blocked websites before they load.
+  > Android does not provide a dedicated standard foreground service type for a local on-device DNS-sinkhole `VpnService` (it is neither `connectedDevice`, `dataSync`, `location`, `mediaPlayback`, nor `remoteMessaging`). DNS filtering must intercept live domain lookups synchronously in real time whenever the user taps a link or an auto-installer daemon queries a remote endpoint; deferring execution to `WorkManager` or a periodic job cannot block phishing, malvertising, silent OEM auto-installers, illegal gambling, or focus-blocked websites before they connect.
 
 ---
 
@@ -151,18 +158,22 @@ Guardia declares two strictly user-initiated foreground service types — **`med
 
 **Declared service:** `ph.pixel6.hinto_muna.GuardiaWebGuardVpnService` (`android.permission.BIND_VPN_SERVICE`, `android.net.VpnService`)
 
-Google Play's **VPN Service Policy** permits apps whose core user-facing purpose includes local on-device anti-phishing / website blocking / parental or self-control filtering via `VpnService`, provided they document it in the Play Store listing, display a prominent disclosure before consent, do not redirect/manipulate ads or monetize user traffic, and collect zero undisclosed data.
+Google Play's **VPN Service Policy** permits apps whose core user-facing purpose includes local on-device anti-phishing / device security / website blocking / self-control filtering via `VpnService`, provided they document it in the Play Store listing, display a prominent disclosure before consent, do not redirect/manipulate ads or monetize user traffic, and collect zero undisclosed data.
 
 - **Copy-Paste Play Console `VpnService` Declaration & Reviewer Justification:**
-  > **Core User-Facing Purpose:** Guardia includes **Web Guard**, a core user-facing, on-device website & URL blocker accessible directly from a Home Screen shortcut. Users turn on Web Guard to block custom domains & subdomains (`*.domain`), the **Illegal Gambling & Scatter Pack**, the **Scam & Burner DGA/TLD Domain Shield** (with all 110 official Philippine bank/e-wallet/government domains always exempt), and the **Focus / Distraction Pack** (Facebook, TikTok, Instagram, X/Twitter, Reddit, YouTube), alongside an optional 30-second Anti-Impulse Focus Lock cooldown and Allowlist (Exceptions).
+  > **Core User-Facing Purpose:** Guardia includes **Web Guard**, a core user-facing, on-device security & website URL shield accessible directly from a Home Screen shortcut. Users turn on Web Guard to block:
+  > - **OEM Auto-Installer & Bloatware Shield (141 roots):** Blocks silent carrier/OEM auto-installer & bloatware push endpoints (Digital Turbine, ironSource AppCloud/Aura, Transsion Palm Store/Aha Games/HiOS/XOS, Xiaomi MSA/Analytics, Oppo/Realme HeyTap, Vivo ad push).
+  > - **Pop-Up Adware & Malvertising Shield (219 roots):** Blocks malicious pop-unders, scam redirectors, fake-virus push spam, and browser cryptojackers.
+  > - **Illegal Gambling & Scatter Pack** and **Scam & Burner DGA/TLD Domain Shield** (with all **110 official Philippine bank/e-wallet/government domains & PH payment gateways** always exempt).
+  > - **Focus / Distraction Pack** (Facebook, TikTok, Instagram, X/Twitter, Reddit, YouTube), custom domains & subdomains (`*.domain`), Allowlist (Exceptions), Quick Pause (5m/15m + notification Pause 10m/Resume), Live DNS & Android Private DNS bypass Self-Test, vendor attribution tags + 1-tap Allow inside the local Blocked Log, and optional 30-second Anti-Impulse Focus Lock cooldown.
   >
-  > **Architecture — Local DNS-Only Sinkhole (ZERO Remote VPN Server):** `GuardiaWebGuardVpnService` creates an on-device TUN interface configured exclusively for local DNS interception (`10.111.222.2/32` route & DNS server). **Non-DNS internet traffic (HTTP/HTTPS/video/app payloads) never enters the TUN interface** and flows directly through the user's normal Wi-Fi or mobile data connection. Blocked domain lookups receive an immediate local `NXDOMAIN` / `0.0.0.0` response on-device; allowed domains resolve normally via upstream DNS without ever passing through a Guardia server. **No remote VPN server exists.**
+  > **Architecture — Local DNS-Only Sinkhole (ZERO Remote VPN Server):** `GuardiaWebGuardVpnService` creates an on-device TUN interface configured exclusively for local DNS interception (`10.111.222.2/32` route & DNS server) powered by an `O(labels)` suffix-walk HashSet matcher (`WebGuardRulePacks.kt`) with debounced counter flushes. **Non-DNS internet traffic (HTTP/HTTPS/video/app payloads) never enters the TUN interface** and flows directly through the user's normal Wi-Fi or mobile data connection. Blocked domain lookups receive an immediate local `0.0.0.0` / `::` (60s TTL) fail-fast sinkhole response on-device; allowed domains resolve normally via upstream DNS without ever passing through a Guardia server. **No remote VPN server exists.**
   >
-  > **Prominent Disclosure & User Control:** Before the first VPN start, Guardia displays a prominent in-app privacy disclosure clearly stating how Web Guard works (local DNS-only `10.111.222.2/32`, zero remote VPN server, zero browsing history uploaded) prior to Android's native `VpnService.prepare()` system dialog. While active, Guardia displays a persistent foreground notification (`FOREGROUND_SERVICE_SPECIAL_USE`) with a 1-tap **Stop** button. Guardia also provides an honest in-app **Chrome Secure DNS (DoH) Tip** if Chrome's built-in DoH bypasses local DNS.
+  > **Prominent Disclosure & User Control:** Before the first VPN start, Guardia displays a prominent in-app privacy disclosure clearly stating how Web Guard works (local DNS-only `10.111.222.2/32`, zero remote VPN server, zero browsing history uploaded) prior to Android's native `VpnService.prepare()` system dialog. While active, Guardia displays a persistent foreground notification (`FOREGROUND_SERVICE_SPECIAL_USE`) with **Pause 10m / Resume** and 1-tap **Stop** actions. Guardia also provides a built-in **Live DNS & Android Private DNS bypass Self-Test** and Chrome Secure DNS (DoH) guidance.
   >
-  > **Strict Policy Compliance (Zero Data Collection, Zero Ad Manipulation, Zero AccessibilityService):**
-  > - **Zero data collection / zero traffic logging:** No browsing history, DNS queries, IP addresses, or network traffic ever leave the device. Only a compact local Blocked Log is kept in app-private storage for the user's own visibility, with a 1-tap Clear button.
-  > - **Zero ad monetization or manipulation:** Guardia is free, MIT open source, contains zero ads, and never redirects, injects, strips, or manipulates traffic or ads belonging to other apps.
+  > **Strict Policy Compliance (Zero Data Collection, Zero Ad Monetization Interference, Zero AccessibilityService):**
+  > - **Zero data collection / zero traffic logging:** No browsing history, DNS queries, IP addresses, or network traffic ever leave the device. Only a compact local Blocked Log is kept in app-private storage for the user's own visibility, with vendor tags, 1-tap Allow, and 1-tap Clear.
+  > - **Zero ad monetization or manipulation:** Guardia is free, MIT open source, contains zero ads, does not include general ad-network filtering in the Google Play build, and never redirects, injects, or monetizes traffic belonging to other apps. Its shields strictly target security threats (phishing, DGA burner domains, pop-up malvertising/scam redirectors, silent OEM auto-installers) and user-selected gambling/focus domains.
   > - **Zero `AccessibilityService`:** Web Guard uses Android's official `VpnService` local DNS sinkhole only and never declares or uses `AccessibilityService`.
   > - **Listing & Privacy Transparency:** Web Guard's `VpnService` functionality is clearly documented in the Play Store Full Description (`metadata/android/en-US/full_description.txt`) and the live Privacy Policy (`https://salag.vercel.app/privacy#web-guard-disclosure`).
 
@@ -170,26 +181,33 @@ Google Play's **VPN Service Policy** permits apps whose core user-facing purpose
 
 1. Open Guardia → tap the **Web Guard** shortcut on the **Home** screen.
 2. Tap to enable Web Guard → show the **Prominent Privacy Disclosure** clearly on screen, then approve Android's native system **VPN Connection request** dialog.
-3. Show the persistent foreground notification (`FOREGROUND_SERVICE_SPECIAL_USE`) with the **1-tap Stop** button and toggle a pack (e.g., Illegal Gambling & Scatter Pack or custom domain), then demonstrate the local Blocked Log & 1-tap Clear.
+3. Show the persistent foreground notification (`FOREGROUND_SERVICE_SPECIAL_USE`) with **Pause 10m / Resume** and **1-tap Stop** actions, toggle the OEM Auto-Installer & Pop-Up Malvertising shields, run the **Live DNS Self-Test**, and demonstrate the local Blocked Log with vendor tags & 1-tap Allow/Clear.
 4. Tap **Stop** in the ongoing notification to show immediate VPN teardown.
 
 ---
 
-## 7. Offline CallBlock v2 (`ROLE_CALL_SCREENING`, API 29+) — Zero `READ_CALL_LOG`
+## 7. Phone Adware & Auto-Install Cleaner & Offline CallBlock v2 (Zero Restricted App/Call-Log Permissions)
+
+### 7A. Phone Adware & Auto-Install Cleaner (`OemAdwareScanner.kt`) — Zero `QUERY_ALL_PACKAGES`
+
+- **No `QUERY_ALL_PACKAGES` or `REQUEST_DELETE_PACKAGES` Requested:** The Google Play `play` flavor physically excludes `QUERY_ALL_PACKAGES` and `REQUEST_DELETE_PACKAGES`. Therefore, Google Play's Query All Packages Declaration Form is **not triggered**.
+- **How it works:** `OemAdwareScanner.kt` inspects only **~44 known OEM auto-installer / pre-installed system ad-daemon package names** and common Android browsers explicitly declared in `<queries><package>` inside `android/app/src/main/AndroidManifest.xml`. For each detected OEM daemon, Guardia provides a **1-tap App Info shortcut** (opening Android's native `ACTION_APPLICATION_DETAILS_SETTINGS`), a **3-step Pop-up (`Display over other apps`) / `Install unknown apps` / Browser Notification Spam audit**, and brand-tailored EN/Taglish guides (Xiaomi/Redmi/POCO, Tecno/Infinix/itel, Samsung, Oppo/Realme, Vivo, Generic) plus optional no-root ADB commands. All checks run 100% locally on-device with zero data uploaded.
+
+### 7B. Offline CallBlock v2 (`ROLE_CALL_SCREENING`, API 29+) — Zero `READ_CALL_LOG`
 
 **Declared service:** `ph.pixel6.hinto_muna.GuardiaCallScreeningService` (`android.permission.BIND_SCREENING_SERVICE`, `android.telecom.CallScreeningService`)
 
 - **No Call Log Permissions Requested:** Guardia requests **zero `READ_CALL_LOG`**, **zero `WRITE_CALL_LOG`**, and **zero `PROCESS_OUTGOING_CALLS`** permissions. Therefore, Google Play's Call Log Permissions Declaration Form is **not triggered**.
-- **How it works:** Users may optionally open the **`Calls`** (`CallBlock`) tab and grant Android's `ROLE_CALL_SCREENING` role (Android 10+ / API 29+). Incoming calls are screened locally on-device in `<1 ms` against the user's local Blocklist, **Prefix/Wildcard rules** (e.g. `0917555*`, `+855*`), Approved List (which always overrides), **1-tap High-Risk Scam Country Codes** toggle (`+855`, `+95`, `+856`, `+234`, `+881`/`+882` Wangiri & overseas scam hubs), and Smart Block rules (hidden/unknown callers and non-`+63` international numbers). Also provides smarter offline PH caller lookup (Globe/TM, Smart/TNT, Sun, DITO carrier identification, `02`/provincial landlines, verified PH hotlines & scam country warnings) and 1-tap Clear Blocked Log (zero fake logs). Caller numbers are never uploaded to any server or remote lookup API.
+- **How it works:** Users may optionally open the **`Calls`** (`CallBlock`) tab and grant Android's `ROLE_CALL_SCREENING` role (Android 10+ / API 29+). Incoming calls are screened locally on-device in `<1 ms` against the user's local Blocklist, **Prefix/Wildcard rules** (`0917555*`, `+855*`), Approved List (which always overrides), **1-tap High-Risk Scam Country Codes** toggle (`+855`, `+95`, `+856`, `+234`, `+881`/`+882` Wangiri & overseas scam hubs), and Smart Block rules (hidden/unknown callers and non-`+63` international numbers). Also provides offline PH caller lookup (Globe/TM, Smart/TNT, Sun, DITO carrier identification, `02`/provincial landlines, verified PH hotlines & scam country warnings) and 1-tap Clear Blocked Log (zero fake logs). Caller numbers are never uploaded to any server or remote lookup API.
 
 ---
 
 ## 8. AI-Generated Content Policy Compliance
 
-Guardia v1.2.0 includes an optional AI assistant inside the **`Scam Check`** tab supporting downloadable On-Device LiteRT-LM models (Gemma 3 1B, Qwen 2.5 1.5B, Gemma 4 E2B/E4B Vision) and optional opt-in BYOK Cloud Gemini AI. To satisfy Google Play's **AI-Generated Content Policy**:
+Guardia v1.3.0 includes an upgraded conversational AI assistant (`GuardiaChatEngine` + `GeminiCloudClient` + `GuardiaLlmEngine.kt`) inside the **`Scam Check`** tab supporting deterministic Offline Rules v2.1.0, downloadable On-Device LiteRT-LM models (Gemma 3 1B, Qwen 2.5 1.5B, Gemma 4 E2B/E4B Vision), and optional opt-in BYOK Cloud Gemini AI. To satisfy Google Play's **AI-Generated Content Policy**:
 
 - **In-App Flag AI Feedback & Email Handoff Control:** Every generative On-Device or Cloud AI reply bubble includes a Play-compliant in-app **Flag AI** action allowing users to immediately flag inaccurate, misleading, or inappropriate AI output locally with optional user-initiated email handoff.
-- **Clean Structured Markdown & Context-Smart Actions:** Replies render cleanly with proper headings, bold emphasis, bullet lists, and inline defanged domains (zero raw asterisks), paired with a **Full Breakdown** link to Link X-Ray/Warning Cards and a 1-tap **Report Scam** sheet (CICC `1326`, NTC `1682`, copy redacted summary) on flagged scams.
+- **Natural Intent-Aware Conversation & Context-Smart Actions:** Classifies user turns (`smallTalk`, `followUp`, `scamScan`, `generalQuestion`) so follow-up questions and greetings get concise, helpful answers (no forced `Verdict / Key Red Flags / What To Do Next` template on follow-ups or "thank you"), mirrors Taglish/English naturally, maintains de-templated alternating history hygiene, streams tokens live via SSE (with fast Gemini 2.5 `thinkingBudget: 0` on chat turns / `256` on deep scans), and renders clean structured Markdown with a **Full Breakdown** link to Link X-Ray/Warning Cards and a 1-tap **Report Scam** sheet (CICC `1326`, NTC `1682`, copy redacted summary) on flagged scams.
 - **Clear Provenance Labels:** Every assistant bubble tags its exact source (`Offline`, `On-Device · <Model>`, or `Cloud · Gemini`) so users always distinguish deterministic rule verdicts from generative AI explanations.
 - **Scoped Defensive System Instructions:** AI prompts are strictly scoped to scam education and red-flag analysis with honest second-opinion disclaimers — never claiming 100% certainty and always advising direct verification via official bank/e-wallet/agency apps.
 - **Explicit Consent Gate for Cloud AI:** Cloud Gemini is off by default and requires both a user-supplied Gemini API key (sent solely via `x-goog-api-key` header) and an explicit privacy consent toggle.
@@ -209,14 +227,15 @@ Guardia v1.2.0 includes an optional AI assistant inside the **`Scam Check`** tab
 - Web Guard local DNS-only VpnService + specialUse FGS demo video (if requested): <paste unlisted YouTube link>
 
 2. APP PURPOSE
-Guardia (formerly Salag; package: ph.pixel6.hinto_muna; v1.2.0 build 12) is an open-source, offline-first Android Default SMS shield, Web Guard on-device URL blocker, unified AI scam checker with Link X-Ray (Rules v2.1.0), Offline CallBlock v2 (ROLE_CALL_SCREENING), and live on-device video-call deepfake guard built to protect Filipino families and everyday users from phishing texts, scam/gambling sites, scam calls, and AI deepfake scams.
+Guardia (formerly Salag; package: ph.pixel6.hinto_muna; v1.3.0 build 13, Gradle flavor: play) is an open-source, offline-first Android Default SMS shield, Web Guard on-device DNS security URL shield, Phone Adware & Auto-Install Cleaner, conversational AI scam checker with Link X-Ray (Rules v2.1.0), Offline CallBlock v2 (ROLE_CALL_SCREENING), and live on-device video-call deepfake guard built to protect Filipino families and everyday users from phishing texts, scam/malvertising/gambling sites, pre-installed OEM bloatware auto-installers, scam calls, and AI deepfake scams.
 
 3. ACCESS INSTRUCTIONS (NO LOGIN REQUIRED)
 - No account or demo credentials are required; all core features work locally on-device out of the box.
-- 5-Tab Navigation Bar: Home | Scam Check | Deepfake | SMS | Calls (plus Home Screen shortcut to Web Guard).
-- Home tab: Protection status overview, Web Guard shortcut, quick scam check, 10-scenario Emergency Rescue Kit (clicked link, OTP, sent money, APK, AnyDesk remote access, valid ID/KYC leak, FB/Messenger hacked, OLA/sextortion, AFASA RA 12010 wrong-send, crypto drainer + quick-dial CICC 1326, NTC 1682, PNP-ACG, NBI, GCash 2882, Maya), Learn Hub (20 PH Scam Playbooks with 1-tap sample scans, 7 Golden Rules, 43 Verified Official PH Institutions), Scam Spotter (34 realistic 2026 drills with 10/15/All round picker & Missed Questions Review), and Unified History.
-- Web Guard (Home shortcut): Optional on-device website & URL blocker using local DNS-only VpnService (GuardiaWebGuardVpnService, 10.111.222.2/32) + FOREGROUND_SERVICE_SPECIAL_USE. Displays prominent privacy disclosure before Android VPN consent and an ongoing notification with 1-tap Stop. Supports custom domains (*.domain), Illegal Gambling & Scatter Pack, Scam & Burner DGA/TLD Shield (110 official PH domains always exempt), Focus Pack (Facebook, TikTok, Instagram, X, Reddit, YouTube), optional 30s Anti-Impulse Focus Lock, Allowlist, local Blocked Log (1-tap Clear), and Chrome Secure DNS (DoH) tip. ZERO remote VPN server, ZERO traffic logging, ZERO browsing data uploaded, ZERO AccessibilityService.
-- Scam Check tab: Paste any text/link or tap sample chips to test deterministic Offline Rules v2.1.0 (24 weighted rules, 110 official allowlisted domains, 75 brands — detecting gambling/scatter SMS spam, offline DGA gibberish burner domains like h92hk2hek.com on any TLD, Easytrip/Autosweep RFID & fake eTravel/DFA smishing, OLA debt-shaming blasts, wrong-send/money-mule traps under AFASA RA 12010, and unverified promo links), clean structured Markdown verdicts, Full Breakdown (Link X-Ray & Zero-PII Warning Cards), and 1-tap Report Scam sheet (CICC 1326, NTC 1682, copy redacted summary). Tap the AI Engine selector to inspect Offline Rules (default), optional downloadable On-Device LiteRT-LM brains (Hugging Face), or optional BYOK Cloud Gemini (explicit consent toggle + user API key). Every generative AI reply includes Play-compliant in-app Flag AI feedback + email handoff.
+- 5-Tab Navigation Bar: Home | Scam Check | Deepfake | SMS | Calls (plus Home Screen shortcuts to Web Guard and Phone Adware Cleaner).
+- Home tab: Protection status overview, Web Guard & Phone Adware Cleaner shortcuts, quick scam check, 10-scenario Emergency Rescue Kit (clicked link, OTP, sent money, APK, AnyDesk remote access, valid ID/KYC leak, FB/Messenger hacked, OLA/sextortion, AFASA RA 12010 wrong-send, crypto drainer + quick-dial CICC 1326, NTC 1682, PNP-ACG, NBI, GCash 2882, Maya), Learn Hub (20 PH Scam Playbooks with 1-tap sample scans, 7 Golden Rules, 43 Verified Official PH Institutions), Scam Spotter (34 realistic 2026 drills with 10/15/All round picker & Missed Questions Review), and Unified History.
+- Web Guard (Home shortcut): Optional on-device DNS-only security URL shield using local VpnService (GuardiaWebGuardVpnService, 10.111.222.2/32) + FOREGROUND_SERVICE_SPECIAL_USE with O(labels) lookup and 0.0.0.0/:: 60s TTL fail-fast sinkhole responses. Displays prominent privacy disclosure before Android VPN consent and an ongoing notification with Pause 10m/Resume and 1-tap Stop. Includes OEM Auto-Installer & Bloatware Shield (141 roots: Digital Turbine, ironSource AppCloud/Aura, Transsion Palm Store/Aha Games/HiOS/XOS, Xiaomi MSA/Analytics, Oppo/Realme HeyTap, Vivo push), Pop-Up Adware & Malvertising Shield (219 roots: pop-unders, scam redirectors, fake-virus push spam, cryptojackers), Illegal Gambling & Scatter Pack, Scam & Burner DGA/TLD Shield (110 official PH domains & payment gateways always exempt), Focus Pack, custom domains (*.domain), Allowlist, Quick Pause (5m/15m), Live DNS & Android Private DNS bypass Self-Test, vendor tags & 1-tap Allow inside local Blocked Log, and optional 30s Anti-Impulse Focus Lock. ZERO remote VPN server, ZERO general ad-network blocking, ZERO traffic logging, ZERO browsing data uploaded, ZERO AccessibilityService.
+- Phone Adware & Auto-Install Cleaner (Home shortcut): Play-safe explicit <queries><package> inspection of ~44 known OEM auto-installers & system ad daemons with 1-tap App Info shortcuts (ZERO QUERY_ALL_PACKAGES, ZERO REQUEST_DELETE_PACKAGES), 3-step Pop-up (Display over other apps) / Install unknown apps / Browser Notification Spam audit, and brand-tailored EN/Taglish guides (Xiaomi/Redmi/POCO, Tecno/Infinix/itel, Samsung, Oppo/Realme, Vivo, Generic) + optional no-root ADB commands.
+- Scam Check tab: Paste any text/link or chat naturally to test upgraded intent-aware Conversational AI (automatic Taglish/English mirroring, no forced verdict template on follow-ups, live SSE streaming, fast Gemini 2.5 thinkingBudget 0/256) and deterministic Offline Rules v2.1.0 (24 weighted rules, 110 official allowlisted domains, 75 brands), clean structured Markdown verdicts, Full Breakdown (Link X-Ray & Zero-PII Warning Cards), and 1-tap Report Scam sheet (CICC 1326, NTC 1682, copy redacted summary). Tap the AI Engine selector to inspect Offline Rules (default), optional downloadable On-Device LiteRT-LM brains (Hugging Face), or optional BYOK Cloud Gemini (explicit consent toggle + user API key). Every generative AI reply includes Play-compliant in-app Flag AI feedback + email handoff.
 - Deepfake tab: Tap "Scan a Screenshot or Photo" for one-shot on-device face-region inspection, or "Start Call Guard" to test live MediaProjection foreground scanning ("Guardia Call Guard active" notification + optional draggable floating HUD pill).
 - SMS tab: Optional Default SMS App (ROLE_SMS). Tap "Set as Default SMS App" to view the prominent in-app privacy disclosure, then grant ROLE_SMS to inspect threads, offline scam alerts, IMSI-catcher spoofed-thread warning guidance, 1-tap Copy OTP on clean texts, bulk delete/Mark Read, and two-way SMS replies.
 - Calls tab (CallBlock v2): Optional Android 10+ ROLE_CALL_SCREENING. Screens calls locally in <1 ms via Blocklist, Prefix/Wildcard blocking (0917555*, +855*), Approved List (always overrides), 1-tap High-Risk Scam Country Codes (+855, +95, +856, +234, +881/+882), Smart Block, offline PH carrier/landline/hotline lookup, and 1-tap Clear Blocked Log with zero READ_CALL_LOG permission and zero fake logs.
@@ -224,9 +243,10 @@ Guardia (formerly Salag; package: ph.pixel6.hinto_muna; v1.2.0 build 12) is an o
 
 4. EXTERNAL SERVICES, PERMISSIONS & PRIVACY
 - Guardia operates ZERO backend servers, ZERO remote VPN servers, ZERO accounts, ZERO ads, and ZERO analytics/telemetry SDKs.
-- Core SMS, Web Guard local DNS sinkhole, Scam Check, Link X-Ray, CallBlock, and Deepfake Guard run locally on-device.
-- BIND_VPN_SERVICE + FOREGROUND_SERVICE_SPECIAL_USE are used strictly for Web Guard local DNS-only filtering (10.111.222.2/32); non-DNS traffic never enters the TUN; zero browsing data leaves the device.
+- Core SMS, Web Guard local DNS sinkhole, Phone Adware Cleaner, Scam Check, Link X-Ray, CallBlock, and Deepfake Guard run locally on-device.
+- BIND_VPN_SERVICE + FOREGROUND_SERVICE_SPECIAL_USE are used strictly for Web Guard local DNS-only security filtering (10.111.222.2/32); non-DNS traffic never enters the TUN; zero browsing data leaves the device.
 - android.permission.INTERNET is declared strictly for optional user-initiated .litertlm model downloads from huggingface.co and optional opt-in BYOK Cloud Gemini requests to generativelanguage.googleapis.com (API key passed exclusively in x-goog-api-key header).
+- ZERO QUERY_ALL_PACKAGES, ZERO REQUEST_DELETE_PACKAGES (Phone Adware Cleaner uses explicit <queries><package> entries only).
 - ZERO READ_CALL_LOG permission (CallBlock uses ROLE_CALL_SCREENING only).
 - SYSTEM_ALERT_WINDOW is strictly optional (Video Call Guard floating pill; AccessibilityService is NOT used).
 - android:allowBackup="false" and android:dataExtractionRules="@xml/data_extraction_rules" disable both cloud backup and Android 12+ D2D transfers.
@@ -259,8 +279,9 @@ Guardia (formerly Salag; package: ph.pixel6.hinto_muna; v1.2.0 build 12) is an o
 
 ## 11. 2026–2027 Google Play Account & Release Gates Checklist
 
-- [ ] **Data Safety Form Updated:** Declare optional ephemeral BYOK Cloud Gemini (`Messages → Other in-app messages` & `Photos → Photos`, Collected=Yes, Shared=No, Optional=Yes, Encrypted in transit=Yes) while keeping Web Guard DNS, SMS, Contacts, CallBlock, Deepfake, and Offline mode at zero collection.
-- [ ] **VPN Service (`VpnService`) Policy Compliance Verified:** Web Guard's local DNS-only (`10.111.222.2/32`) usage is declared in Play Store Full Description, live Privacy Policy (`https://salag.vercel.app/privacy#web-guard-disclosure`), Prominent In-App Disclosure before VPN prompt, and Reviewer Notes (zero remote VPN server, zero traffic logging, zero ad manipulation).
+- [ ] **Play Flavor Isolation Verified (`--flavor play`):** Confirm `app-play-release.aab` / `app-arm64-v8a-play-release.apk` has ZERO `QUERY_ALL_PACKAGES`, ZERO `REQUEST_DELETE_PACKAGES`, ZERO `READ_CALL_LOG`, ZERO `BIND_ACCESSIBILITY_SERVICE`, and ZERO `ads_full.txt` asset.
+- [ ] **Data Safety Form Updated:** Declare optional ephemeral BYOK Cloud Gemini (`Messages → Other in-app messages` & `Photos → Photos`, Collected=Yes, Shared=No, Optional=Yes, Encrypted in transit=Yes) while keeping Web Guard DNS, Phone Adware Cleaner (`<queries>`), SMS, Contacts, CallBlock, Deepfake, and Offline mode at zero collection.
+- [ ] **VPN Service (`VpnService`) Policy Compliance Verified:** Web Guard's local DNS-only (`10.111.222.2/32`) security usage (OEM Auto-Installer 141 roots, Pop-Up Adware & Malvertising 219 roots, Gambling/Scam DGA/Focus packs, 110 official PH domains exempt) is declared in Play Store Full Description, live Privacy Policy (`https://salag.vercel.app/privacy#web-guard-disclosure`), Prominent In-App Disclosure before VPN prompt, and Reviewer Notes (zero remote VPN server, zero general ad-network filtering, zero traffic logging, zero ad manipulation).
 - [ ] **Foreground Service Permissions (`mediaProjection` + `specialUse`) Submitted:** Paste both Section 5A (`CallGuardService` `mediaProjection`) and Section 5B (`GuardiaWebGuardVpnService` `specialUse`) justifications in Play Console → App content → Foreground service permissions.
 - [ ] **AI-Generated Content Policy Check:** Confirm Play-compliant in-app **Flag AI** feedback + email handoff button is visible on every generative AI reply bubble (and 1-tap **Report Scam** CICC 1326/NTC 1682 sheet on flagged scams) before production rollout.
 - [ ] **Unlisted Demo Videos Attached:** Upload Default SMS (`SMS` tab), Video Call Guard (`Deepfake` tab, `"Guardia Call Guard active"`), and (if requested) Web Guard (`VpnService` + `specialUse` FGS) POCO recordings and paste URLs into Play Console forms + Reviewer Notes.

@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Data Deletion — Guardia</title>
-  <meta name="description" content="How to delete locally stored scan history, Web Guard blocked logs and custom domains, AI chats, downloaded .litertlm brains, saved API keys, and CallBlock lists in Guardia v1.2.0 (ph.pixel6.hinto_muna)." />
+  <meta name="description" content="How to delete locally stored scan history, Web Guard blocked logs and custom domains, AI chats, downloaded .litertlm brains, saved API keys, and CallBlock lists in Guardia v1.3.0 (Build 13, ph.pixel6.hinto_muna)." />
   <meta name="theme-color" content="#F6F5F2" />
   <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
   <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://salag.vercel.app/delete-data" />
   <meta property="og:title" content="Data Deletion — Guardia" />
-  <meta property="og:description" content="Step-by-step guide to delete all local data, AI chats, downloaded models, and saved keys in Guardia v1.2.0." />
+  <meta property="og:description" content="Step-by-step guide to delete all local data, Web Guard logs, AI chats, downloaded models, and saved keys in Guardia v1.3.0." />
   <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
   <link rel="canonical" href="https://salag.vercel.app/delete-data" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -24,7 +24,7 @@
 
   <header class="site-header">
     <div class="nav-shell">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.2</span></a>
+      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.3</span></a>
       <nav class="nav-links" aria-label="Primary navigation">
         <a class="nav-link" href="/">Home</a>
         <a class="nav-link" href="/testers">Closed Beta</a>
@@ -52,7 +52,7 @@
     <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
       <a href="/testers">Join Closed Beta (PH)</a>
-      <a href="/changelog">Changelog (v1.2.0)</a>
+      <a href="/changelog">Changelog (v1.3.0)</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/terms">Terms &amp; Conditions</a>
       <a href="/support">Support &amp; Hotlines</a>
@@ -68,14 +68,14 @@
       <div class="container-narrow">
         <span class="eyebrow">Data Deletion</span>
         <h1>Delete your local Guardia data anytime.</h1>
-        <p class="doc-meta">App: <strong>Guardia v1.2.0</strong> (<span class="mono">ph.pixel6.hinto_muna</span>) &middot; Zero Accounts &middot; Zero Guardia Cloud Storage</p>
+        <p class="doc-meta">App: <strong>Guardia v1.3.0 (Build 13)</strong> (<span class="mono">ph.pixel6.hinto_muna</span>) &middot; Zero Accounts &middot; Zero Guardia Cloud Storage</p>
       </div>
     </section>
 
     <section class="container-narrow doc-body">
       <article class="doc-card card-tint">
         <h2>Zero Guardia Accounts, Remote VPN Servers, or Cloud Storage Exist</h2>
-        <p>Guardia does not create user accounts, operates zero cloud servers, and runs zero remote VPN servers. All app preferences, scan logs, AI chats, optional downloaded <span class="mono">.litertlm</span> models, saved API keys/tokens, Web Guard custom domains/Allowlist/local Blocked Log, and CallBlock lists live strictly in Android app-private storage on your device — with <span class="mono">android:allowBackup="false"</span> and <span class="mono">data_extraction_rules.xml</span> disabling both Google Drive cloud backup and Android 12+ device-to-device transfer.</p>
+        <p>Guardia (both Play Edition and Direct Edition APK) does not create user accounts, operates zero cloud servers, and runs zero remote VPN servers. All app preferences, scan logs, AI chats, optional downloaded <span class="mono">.litertlm</span> models, saved API keys/tokens, Web Guard custom domains/Allowlist/local Blocked Log (including vendor tags), and CallBlock lists live strictly in Android app-private storage on your device — with <span class="mono">android:allowBackup="false"</span> and <span class="mono">data_extraction_rules.xml</span> disabling both Google Drive cloud backup and Android 12+ device-to-device transfer. The Phone Adware &amp; Auto-Install Cleaner runs purely on-device in memory and never uploads installed-package results.</p>
       </article>
 
       <article class="doc-card">
@@ -109,9 +109,9 @@
       <article class="doc-card">
         <h2>5. Stop Web Guard &amp; Clear Local Blocked Log / Domain Rules</h2>
         <ol>
-          <li><strong>Stop Web Guard anytime:</strong> Tap <strong>Stop</strong> directly on the active Web Guard notification, toggle Web Guard off inside Guardia&rsquo;s <strong>Web Guard</strong> screen (if the optional 30-second Anti-Impulse Focus Lock is enabled, wait out the 30-second cooldown or disconnect immediately via Android VPN settings), or go to <strong>Android Settings &rarr; Network &amp; internet &rarr; VPN</strong> and disconnect Guardia.</li>
-          <li><strong>Clear Local Blocked Log:</strong> Open <strong>Web Guard</strong> and tap <strong>Clear</strong> on the local Blocked Log to wipe all locally recorded blocked-domain timestamps immediately.</li>
-          <li><strong>Remove Custom Domains &amp; Allowlist:</strong> Delete individual custom blocked domains or Allowlist entries directly inside Web Guard. Because Web Guard uses a local DNS-only sinkhole (<span class="mono">10.111.222.2/32</span>), zero browsing history is ever uploaded to any remote server.</li>
+          <li><strong>Pause or stop Web Guard anytime:</strong> Use <strong>Quick Pause (<span class="mono">5m</span> / <span class="mono">15m</span>)</strong> or tap <strong>Stop</strong> directly on the active Web Guard notification, toggle Web Guard off inside Guardia&rsquo;s <strong>Web Guard</strong> screen (if the optional 30-second Anti-Impulse Focus Lock is enabled, wait out the 30-second cooldown or disconnect immediately via Android VPN settings), or go to <strong>Android Settings &rarr; Network &amp; internet &rarr; VPN</strong> and disconnect Guardia.</li>
+          <li><strong>Clear Local Blocked Log:</strong> Open <strong>Web Guard</strong> and tap <strong>Clear</strong> on the local Blocked Log to wipe all locally recorded blocked domains, timestamps, and vendor attribution tags immediately.</li>
+          <li><strong>Remove Custom Domains &amp; Allowlist:</strong> Delete individual custom blocked domains or Allowlist entries (including any added via 1-tap Allow) directly inside Web Guard. Because Web Guard uses a local DNS-only sinkhole (<span class="mono">10.111.222.2/32</span>), zero browsing history is ever uploaded to any remote server.</li>
         </ol>
       </article>
 
