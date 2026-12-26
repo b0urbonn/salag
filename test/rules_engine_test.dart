@@ -3,7 +3,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hinto_muna/core/data/learn_content.dart';
 import 'package:hinto_muna/core/models/scam_models.dart';
+import 'package:hinto_muna/core/rules/link_xray.dart';
 import 'package:hinto_muna/core/rules/scam_analyzer.dart';
+import 'package:hinto_muna/core/rules/url_inspector.dart';
+import 'package:hinto_muna/screens/sms_thread_screen.dart';
 
 void main() {
   late ScamAnalyzer analyzer;
@@ -15,14 +18,14 @@ void main() {
   });
 
   group('Rules configuration & asset integrity', () {
-    test('loads rulesVersion 1.0.0 from bundled JSON', () {
-      expect(analyzer.rulesVersion, '1.0.0');
+    test('loads rulesVersion 2.1.0 from bundled JSON', () {
+      expect(analyzer.rulesVersion, '2.1.0');
     });
 
     test('loads via ScamAnalyzer.fromAsset with Flutter binding', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       final assetAnalyzer = await ScamAnalyzer.fromAsset();
-      expect(assetAnalyzer.rulesVersion, '1.0.0');
+      expect(assetAnalyzer.rulesVersion, '2.1.0');
       final res = assetAnalyzer.analyze(
         'GCash: Your account will be suspended. Verify now: gcash-verify.xyz',
       );
@@ -32,7 +35,7 @@ void main() {
     test('every rule icon_name in scam_rules_ph.json exists in assets/icons/', () {
       final iconPattern = RegExp(r'"icon_name"\s*:\s*"([^"]+)"');
       final matches = iconPattern.allMatches(rulesJsonSource).toList();
-      expect(matches.length, 11);
+      expect(matches.length, 24);
       for (final m in matches) {
         final iconName = m.group(1)!;
         final svgFile = File('assets/icons/$iconName.svg');
@@ -79,8 +82,8 @@ void main() {
       );
     });
 
-    test('all 6 LearnContent.sampleScams score RiskLevel.high', () {
-      expect(LearnContent.sampleScams.length, 6);
+    test('all LearnContent.sampleScams score RiskLevel.high', () {
+      expect(LearnContent.sampleScams.length, greaterThanOrEqualTo(10));
       for (final sample in LearnContent.sampleScams) {
         final result = analyzer.analyze(sample.message);
         expect(
@@ -337,6 +340,24 @@ void main() {
       expect(resImpersonated.riskLevel, RiskLevel.medium);
       expect(resImpersonated.score, 30);
     });
+
+    test('20. Malicious .apk installer link & Accessibility sideload trap score High Risk', () {
+      final resApkLink = analyzer.analyze(
+        'LBC Delivery: Hindi ma-deliver ang parcel mo. I-download at i-install ang LBC_Track_v2.apk: https://lbc-apk-track.top/LBC_Track_v2.apk',
+      );
+      expect(resApkLink.riskLevel, RiskLevel.high);
+      expect(resApkLink.flags.any((f) => f.ruleId == 'malicious_apk_link'), isTrue);
+      expect(
+        resApkLink.actionSteps.any((s) => s.contains('Google Play Store')),
+        isTrue,
+      );
+
+      final resSideload = analyzer.analyze(
+        'Bank Update: Download BankUpdate.apk and allow Install unknown apps plus Accessibility permission to activate.',
+      );
+      expect(resSideload.flags.any((f) => f.ruleId == 'malicious_apk_link'), isTrue);
+      expect(resSideload.score, greaterThanOrEqualTo(45));
+    });
   });
 
   group('8+ realistic LEGITIMATE PH messages (must score RiskLevel.low < 20)', () {
@@ -464,6 +485,42 @@ void main() {
       expect(res.riskLevel, RiskLevel.low);
       expect(res.score, lessThan(20));
     });
+
+    test('12. Casual mention of .apk files without installer/link lure stays RiskLevel.low', () {
+      final res = analyzer.analyze(
+        'We learned about how Android .apk packaging works in our class today.',
+      );
+      expect(res.riskLevel, RiskLevel.low);
+      expect(res.score, 0);
+      expect(res.flags, isEmpty);
+    });
+  });
+
+  group('Safe OTP extraction helper', () {
+    test('extracts OTP from verified-clean incoming bank/e-wallet OTP notices', () {
+      const bdoText =
+          'Your BDO Online OTP is 482910. Never share your OTP with anyone.';
+      final bdoAnalysis = analyzer.analyze(bdoText, source: 'sms');
+      expect(extractSafeOtpCode(bdoText, bdoAnalysis), '482910');
+
+      const gcashText =
+          'Ang iyong GCash OTP ay 918273. Huwag ibigay kanino man. Valid for 5 mins.';
+      final gcashAnalysis = analyzer.analyze(gcashText, source: 'sms');
+      expect(extractSafeOtpCode(gcashText, gcashAnalysis), '918273');
+    });
+
+    test('never extracts OTP from flagged scam texts or ordinary bank receipts', () {
+      const scamText =
+          'GCash Alert: Your account will be suspended. Verify at gcash-verify.xyz and reply OTP 482910 now.';
+      final scamAnalysis = analyzer.analyze(scamText, source: 'sms');
+      expect(scamAnalysis.riskLevel, RiskLevel.high);
+      expect(extractSafeOtpCode(scamText, scamAnalysis), isNull);
+
+      const receiptText =
+          'BDO: You paid PHP 1,250.00 at SM Supermarket using your BDO Debit Card ending in 4321.';
+      final receiptAnalysis = analyzer.analyze(receiptText, source: 'sms');
+      expect(extractSafeOtpCode(receiptText, receiptAnalysis), isNull);
+    });
   });
 
   group('Zero-PII WarningCardPayload privacy guarantees', () {
@@ -482,8 +539,8 @@ void main() {
       expect(result.riskLevel, RiskLevel.high);
 
       final card = WarningCardPayload.fromResult(result);
-      expect(card.headline, startsWith('Salag:'));
-      expect(card.footerNotice, contains('Salag'));
+      expect(card.headline, startsWith('Guardia:'));
+      expect(card.footerNotice, contains('Guardia'));
       final combinedCardText = [
         card.headline,
         card.riskBadgeLabel,
@@ -506,6 +563,451 @@ void main() {
         expect(flag.safeCardLabel, isNot(contains(sensitivePhone)));
         expect(flag.safeCardLabel, isNot(contains(sensitiveOtp)));
         expect(flag.safeCardLabel, isNot(contains(sensitiveUrl)));
+      }
+    });
+  });
+
+  group('Rules v2.0.0: PH banks, utilities, & global internet threats', () {
+    test('1. Bank & telco expiring points smishing (IMSI-catcher wave)', () {
+      final bdoPoints = analyzer.analyze(
+        'BDO Rewards: Your 9,850 credit card points will expire tonight! Redeem for cash at bdo-points-ph.top/redeem',
+      );
+      expect(bdoPoints.riskLevel, RiskLevel.high);
+      expect(
+        bdoPoints.flags.any((f) => f.ruleId == 'bank_points_rewards_phish'),
+        isTrue,
+      );
+      expect(bdoPoints.flags.any((f) => f.ruleId == 'fake_domain'), isTrue);
+
+      final globeRewards = analyzer.analyze(
+        'Globe Rewards: Your 4,520 loyalty points expire today! Claim your gift now: globe-rewards-ph.xyz/claim',
+      );
+      expect(globeRewards.riskLevel, RiskLevel.high);
+      expect(
+        globeRewards.flags.any((f) => f.ruleId == 'bank_points_rewards_phish'),
+        isTrue,
+      );
+    });
+
+    test('2. Meralco disconnection & NTC SIM deactivation government/utility smishing', () {
+      final meralco = analyzer.analyze(
+        'MERALCO FINAL WARNING: Disconnection notice for unpaid electricity bill within 2 hours. Pay now at meralco-billing.top/pay',
+      );
+      expect(meralco.riskLevel, RiskLevel.high);
+      expect(
+        meralco.flags.any((f) => f.ruleId == 'gov_utility_impersonation'),
+        isTrue,
+      );
+      expect(meralco.detectedBrand, 'Meralco');
+
+      final ntc = analyzer.analyze(
+        'NTC Advisory: Your SIM registration expired and SIM card will be deactivated today. Re-verify at ntc-simreg-ph.click',
+      );
+      expect(ntc.riskLevel, RiskLevel.high);
+      expect(
+        ntc.flags.any((f) => f.ruleId == 'gov_utility_impersonation'),
+        isTrue,
+      );
+    });
+
+    test('3. AnyDesk / TeamViewer bank fraud remote-access scam', () {
+      final res = analyzer.analyze(
+        'BPI Fraud Dept: To cancel the unauthorized transfer on your account, download AnyDesk immediately and share your 9-digit AnyDesk code with our agent.',
+      );
+      expect(res.riskLevel, RiskLevel.high);
+      expect(res.flags.any((f) => f.ruleId == 'remote_access_scam'), isTrue);
+      expect(
+        res.actionSteps.any((s) => s.contains('AnyDesk')),
+        isTrue,
+      );
+    });
+
+    test('4. Crypto seed phrase theft & Web3 wallet drainer airdrop trap', () {
+      final seedTrap = analyzer.analyze(
+        'MetaMask Security: Your wallet is suspended. Enter your 12-word secret recovery phrase at metamask-restore.vip to prevent loss.',
+      );
+      expect(seedTrap.riskLevel, RiskLevel.high);
+      expect(seedTrap.flags.any((f) => f.ruleId == 'crypto_wallet_seed'), isTrue);
+      expect(seedTrap.flags.any((f) => f.ruleId == 'fake_domain'), isTrue);
+
+      final binanceDrainer = analyzer.analyze(
+        'Binance Alert: Connect your wallet to claim your USDT airdrop bonus before it expires today at binance-airdrop.xyz',
+      );
+      expect(binanceDrainer.riskLevel, RiskLevel.high);
+      expect(
+        binanceDrainer.flags.any((f) => f.ruleId == 'crypto_wallet_seed'),
+        isTrue,
+      );
+    });
+
+    test('5. Meta/Facebook copyright takedown, Apple iCloud unlock & Netflix/PayPal billing phish', () {
+      final metaPhish = analyzer.analyze(
+        'Meta Support: Your Facebook Page will be permanently deleted in 24 hours due to copyright infringement. Submit an appeal now at facebook-appeal-review.xyz',
+      );
+      expect(metaPhish.riskLevel, RiskLevel.high);
+      expect(
+        metaPhish.flags.any((f) => f.ruleId == 'social_account_takedown'),
+        isTrue,
+      );
+      expect(metaPhish.flags.any((f) => f.ruleId == 'fake_domain'), isTrue);
+
+      final icloudPhish = analyzer.analyze(
+        'Apple Support: Your lost iPhone has been located! View map and unlock at icloud-findmy-loc.top',
+      );
+      expect(icloudPhish.riskLevel, RiskLevel.high);
+      expect(
+        icloudPhish.flags.any((f) => f.ruleId == 'social_account_takedown'),
+        isTrue,
+      );
+
+      final netflixPhish = analyzer.analyze(
+        'Netflix: Your payment failed and membership is on hold. Update billing immediately at netflix-billing-ph.shop',
+      );
+      expect(netflixPhish.riskLevel, RiskLevel.high);
+      expect(
+        netflixPhish.flags.any((f) => f.ruleId == 'social_account_takedown'),
+        isTrue,
+      );
+    });
+
+    test('6. International DHL / FedEx customs clearance fee smishing', () {
+      final dhl = analyzer.analyze(
+        'DHL Express: Your parcel is held at customs. Pay customs fee of P150 within 24 hours at dhl-customs-ph.click/track',
+      );
+      expect(dhl.riskLevel, RiskLevel.high);
+      expect(dhl.flags.any((f) => f.ruleId == 'parcel_fee_link'), isTrue);
+      expect(dhl.flags.any((f) => f.ruleId == 'fake_domain'), isTrue);
+      expect(dhl.detectedBrand, 'DHL');
+    });
+
+    test('7. Pig Butchering (crypto-romance) & BTC/USDT sextortion traps', () {
+      final pig = analyzer.analyze(
+        'Sorry wrong number, maybe it is fate we met! My uncle teaches USDT arbitrage trading signals. Message me on WhatsApp wa.me/6588123456',
+      );
+      expect(pig.riskLevel, RiskLevel.high);
+      expect(
+        pig.flags.any((f) => f.ruleId == 'pig_butchering_romance'),
+        isTrue,
+      );
+
+      final sextort = analyzer.analyze(
+        'I recorded you via your webcam. Pay in BTC or I will leak your private video and send to all your contacts within 24 hours.',
+      );
+      expect(sextort.riskLevel, RiskLevel.high);
+      expect(
+        sextort.flags.any((f) => f.ruleId == 'pig_butchering_romance'),
+        isTrue,
+      );
+    });
+
+    test('8. Advanced URL evasion: @ authority spoof, abused free-host phishing, & zero-width bypass', () {
+      final atSpoof = analyzer.analyze(
+        'BDO Alert: Verify your account at https://bdo.com.ph@evil-phish.xyz/login immediately!',
+      );
+      expect(atSpoof.riskLevel, RiskLevel.high);
+      expect(
+        atSpoof.flags.any((f) => f.ruleId == 'url_obfuscation_threat'),
+        isTrue,
+      );
+      expect(
+        LinkXray.inspect('https://bdo.com.ph@evil-phish.xyz/login').verdictEn,
+        contains('@'),
+      );
+
+      final freeHostBank = analyzer.analyze(
+        'CIMB Bank: Your account is locked. Re-verify KYC now at cimb-verify.pages.dev/login',
+      );
+      expect(freeHostBank.riskLevel, RiskLevel.high);
+      expect(
+        freeHostBank.flags.any((f) => f.ruleId == 'url_obfuscation_threat'),
+        isTrue,
+      );
+
+      final zeroWidthBypass = analyzer.analyze(
+        'G\u200BCash Alert: Account suspended! Send your O\u200BTP now at gcash-verify.xyz',
+      );
+      expect(zeroWidthBypass.riskLevel, RiskLevel.high);
+      expect(zeroWidthBypass.flags.any((f) => f.ruleId == 'otp_request'), isTrue);
+      expect(
+        zeroWidthBypass.flags.any((f) => f.ruleId == 'url_obfuscation_threat'),
+        isTrue,
+      );
+    });
+
+    test('9. Zero false positives on legitimate global domains, portfolios, and casual chat', () {
+      expect(LinkXray.inspect('facebook.com').isOfficial, isTrue);
+      expect(LinkXray.inspect('https://apple.com').isOfficial, isTrue);
+      expect(LinkXray.inspect('https://www.dhl.com/ph-en/home.html').isOfficial, isTrue);
+      expect(LinkXray.inspect('https://meralco.com.ph').isOfficial, isTrue);
+
+      for (final legit in const [
+        'Check out my portfolio at b0urbonn.github.io',
+        'I use AnyDesk at the office for IT work.',
+        'I paid my Meralco bill at SM today.',
+        'Let us watch Netflix tonight after dinner.',
+        'Did you see Bitcoin price today?',
+        'Visit https://facebook.com to see our school photos.',
+      ]) {
+        final res = analyzer.analyze(legit);
+        expect(
+          res.riskLevel,
+          RiskLevel.low,
+          reason:
+              'False positive on legit message "$legit": score=${res.score}, flags=${res.flags.map((f) => f.ruleId).toList()}',
+        );
+      }
+    });
+  });
+
+  group('Rules v2.1.0: DGA/Gibberish, Gambling, OLA, AFASA, RFID/eTravel & Promo Links', () {
+    test('1. DGA / gibberish burner domains caught on .com (Suspicious >= 35) and .xyz (High Risk)', () {
+      final dotComOnly = analyzer.analyze('h92hk2hek.com');
+      expect(dotComOnly.riskLevel, RiskLevel.medium);
+      expect(dotComOnly.score, greaterThanOrEqualTo(35));
+      expect(
+        dotComOnly.flags.map((f) => f.ruleId).toList(),
+        equals(['dga_gibberish_domain']),
+      );
+
+      final dotXyz = analyzer.analyze('https://x7k9p2q.xyz/claim');
+      expect(dotXyz.riskLevel, RiskLevel.high);
+      expect(dotXyz.score, greaterThanOrEqualTo(75));
+      expect(dotXyz.flags.any((f) => f.ruleId == 'dga_gibberish_domain'), isTrue);
+      expect(dotXyz.flags.any((f) => f.ruleId == 'fake_domain'), isTrue);
+
+      // Additional DGA heuristics: zero-vowel, consonant cluster, hex burner
+      for (final burner in const [
+        'xkqzprvw.com',
+        'krtmpvxa.net',
+        'hk9xqz2pl.org',
+        'a9f3c8e2d1.somehost.com',
+      ]) {
+        final res = analyzer.analyze(burner);
+        expect(
+          res.flags.any((f) => f.ruleId == 'dga_gibberish_domain'),
+          isTrue,
+          reason: 'Expected DGA detection for $burner, got flags=${res.flags.map((f) => f.ruleId).toList()}',
+        );
+        expect(res.score, greaterThanOrEqualTo(35));
+      }
+    });
+
+    test('2. PH online gambling / scatter spam (.com link, pure gambling URL, & soft text)', () {
+      final scatterSms = analyzer.analyze(
+        'FREE 100 Unli Scatter Jili slots cash-in via GCash: ph-jili777.com',
+      );
+      expect(scatterSms.riskLevel, RiskLevel.high);
+      expect(
+        scatterSms.flags.any((f) => f.ruleId == 'online_gambling_spam'),
+        isTrue,
+      );
+      expect(
+        scatterSms.actionSteps.any(
+          (s) => s.contains('PAGCOR') && s.contains('1682'),
+        ),
+        isTrue,
+      );
+
+      final pureGamblingUrl = analyzer.analyze('lucky777ph.com');
+      expect(pureGamblingUrl.riskLevel, RiskLevel.medium);
+      expect(pureGamblingUrl.score, 40);
+      expect(
+        pureGamblingUrl.flags.map((f) => f.ruleId).toList(),
+        equals(['online_gambling_spam']),
+      );
+
+      final noLinkGambling = analyzer.analyze(
+        'FREE 100 bonus! Unli scatter sa JILI Super Ace, instant cash-in via GCash! Register na!',
+      );
+      expect(noLinkGambling.riskLevel, RiskLevel.medium);
+      expect(noLinkGambling.score, 25);
+      expect(
+        noLinkGambling.flags.any((f) => f.ruleId == 'online_gambling_spam'),
+        isTrue,
+      );
+
+      // Casual gaming chat must stay clean
+      final casualGaming = analyzer.analyze('Naglalaro lang ako ng ML sa bahay.');
+      expect(casualGaming.riskLevel, RiskLevel.low);
+      expect(casualGaming.score, 0);
+    });
+
+    test('3. Easytrip & Autosweep RFID deactivation / unpaid toll smishing', () {
+      final easytrip = analyzer.analyze(
+        'Easytrip Alert: Your RFID account will be deactivated today due to unpaid toll fee. Settle now at easytrip-rfid-pay.top',
+      );
+      expect(easytrip.riskLevel, RiskLevel.high);
+      expect(easytrip.detectedBrand, 'Easytrip');
+      expect(
+        easytrip.flags.any((f) => f.ruleId == 'gov_utility_impersonation'),
+        isTrue,
+      );
+      expect(easytrip.flags.any((f) => f.ruleId == 'fake_domain'), isTrue);
+
+      final autosweep = analyzer.analyze(
+        'Autosweep RFID Notice: Unpaid toll balance overdue. Pay now to avoid RFID deactivation: autosweep-toll-ph.xyz',
+      );
+      expect(autosweep.riskLevel, RiskLevel.high);
+      expect(autosweep.detectedBrand, 'Autosweep');
+      expect(
+        autosweep.flags.any((f) => f.ruleId == 'gov_utility_impersonation'),
+        isTrue,
+      );
+      expect(autosweep.flags.any((f) => f.ruleId == 'fake_domain'), isTrue);
+    });
+
+    test('4. OLA pre-approved cash loan link & predatory OLA phonebook shaming harassment', () {
+      final loanBlast = analyzer.analyze(
+        'PRE-APPROVED CASH LOAN up to P50,000! Zero collateral, instant cash loan with valid ID lang! Apply now: fastcash-loan-ph.com',
+      );
+      expect(loanBlast.riskLevel, RiskLevel.high);
+      expect(
+        loanBlast.flags.any((f) => f.ruleId == 'ola_loan_harassment'),
+        isTrue,
+      );
+      expect(loanBlast.actionSteps.any((s) => s.contains('SEC')), isTrue);
+
+      final olaHarassment = analyzer.analyze(
+        'HOY MAGBAYAD KA NG OVERDUE LOAN MO! Kung hindi ngayon, i-post namin ang ID at selfie mo sa Facebook at itetext namin lahat ng nasa phonebook at contact list mo at kakasuhan ka ng estafa!',
+      );
+      expect(olaHarassment.riskLevel, RiskLevel.high);
+      expect(
+        olaHarassment.flags.any((f) => f.ruleId == 'ola_loan_harassment'),
+        isTrue,
+      );
+      expect(
+        olaHarassment.actionSteps.any((s) => s.contains('SEC')),
+        isTrue,
+      );
+    });
+
+    test('5. GCash wrong-send refund trap & AFASA money-mule account rental recruitment', () {
+      final wrongSend = analyzer.analyze(
+        'Hi po, na-wrong send po ako ng P3,500 sa GCash mo. Pakibalik na lang po sa ibang number ko 09171234567 emergency lang po.',
+      );
+      expect(wrongSend.riskLevel, RiskLevel.high);
+      expect(
+        wrongSend.flags.any((f) => f.ruleId == 'wrong_send_money_mule'),
+        isTrue,
+      );
+      expect(
+        wrongSend.actionSteps.any(
+          (s) => s.contains('RA 12010') && s.contains('AFASA'),
+        ),
+        isTrue,
+      );
+
+      final moneyMule = analyzer.analyze(
+        'Looking for verified GCash or Maya account for rent! We pay P5,000 weekly passive income. Message us on Telegram t.me/mule_rental_ph',
+      );
+      expect(moneyMule.riskLevel, RiskLevel.high);
+      expect(
+        moneyMule.flags.any((f) => f.ruleId == 'wrong_send_money_mule'),
+        isTrue,
+      );
+      expect(
+        moneyMule.actionSteps.any((s) => s.contains('AFASA')),
+        isTrue,
+      );
+    });
+
+    test('6. Fake eTravel & DFA passport fee smishing', () {
+      final etravel = analyzer.analyze(
+        'eTravel PH Notice: Pay your eTravel registration fee of P1,500 before departure at etravel-ph-fee.com',
+      );
+      expect(etravel.riskLevel, RiskLevel.high);
+      expect(etravel.detectedBrand, 'eTravel');
+      expect(
+        etravel.flags.any((f) => f.ruleId == 'gov_utility_impersonation'),
+        isTrue,
+      );
+      expect(etravel.flags.any((f) => f.ruleId == 'fake_domain'), isTrue);
+
+      final dfa = analyzer.analyze(
+        'DFA Advisory: Your passport appointment is on hold. Pay processing fee immediately at dfa-passport-pay.online',
+      );
+      expect(dfa.riskLevel, RiskLevel.high);
+      expect(dfa.detectedBrand, 'DFA');
+      expect(
+        dfa.flags.any((f) => f.ruleId == 'gov_utility_impersonation'),
+        isTrue,
+      );
+      expect(dfa.flags.any((f) => f.ruleId == 'fake_domain'), isTrue);
+    });
+
+    test('7. Unverified promo link fires soft +20 caution when no stronger link flag fired', () {
+      final promo = analyzer.analyze(
+        'Claim your free cash bonus now at randomsite.com',
+      );
+      expect(promo.riskLevel, RiskLevel.medium);
+      expect(promo.score, 20);
+      expect(
+        promo.flags.map((f) => f.ruleId).toList(),
+        equals(['unverified_promo_link']),
+      );
+    });
+
+    test('8. IMSI-catcher spoofed-thread warning appears for financial/telco fake links', () {
+      final bpiFake = analyzer.analyze(
+        'BPI Alert: Verify your account now at bpi-secure-ph.xyz',
+      );
+      expect(bpiFake.riskLevel, RiskLevel.high);
+      expect(
+        bpiFake.actionSteps.any((s) => s.contains('IMSI catcher')),
+        isTrue,
+      );
+    });
+
+    test('9. False-positive guards: everyday official hosts, safe alphanumeric domains, & non-promo links score 0 / Low', () {
+      for (final legit in const [
+        'https://youtu.be/dQw4w9WgXcQ',
+        'Check out our repo at https://github.com/b0urbonn/salag',
+        'Book flights at https://www.cebupacificair.com',
+        'Check your toll balance at https://easytrip.ph',
+        'Download Office at https://office365.com',
+        "Let's meet at 7eleven.com later",
+        'Here is my recipe blog: lutongbahay.com',
+      ]) {
+        final res = analyzer.analyze(legit);
+        expect(
+          res.riskLevel,
+          RiskLevel.low,
+          reason:
+              'False positive on "$legit": score=${res.score}, flags=${res.flags.map((f) => "${f.ruleId}:${f.weight}").toList()}',
+        );
+        expect(
+          res.score,
+          0,
+          reason:
+              'Expected 0 score on "$legit", got ${res.score} (${res.flags.map((f) => f.ruleId).toList()})',
+        );
+      }
+
+      // Direct DGA detector zero-false-positive check across all safe domains
+      for (final safeHost in const [
+        'office365.com',
+        '7eleven.com',
+        '24oras.com',
+        'mp3store.com',
+        'web3hub.io',
+        'youtube.com',
+        'youtu.be',
+        'bdo.com.ph',
+        'gcash.com',
+        'maya.ph',
+        'philippineairlines.com',
+        'cebupacificair.com',
+        'phlpost.gov.ph',
+        'autosweeprfid.com',
+        'easytrip.ph',
+        'manilawater.com',
+        'pagibigfund.gov.ph',
+      ]) {
+        expect(
+          UrlInspector.looksLikeGibberishHost(safeHost),
+          isFalse,
+          reason: 'DGA detector falsely flagged safe host $safeHost',
+        );
       }
     });
   });

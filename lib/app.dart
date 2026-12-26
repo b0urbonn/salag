@@ -5,14 +5,19 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'core/ai/guardia_ai_models.dart';
 import 'core/card/warning_card_renderer.dart';
 import 'core/models/scam_models.dart';
+import 'core/models/web_guard_models.dart';
 import 'core/platform/android_bridge.dart';
 import 'core/rules/scam_analyzer.dart';
 import 'core/storage/local_store.dart';
+import 'screens/call_block_screen.dart';
 import 'screens/call_guard_screen.dart';
-import 'screens/check_screen.dart';
 import 'screens/emergency_rescue_screen.dart';
+import 'screens/guardia_chat_screen.dart';
+import 'screens/guardia_engine_screen.dart';
+import 'screens/guardia_home_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/learn_history_screen.dart';
 import 'screens/messages_screen.dart';
@@ -20,17 +25,18 @@ import 'screens/onboarding_screen.dart';
 import 'screens/result_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/sms_thread_screen.dart';
+import 'screens/web_guard_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
 import 'widgets/floating_pill_nav.dart';
 import 'widgets/pixel_icon.dart';
 import 'widgets/scan_radar_overlay.dart';
 
-/// Root Salag application with 4+1 concentric-notched dock navigation
-/// (`Check`, `Messages`, center `Call Guard` orb, `Learn`, `Settings`),
-/// unified `History` route (Text + Call/Photo scans), live 4-theme engine,
-/// English/Taglish live switching, offline persistence, Big-Text scaling,
-/// Bantay radar pulse, Android share-sheet intake, and `sms:` deep-link routing.
+/// Root Guardia application with Carbon Minimal 5-tab navigation
+/// (`Home`, `Scam Check`, `Deepfake`, `SMS`, `CallBlock`), unified `History`
+/// route (Text + Call/Photo scans), live 4-theme engine, English/Taglish live
+/// switching, offline-first persistence, Big-Text scaling, scan pulse, Android
+/// share-sheet intake (text & images), and `sms:` deep-link routing.
 class HintoMunaApp extends StatefulWidget {
   const HintoMunaApp({
     super.key,
@@ -54,7 +60,6 @@ class HintoMunaApp extends StatefulWidget {
 class _HintoMunaAppState extends State<HintoMunaApp>
     with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
-  final TextEditingController _checkController = TextEditingController();
 
   late final LocalStore _store;
   late final AndroidBridge _bridge;
@@ -64,17 +69,25 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   Future<ScamAnalyzer>? _analyzerFuture;
   ScamAnalyzer? _analyzer;
   StreamSubscription<String>? _shareSubscription;
+  StreamSubscription<String>? _shareImageSubscription;
   StreamSubscription<LiveSmsAlert>? _liveSmsSubscription;
   StreamSubscription<CallGuardUpdate>? _callGuardSubscription;
+  StreamSubscription<NavIntentEvent>? _navSubscription;
 
   int _tabIndex = 0;
   int _messagesBadgeCount = 0;
-  bool _senderImpersonationConfirmed = false;
   bool _settingsLoaded = false;
   bool _showOnboarding = false;
   bool _isAnalyzing = false;
+  GuardiaAiConfig _aiConfig = const GuardiaAiConfig();
+  final ValueNotifier<GuardiaAiConfig> _aiConfigNotifier =
+      ValueNotifier<GuardiaAiConfig>(const GuardiaAiConfig());
+  GuardiaChatForward? _pendingChatForward;
   CallGuardStatus _callGuardStatus = const CallGuardStatus();
   CallGuardUpdate? _lastCallGuardUpdate;
+  WebGuardStatus _webGuardStatus = const WebGuardStatus();
+  final ValueNotifier<WebGuardStatus> _webGuardStatusNotifier =
+      ValueNotifier<WebGuardStatus>(const WebGuardStatus());
   List<AnalysisResult> _history = const [];
   final ValueNotifier<List<AnalysisResult>> _historyNotifier =
       ValueNotifier<List<AnalysisResult>>(const []);
@@ -135,9 +148,55 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(_checkPendingSmsTarget());
+      unawaited(_checkPendingNavTargets());
       unawaited(_refreshCallGuardStatus());
+      unawaited(_refreshWebGuardStatus());
     }
+  }
+
+  Future<void> _refreshWebGuardStatus() async {
+    final status = await _bridge.getWebGuardStatus();
+    if (!mounted) return;
+    _webGuardStatusNotifier.value = status;
+    setState(() => _webGuardStatus = status);
+  }
+
+  Future<void> _initWebGuard() async {
+    final results = await Future.wait<Object>([
+      _store.loadWebGuardSettings(),
+      _store.loadWebGuardBlocklist(),
+      _store.loadWebGuardAllowlist(),
+      _bridge.getWebGuardStatus(),
+    ]);
+    if (!mounted) return;
+    final webSettings = results[0] as WebGuardSettings;
+    final blocklist = results[1] as List<WebGuardRule>;
+    final allowlist = results[2] as List<String>;
+    final initialStatus = results[3] as WebGuardStatus;
+
+    _webGuardStatusNotifier.value = initialStatus;
+    setState(() => _webGuardStatus = initialStatus);
+
+    final customDomains =
+        blocklist.map((r) => r.domain).toList(growable: false);
+    final gamblingDomains = webSettings.blockGamblingPack
+        ? kGamblingPresetDomains
+        : const <String>[];
+    final focusDomains = computeFocusDomains(webSettings.focusSocialIds);
+    final effectiveAllowlist = buildEffectiveWebGuardAllowlist(
+      userAllowlist: allowlist,
+      officialDomains: kBundledOfficialPhDomains,
+      customBlockedDomains: customDomains,
+      focusBlockedDomains: focusDomains,
+    );
+    await _bridge.syncWebGuardConfig(
+      customDomains: customDomains,
+      gamblingDomains: gamblingDomains,
+      focusDomains: focusDomains,
+      allowlistDomains: effectiveAllowlist,
+      blockGamblingPack: webSettings.blockGamblingPack,
+      blockScamDgaPack: webSettings.blockScamDgaPack,
+    );
   }
 
   Future<void> _refreshCallGuardStatus() async {
@@ -320,10 +379,29 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     setState(() => _callGuardHistory = updated);
   }
 
-  Future<void> _checkPendingSmsTarget() async {
+  Future<void> _checkPendingNavTargets() async {
+    final openCallGuard = await _bridge.consumeInitialOpenCallGuard();
+    if (!mounted) return;
+    if (openCallGuard) {
+      _openCallGuardScreen();
+      return;
+    }
     final target = await _bridge.consumeInitialSmsTarget();
     if (!mounted || target == null || target.trim().isEmpty) return;
     await _openSmsThreadFromDeepLink(target);
+  }
+
+  void _handleIncomingNavEvent(NavIntentEvent event) {
+    if (!mounted) return;
+    if (event.isOpenCallGuard) {
+      setState(() {
+        _showOnboarding = false;
+        _settingsLoaded = true;
+      });
+      _openCallGuardScreen();
+    } else if (event.isOpenSmsThread) {
+      unawaited(_openSmsThreadFromDeepLink(event.address!));
+    }
   }
 
   Future<void> _initialize() async {
@@ -334,8 +412,11 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       _store.loadHistory(),
       _store.loadCallGuardHistory(),
       _store.loadSettings(),
+      _store.loadAiConfig(),
       _bridge.consumeInitialSharedText(),
+      _bridge.consumeInitialSharedImage(),
       _bridge.consumeInitialSmsTarget(),
+      _bridge.consumeInitialOpenCallGuard(),
       _bridge.getCallGuardStatus(),
     ]);
 
@@ -343,23 +424,35 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     final loadedAnalyzer = results[0] as ScamAnalyzer;
     final loadedHistory = results[1] as List<AnalysisResult>;
     final loadedCallGuardHistory = results[2] as List<CallGuardHistoryEntry>;
-    final loadedSettings = results[3] as AppSettings;
-    final initialShared = results[4] as String?;
-    final initialSmsTarget = results[5] as String?;
-    final initialCallGuardStatus = results[6] as CallGuardStatus;
+    final loadedSettings = _applyDailyOpenStreak(results[3] as AppSettings);
+    final loadedAiConfig = results[4] as GuardiaAiConfig;
+    final initialShared = results[5] as String?;
+    final initialSharedImage = results[6] as String?;
+    final initialSmsTarget = results[7] as String?;
+    final initialOpenCallGuard = results[8] == true;
+    final initialCallGuardStatus = results[9] as CallGuardStatus;
     final hasInitialShared =
         initialShared != null && initialShared.trim().isNotEmpty;
+    final hasInitialSharedImage = !hasInitialShared &&
+        initialSharedImage != null &&
+        initialSharedImage.trim().isNotEmpty;
     final hasInitialSmsTarget = !hasInitialShared &&
+        !hasInitialSharedImage &&
+        !initialOpenCallGuard &&
         initialSmsTarget != null &&
         initialSmsTarget.trim().isNotEmpty;
 
-    final shouldShowOnboarding = (hasInitialShared || hasInitialSmsTarget)
+    final shouldShowOnboarding = (hasInitialShared ||
+            hasInitialSharedImage ||
+            hasInitialSmsTarget ||
+            initialOpenCallGuard)
         ? false
         : widget.skipOnboarding != null
             ? !widget.skipOnboarding!
             : !loadedSettings.onboardingCompleted;
 
     _settingsNotifier.value = loadedSettings;
+    _aiConfigNotifier.value = loadedAiConfig;
     _historyNotifier.value = loadedHistory;
     _callGuardHistoryNotifier.value = loadedCallGuardHistory;
     _syncSystemUiOverlay(loadedSettings.themeId);
@@ -372,25 +465,45 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       _history = loadedHistory;
       _callGuardHistory = loadedCallGuardHistory;
       _settings = loadedSettings;
+      _aiConfig = loadedAiConfig;
       _callGuardStatus = initialCallGuardStatus;
       _settingsLoaded = true;
       _showOnboarding = shouldShowOnboarding;
-      if (hasInitialSmsTarget) {
+      if (hasInitialSharedImage) {
         _tabIndex = 1;
+      } else if (hasInitialSmsTarget) {
+        _tabIndex = 3;
       }
     });
 
     _shareSubscription =
         _bridge.incomingSharedTextStream.listen(_handleIncomingSharedText);
+    _shareImageSubscription =
+        _bridge.incomingSharedImageStream.listen(_handleIncomingSharedImage);
     _liveSmsSubscription =
         _bridge.liveSmsEventStream.listen(_handleLiveIncomingSms);
     _callGuardSubscription =
         _bridge.callGuardEventStream.listen(_handleCallGuardUpdate);
+    _navSubscription =
+        _bridge.incomingNavEventStream.listen(_handleIncomingNavEvent);
+    unawaited(_initWebGuard());
 
-    if (hasInitialShared) {
+    if (initialOpenCallGuard) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _openCallGuardScreen();
+        }
+      });
+    } else if (hasInitialShared) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           _handleIncomingSharedText(initialShared);
+        }
+      });
+    } else if (hasInitialSharedImage) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _handleIncomingSharedImage(initialSharedImage);
         }
       });
     } else if (hasInitialSmsTarget) {
@@ -402,6 +515,277 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     }
   }
 
+  void _handleIncomingSharedImage(String imagePath) {
+    final trimmed = imagePath.trim();
+    if (trimmed.isEmpty || !mounted) return;
+    _forwardToChat(imagePath: trimmed, autoSend: false);
+  }
+
+  void _forwardToChat({
+    String? text,
+    String? imagePath,
+    AnalysisResult? analysis,
+    bool autoSend = true,
+  }) {
+    final navigator = _navigatorKey.currentState;
+    navigator?.popUntil((route) => route.isFirst);
+    setState(() {
+      _showOnboarding = false;
+      _settingsLoaded = true;
+      _tabIndex = 1;
+      _pendingChatForward = GuardiaChatForward(
+        id: 'fwd_${DateTime.now().microsecondsSinceEpoch}',
+        text: text,
+        imagePath: imagePath,
+        precomputedAnalysis: analysis,
+        autoSend: autoSend,
+      );
+    });
+  }
+
+  Future<void> _saveChatAnalysisToHistory(AnalysisResult analysis) async {
+    final updated = await _store.saveCheck(analysis);
+    if (!mounted) return;
+    _historyNotifier.value = updated;
+    setState(() => _history = updated);
+  }
+
+  Future<void> _updateAiConfig(GuardiaAiConfig next) async {
+    _aiConfigNotifier.value = next;
+    setState(() => _aiConfig = next);
+    await _store.saveAiConfig(next);
+  }
+
+  void _openSettingsScreen() {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+    navigator.push(
+      PageRouteBuilder<void>(
+        transitionDuration: AppDurations.pageTransition,
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return ValueListenableBuilder<AppSettings>(
+            valueListenable: _settingsNotifier,
+            builder: (context, liveSettings, _) {
+              return ValueListenableBuilder<List<AnalysisResult>>(
+                valueListenable: _historyNotifier,
+                builder: (context, liveHistory, _) {
+                  return ValueListenableBuilder<List<CallGuardHistoryEntry>>(
+                    valueListenable: _callGuardHistoryNotifier,
+                    builder: (context, liveCallHistory, _) {
+                      return ValueListenableBuilder<GuardiaAiConfig>(
+                        valueListenable: _aiConfigNotifier,
+                        builder: (context, liveAi, _) {
+                          return ValueListenableBuilder<WebGuardStatus>(
+                            valueListenable: _webGuardStatusNotifier,
+                            builder: (context, liveWebGuard, _) {
+                              final aiLabel = _aiEngineShortLabel(liveAi);
+                              return SettingsScreen(
+                                settings: liveSettings,
+                                history: liveHistory,
+                                callGuardHistory: liveCallHistory,
+                                rulesVersion: _analyzer?.rulesVersion,
+                                onUpdateSettings: _updateSettings,
+                                onClearHistory: _clearAllHistory,
+                                onReplayOnboarding: () {
+                                  navigator.popUntil((r) => r.isFirst);
+                                  _replayOnboarding();
+                                },
+                                androidBridge: _bridge,
+                                store: _store,
+                                aiEngineLabel: aiLabel,
+                                showBackButton: true,
+                                onOpenChat: _openEngineScreenFromSettings,
+                                onOpenLearn: _openLearnScreen,
+                                onOpenWebGuard: _openWebGuard,
+                                webGuardActive: liveWebGuard.isRunning,
+                                webGuardBlockedCount: liveWebGuard.blockedCount,
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  );
+                },
+              );
+            },
+          );
+        },
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (MediaQuery.disableAnimationsOf(context)) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.03),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  String _aiEngineShortLabel(GuardiaAiConfig cfg) {
+    return switch (cfg.engineMode) {
+      AiEngineMode.offline => 'Offline',
+      AiEngineMode.cloud => 'Cloud',
+      AiEngineMode.local =>
+        findLocalModelSpec(cfg.activeModelId)?.name.split(' ').first ??
+            'On-Device',
+    };
+  }
+
+  void _openEngineScreenFromSettings() {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+    navigator.push(
+      PageRouteBuilder<void>(
+        transitionDuration: AppDurations.pageTransition,
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return ValueListenableBuilder<AppSettings>(
+            valueListenable: _settingsNotifier,
+            builder: (context, liveSettings, _) {
+              return ValueListenableBuilder<GuardiaAiConfig>(
+                valueListenable: _aiConfigNotifier,
+                builder: (context, liveAi, _) {
+                  return GuardiaEngineScreen(
+                    settings: liveSettings,
+                    config: liveAi,
+                    onUpdateConfig: _updateAiConfig,
+                    androidBridge: _bridge,
+                  );
+                },
+              );
+            },
+          );
+        },
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (MediaQuery.disableAnimationsOf(context)) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.03),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openWebGuard() {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+    navigator
+        .push(
+      PageRouteBuilder<void>(
+        transitionDuration: AppDurations.pageTransition,
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return ValueListenableBuilder<AppSettings>(
+            valueListenable: _settingsNotifier,
+            builder: (context, liveSettings, _) {
+              return WebGuardScreen(
+                settings: liveSettings,
+                store: _store,
+                androidBridge: _bridge,
+                officialDomains: kBundledOfficialPhDomains,
+                onStatusChanged: (status) {
+                  if (!mounted) return;
+                  _webGuardStatusNotifier.value = status;
+                  setState(() => _webGuardStatus = status);
+                },
+              );
+            },
+          );
+        },
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (MediaQuery.disableAnimationsOf(context)) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.03),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    )
+        .then((_) {
+      if (mounted) unawaited(_refreshWebGuardStatus());
+    });
+  }
+
+  void _openLearnScreen() {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+    navigator.push(
+      PageRouteBuilder<void>(
+        transitionDuration: AppDurations.pageTransition,
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return ValueListenableBuilder<AppSettings>(
+            valueListenable: _settingsNotifier,
+            builder: (context, liveSettings, _) {
+              return LearnScreen(
+                settings: liveSettings,
+                showBackButton: true,
+                onTrySampleScam: (sample) {
+                  navigator.pop();
+                  _runSampleScam(sample);
+                },
+                onUpdateSettings: _updateSettings,
+                onOpenEmergencyRescue: () => _openEmergencyRescue(),
+                onOpenCallGuard: _openCallGuardScreen,
+                androidBridge: _bridge,
+              );
+            },
+          );
+        },
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (MediaQuery.disableAnimationsOf(context)) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.03),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _openSmsThreadFromDeepLink(String rawAddress) async {
     final address = rawAddress.trim();
     if (address.isEmpty || !mounted) return;
@@ -411,13 +795,23 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     if (!mounted) return;
 
     String? contactName;
+    int? matchedThreadId;
     if (status.hasSmsPermissions) {
       final threads = await _bridge.loadSmsThreads();
+      final targetDigits = address.replaceAll(RegExp(r'[^0-9]'), '');
       for (final thread in threads) {
-        if (thread.address.trim() == address &&
-            thread.contactName != null &&
-            thread.contactName!.trim().isNotEmpty) {
-          contactName = thread.contactName!.trim();
+        final tDigits = thread.address.replaceAll(RegExp(r'[^0-9]'), '');
+        final matchesAddr = thread.address.trim() == address ||
+            (targetDigits.length >= 10 &&
+                tDigits.length >= 10 &&
+                targetDigits.substring(targetDigits.length - 10) ==
+                    tDigits.substring(tDigits.length - 10));
+        if (matchesAddr) {
+          matchedThreadId = thread.threadId > 0 ? thread.threadId : null;
+          if (thread.contactName != null &&
+              thread.contactName!.trim().isNotEmpty) {
+            contactName = thread.contactName!.trim();
+          }
           break;
         }
       }
@@ -425,7 +819,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     if (!mounted) return;
 
     setState(() {
-      _tabIndex = 1;
+      _tabIndex = 3;
       _showOnboarding = false;
       _settingsLoaded = true;
     });
@@ -443,6 +837,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
             builder: (context, liveSettings, _) {
               return SmsThreadScreen(
                 address: address,
+                threadId: matchedThreadId,
                 contactName: contactName,
                 settings: liveSettings,
                 analyzer: analyzer,
@@ -522,11 +917,9 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     final trimmed = sharedText.trim();
     if (trimmed.isEmpty) return;
 
-    _checkController.text = trimmed;
     if (mounted) {
       setState(() {
-        _senderImpersonationConfirmed = false;
-        _tabIndex = 0;
+        _tabIndex = 1;
         _showOnboarding = false;
         _settingsLoaded = true;
       });
@@ -540,23 +933,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     );
   }
 
-  Future<void> _analyzeCurrentInput() async {
-    final text = _checkController.text.trim();
-    if (text.isEmpty) return;
-
-    await _analyzeAndOpen(
-      text,
-      senderImpersonationConfirmed: _senderImpersonationConfirmed,
-      source: 'paste',
-    );
-  }
-
   Future<void> _runSampleScam(SampleScamItem sample) async {
-    _checkController.text = sample.message;
-    setState(() {
-      _senderImpersonationConfirmed = false;
-      _tabIndex = 0;
-    });
     await _analyzeAndOpen(
       sample.message,
       senderImpersonationConfirmed: false,
@@ -619,9 +996,6 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       _historyNotifier.value = nextHistory;
       setState(() {
         _history = nextHistory;
-        if (_checkController.text.trim() == current.originalText.trim()) {
-          _senderImpersonationConfirmed = impersonationConfirmed;
-        }
       });
     }
     return updated;
@@ -652,8 +1026,15 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                 onToggleImpersonation: _reanalyzeWithImpersonation,
                 warningCardRenderer: _warningCardRenderer,
                 androidBridge: _bridge,
-                onCheckAnother: _resetCheckInput,
+                onCheckAnother: _goToScamCheckTab,
                 onOpenEmergencyRescue: _openEmergencyRescue,
+                onAskAiToExplain: (res) {
+                  _forwardToChat(
+                    text: res.originalText,
+                    analysis: res,
+                    autoSend: true,
+                  );
+                },
               );
             },
           );
@@ -753,6 +1134,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                         onOpenResult: _pushResultScreen,
                         onDeleteHistoryItem: _deleteHistoryItem,
                         onDeleteCallGuardItem: _deleteCallGuardHistoryItem,
+                        onDeleteBulkHistory: _deleteBulkHistoryItems,
                         onClearHistory: _clearAllHistory,
                         onClearAllHistory: _clearAllHistory,
                         onGoToCheckTab: () {
@@ -792,83 +1174,49 @@ class _HintoMunaAppState extends State<HintoMunaApp>
 
   void _openCallGuardScreen() {
     final navigator = _navigatorKey.currentState;
-    if (navigator == null) return;
-
-    navigator
-        .push(
-          PageRouteBuilder<void>(
-            transitionDuration: AppDurations.pageTransition,
-            reverseTransitionDuration: const Duration(milliseconds: 220),
-            pageBuilder: (context, animation, secondaryAnimation) {
-              return ValueListenableBuilder<AppSettings>(
-                valueListenable: _settingsNotifier,
-                builder: (context, liveSettings, _) {
-                  return ValueListenableBuilder<List<CallGuardHistoryEntry>>(
-                    valueListenable: _callGuardHistoryNotifier,
-                    builder: (context, liveCallHistory, _) {
-                      return CallGuardScreen(
-                        settings: liveSettings,
-                        androidBridge: _bridge,
-                        initialStatus: _callGuardStatus,
-                        initialUpdate: _lastCallGuardUpdate,
-                        callGuardHistory: liveCallHistory,
-                        onOpenHistory: () => _openHistoryScreen(),
-                        onPhotoScanCompleted: _handlePhotoScanCompleted,
-                        onDeleteCallGuardEntry: _deleteCallGuardHistoryItem,
-                        onRunningStateChanged: (running) {
-                          if (!mounted) return;
-                          if (running) {
-                            _beginLiveSessionIfNeeded();
-                          } else {
-                            _finalizeLiveSessionIfNeeded();
-                          }
-                          setState(() {
-                            _callGuardStatus = CallGuardStatus(
-                              isRunning: running,
-                              hasOverlayPermission:
-                                  _callGuardStatus.hasOverlayPermission,
-                              modelReady: _callGuardStatus.modelReady,
-                            );
-                            if (!running) {
-                              _lastCallGuardUpdate = null;
-                            }
-                          });
-                        },
-                      );
-                    },
-                  );
-                },
-              );
-            },
-            transitionsBuilder:
-                (context, animation, secondaryAnimation, child) {
-              if (MediaQuery.disableAnimationsOf(context)) return child;
-              final curved = CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeOutCubic,
-              );
-              return FadeTransition(
-                opacity: curved,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.04),
-                    end: Offset.zero,
-                  ).animate(curved),
-                  child: child,
-                ),
-              );
-            },
-          ),
-        )
-        .whenComplete(_refreshCallGuardStatus);
+    navigator?.popUntil((route) => route.isFirst);
+    if (!mounted) return;
+    setState(() {
+      _showOnboarding = false;
+      _settingsLoaded = true;
+      _tabIndex = 2;
+    });
   }
 
-  void _resetCheckInput() {
-    _checkController.clear();
-    setState(() {
-      _senderImpersonationConfirmed = false;
-      _tabIndex = 0;
-    });
+  void _goToScamCheckTab() {
+    setState(() => _tabIndex = 1);
+  }
+
+  /// Counts one app open per calendar day toward the Home streak badge.
+  AppSettings _applyDailyOpenStreak(AppSettings settings) {
+    final now = DateTime.now();
+    String key(DateTime d) =>
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final todayKey = key(now);
+    final isNewDay = settings.lastOpenDate != todayKey;
+    final streak = isNewDay
+        ? (settings.lastOpenDate ==
+                key(now.subtract(const Duration(days: 1)))
+            ? settings.streakDays + 1
+            : 1)
+        : settings.streakDays;
+
+    var dates = List<String>.of(settings.openDates);
+    final hadToday = dates.contains(todayKey);
+    if (!hadToday) {
+      dates.add(todayKey);
+      dates.sort();
+      if (dates.length > 14) dates = dates.sublist(dates.length - 14);
+    }
+    if (!isNewDay && hadToday) return settings;
+
+    final updated = settings.copyWith(
+      streakDays: streak,
+      lastOpenDate: todayKey,
+      openDates: dates,
+    );
+    unawaited(_store.saveSettings(updated));
+    return updated;
   }
 
   Future<void> _updateSettings(AppSettings next) async {
@@ -923,12 +1271,52 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     setState(() => _callGuardHistory = next);
   }
 
+  Future<void> _deleteBulkHistoryItems({
+    required List<String> textIds,
+    required List<CallGuardHistoryEntry> callGuardEntries,
+  }) async {
+    List<AnalysisResult>? nextText;
+    List<CallGuardHistoryEntry>? nextCallGuard;
+    final futures = <Future<void>>[];
+    if (textIds.isNotEmpty) {
+      futures.add(
+        _store.deleteChecks(textIds).then((updated) => nextText = updated),
+      );
+    }
+    if (callGuardEntries.isNotEmpty) {
+      futures.add(
+        _store
+            .deleteCallGuardScans(callGuardEntries.map((e) => e.id))
+            .then((updated) => nextCallGuard = updated),
+      );
+      for (final entry in callGuardEntries) {
+        final previewPath = entry.previewImagePath;
+        if (previewPath != null && previewPath.isNotEmpty) {
+          unawaited(_bridge.deleteCallGuardPreview(previewPath));
+        }
+      }
+    }
+    await Future.wait(futures);
+    if (!mounted) return;
+    setState(() {
+      if (nextText != null) {
+        _historyNotifier.value = nextText!;
+        _history = nextText!;
+      }
+      if (nextCallGuard != null) {
+        _callGuardHistoryNotifier.value = nextCallGuard!;
+        _callGuardHistory = nextCallGuard!;
+      }
+    });
+  }
+
   Future<void> _clearAllHistory() async {
     await Future.wait([
       _store.clearHistory(),
       _store.clearCallGuardHistory(),
     ]);
     unawaited(_bridge.clearCallGuardPreviews());
+    unawaited(_bridge.clearChatImages());
     if (!mounted) return;
     _historyNotifier.value = const [];
     _callGuardHistoryNotifier.value = const [];
@@ -942,12 +1330,15 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _shareSubscription?.cancel();
+    _shareImageSubscription?.cancel();
     _liveSmsSubscription?.cancel();
     _callGuardSubscription?.cancel();
-    _checkController.dispose();
+    _navSubscription?.cancel();
     _historyNotifier.dispose();
     _callGuardHistoryNotifier.dispose();
     _settingsNotifier.dispose();
+    _aiConfigNotifier.dispose();
+    _webGuardStatusNotifier.dispose();
     if (_ownsBridge) {
       _bridge.dispose();
     }
@@ -957,7 +1348,7 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Salag',
+      title: 'Guardia',
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
       theme: AppTheme.forId(_settings.themeId),
@@ -992,32 +1383,93 @@ class _HintoMunaAppState extends State<HintoMunaApp>
             final callGuardActive = _callGuardStatus.isRunning;
             final callGuardAlert = callGuardActive &&
                 _lastCallGuardUpdate?.verdict == 'deepfake_alert';
+            final aiEngineLabel = _aiEngineShortLabel(_aiConfig);
             activeRoot = _AppShell(
               key: const ValueKey('app_shell'),
-              tabIndex: _tabIndex.clamp(0, 3),
+              tabIndex: _tabIndex.clamp(0, 4),
               onTabSelected: (index) =>
-                  setState(() => _tabIndex = index.clamp(0, 3)),
-              onCenterOrbTap: _openCallGuardScreen,
+                  setState(() => _tabIndex = index.clamp(0, 4)),
               callGuardActive: callGuardActive,
               callGuardAlert: callGuardAlert,
               messagesBadgeCount: _messagesBadgeCount,
               settings: _settings,
-              checkScreen: CheckScreen(
-                textController: _checkController,
-                senderImpersonationConfirmed: _senderImpersonationConfirmed,
-                onSenderImpersonationChanged: (value) =>
-                    setState(() => _senderImpersonationConfirmed = value),
+              homeScreen: GuardiaHomeScreen(
                 settings: _settings,
                 recentHistory: _history,
                 historyCount: _history.length + _callGuardHistory.length,
+                callGuardActive: callGuardActive,
+                callGuardAlert: callGuardAlert,
+                smsFlaggedCount: _messagesBadgeCount,
+                aiEngineLabel: aiEngineLabel,
                 onToggleBigText: _toggleBigTextMode,
-                onAnalyze: _analyzeCurrentInput,
-                onRunSample: _runSampleScam,
-                onClearInput: _resetCheckInput,
+                onOpenHistory: () => _openHistoryScreen(),
+                onOpenSettings: _openSettingsScreen,
+                onSelectTab: (idx) =>
+                    setState(() => _tabIndex = idx.clamp(0, 4)),
                 onOpenResult: _pushResultScreen,
-                onOpenHistory: _openHistoryScreen,
-                onViewAllHistory: _openHistoryScreen,
                 onOpenEmergencyRescue: () => _openEmergencyRescue(),
+                onOpenLearn: _openLearnScreen,
+                webGuardActive: _webGuardStatus.isRunning,
+                webGuardBlockedCount: _webGuardStatus.blockedCount,
+                onOpenWebGuard: _openWebGuard,
+                onScanText: (text) => _analyzeAndOpen(
+                  text,
+                  senderImpersonationConfirmed: false,
+                  source: 'paste',
+                ),
+              ),
+              scamCheckScreen: GuardiaChatScreen(
+                settings: _settings,
+                aiConfig: _aiConfig,
+                onUpdateAiConfig: _updateAiConfig,
+                store: _store,
+                androidBridge: _bridge,
+                analyzer: _analyzer,
+                onOpenAnalysisResult: _pushResultScreen,
+                onSaveAnalysis: _saveChatAnalysisToHistory,
+                onOpenFullScan: (rawText) => _analyzeAndOpen(
+                  rawText,
+                  senderImpersonationConfirmed: false,
+                  source: 'paste',
+                ),
+                onOpenSettings: _openSettingsScreen,
+                pendingForward: _pendingChatForward,
+                onConsumeForward: () {
+                  if (mounted && _pendingChatForward != null) {
+                    setState(() => _pendingChatForward = null);
+                  }
+                },
+              ),
+              deepfakeScreen: CallGuardScreen(
+                settings: _settings,
+                androidBridge: _bridge,
+                initialStatus: _callGuardStatus,
+                initialUpdate: _lastCallGuardUpdate,
+                callGuardHistory: _callGuardHistory,
+                showBackButton: false,
+                onOpenHistory: () => _openHistoryScreen(),
+                onOpenSettings: _openSettingsScreen,
+                onPhotoScanCompleted: _handlePhotoScanCompleted,
+                onDeleteCallGuardEntry: _deleteCallGuardHistoryItem,
+                onRunningStateChanged: (running) {
+                  if (!mounted) return;
+                  if (running) {
+                    _beginLiveSessionIfNeeded();
+                  } else {
+                    _finalizeLiveSessionIfNeeded();
+                  }
+                  setState(() {
+                    _callGuardStatus = CallGuardStatus(
+                      isRunning: running,
+                      hasOverlayPermission:
+                          _callGuardStatus.hasOverlayPermission,
+                      modelReady: _callGuardStatus.modelReady,
+                    );
+                    if (!running) {
+                      _lastCallGuardUpdate = null;
+                    }
+                  });
+                },
               ),
               messagesScreen: MessagesScreen(
                 settings: _settings,
@@ -1030,22 +1482,12 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                   }
                 },
               ),
-              learnScreen: LearnScreen(
+              callBlockScreen: CallBlockScreen(
                 settings: _settings,
-                onTrySampleScam: _runSampleScam,
-                onUpdateSettings: _updateSettings,
-                onOpenEmergencyRescue: () => _openEmergencyRescue(),
-                onOpenCallGuard: _openCallGuardScreen,
+                store: _store,
                 androidBridge: _bridge,
-              ),
-              settingsScreen: SettingsScreen(
-                settings: _settings,
-                history: _history,
-                callGuardHistory: _callGuardHistory,
-                onUpdateSettings: _updateSettings,
-                onClearHistory: _clearAllHistory,
-                onReplayOnboarding: _replayOnboarding,
-                androidBridge: _bridge,
+                onOpenSettings: _openSettingsScreen,
+                onAskAiAboutNumber: (prompt) => _forwardToChat(text: prompt),
               ),
             );
           }
@@ -1073,7 +1515,7 @@ class _StartupHold extends StatelessWidget {
     return Scaffold(
       backgroundColor: palette.canvas,
       body: const Center(
-        child: SalagLogo(size: 52),
+        child: GuardiaLogo(size: 52),
       ),
     );
   }
@@ -1084,54 +1526,67 @@ class _AppShell extends StatelessWidget {
     super.key,
     required this.tabIndex,
     required this.onTabSelected,
-    required this.onCenterOrbTap,
     required this.callGuardActive,
     required this.callGuardAlert,
     required this.messagesBadgeCount,
     required this.settings,
-    required this.checkScreen,
+    required this.homeScreen,
+    required this.scamCheckScreen,
+    required this.deepfakeScreen,
     required this.messagesScreen,
-    required this.learnScreen,
-    required this.settingsScreen,
+    required this.callBlockScreen,
   });
 
   final int tabIndex;
   final ValueChanged<int> onTabSelected;
-  final VoidCallback onCenterOrbTap;
   final bool callGuardActive;
   final bool callGuardAlert;
   final int messagesBadgeCount;
   final AppSettings settings;
-  final Widget checkScreen;
+  final Widget homeScreen;
+  final Widget scamCheckScreen;
+  final Widget deepfakeScreen;
   final Widget messagesScreen;
-  final Widget learnScreen;
-  final Widget settingsScreen;
+  final Widget callBlockScreen;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final bool hasDarkTopBar = palette.isDark || tabIndex == 0;
+    final overlayStyle = SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness:
+          hasDarkTopBar ? Brightness.light : Brightness.dark,
+      statusBarBrightness: hasDarkTopBar ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: palette.surface,
+      systemNavigationBarIconBrightness:
+          palette.isDark ? Brightness.light : Brightness.dark,
+    );
 
-    return Scaffold(
-      extendBody: true,
-      backgroundColor: palette.canvas,
-      body: IndexedStack(
-        index: tabIndex,
-        children: [
-          checkScreen,
-          messagesScreen,
-          learnScreen,
-          settingsScreen,
-        ],
-      ),
-      bottomNavigationBar: FloatingPillNav(
-        currentIndex: tabIndex,
-        onSelected: onTabSelected,
-        onCenterOrbTap: onCenterOrbTap,
-        callGuardActive: callGuardActive,
-        callGuardAlert: callGuardAlert,
-        messagesBadgeCount: messagesBadgeCount,
-        hapticsEnabled: settings.hapticsEnabled,
-        language: settings.language,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: Scaffold(
+        extendBody: false,
+        backgroundColor: palette.canvas,
+        body: IndexedStack(
+          index: tabIndex,
+          children: [
+            homeScreen,
+            scamCheckScreen,
+            deepfakeScreen,
+            messagesScreen,
+            callBlockScreen,
+          ],
+        ),
+        bottomNavigationBar: FloatingPillNav(
+          currentIndex: tabIndex,
+          onSelected: onTabSelected,
+          callGuardActive: callGuardActive,
+          callGuardAlert: callGuardAlert,
+          messagesBadgeCount: messagesBadgeCount,
+          hapticsEnabled: settings.hapticsEnabled,
+          language: settings.language,
+        ),
       ),
     );
   }

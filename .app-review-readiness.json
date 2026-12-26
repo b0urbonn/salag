@@ -1,0 +1,23 @@
+{
+  "build": "1.2.0 (12)",
+  "checked_on": "2026-12-26",
+  "enforce": false,
+  "checks": {
+    "demo_account": "n/a",
+    "live_backend": "n/a",
+    "review_notes": "pass",
+    "screenshots_match_build": "pass",
+    "account_deletion_device_test": "n/a",
+    "privacy_labels_match_runtime": "pass",
+    "iap_reachable_by_reviewer": "n/a"
+  },
+  "notes": {
+    "demo_account": "N/A. Guardia has no user accounts or login; all core features (Web Guard local DNS-only URL blocker, Scam Check with Rules v2.1.0, Link X-Ray, Default SMS, Offline CallBlock v2, Deepfake Guard, 10 Emergency Rescue kits, 20 PH Playbooks, 43 Official Directory & 34 Spotter drills) work locally on-device out of the box. Cloud Gemini is strictly optional BYOK.",
+    "live_backend": "N/A. Guardia operates zero backend servers and zero remote VPN servers. Web Guard routes only local DNS queries (10.111.222.2/32) on-device. android.permission.INTERNET is declared solely for optional user-initiated .litertlm model downloads from huggingface.co and opt-in BYOK Cloud Gemini requests to generativelanguage.googleapis.com.",
+    "review_notes": "Prepared for Guardia v1.2.0+12 in docs/PLAY_STORE_DECLARATIONS.md covering Web Guard (GuardiaWebGuardVpnService BIND_VPN_SERVICE local DNS-only 10.111.222.2/32 + FOREGROUND_SERVICE_SPECIAL_USE specialUse FGS declaration, zero remote VPN servers, zero traffic logging, zero AccessibilityService, prominent disclosure & ongoing Stop notification), Rules v2.1.0 (24 weighted rules / 110 official domains / 75 brands), Default SMS (ROLE_SMS), mediaProjection FGS (CallGuardService), Offline CallBlock v2 (ROLE_CALL_SCREENING, zero READ_CALL_LOG, zero fake logs), 10 Emergency Rescue scenarios (+ NTC 1682 & NBI Cybercrime), 20 PH Scam Playbooks / 7 Golden Rules / 43 Official PH Institutions, 34 Spotter drills (10/15/All + Missed Review), Play-compliant in-app Flag AI feedback + email handoff, 1-tap Report Scam (CICC 1326 / NTC 1682), and unlisted POCO demo video scripts.",
+    "screenshots_match_build": "7 Guardia v1.2.0 phone screenshots (1080x1920) + 1024x500 Feature Graphic + 512x512 Crimson Guard Dog icon documented in docs/PLAY_STORE_LISTING.md (docs/screenshots/ and assets/brand/).",
+    "account_deletion_device_test": "N/A. No user accounts, Guardia cloud servers, or remote VPN servers exist; local scan/chat history, Web Guard custom domains/Allowlist/local Blocked Log, CallBlock v2 lists/blocked log, downloaded models, and optional API keys can be deleted in-app or by uninstalling. Instructions live at https://salag.vercel.app/delete-data.",
+    "privacy_labels_match_runtime": "Verified against permission allowlist (including FOREGROUND_SERVICE_SPECIAL_USE + service-level BIND_VPN_SERVICE for local DNS-only Web Guard 10.111.222.2/32; zero READ_CALL_LOG, zero BIND_ACCESSIBILITY_SERVICE, allowBackup=false, data_extraction_rules.xml, zero analytics/ad SDKs); Data Safety declares optional ephemeral BYOK Cloud Gemini Messages & Photos (Collected=Yes, Shared=No, Optional=Yes, Encrypted in transit=Yes) and zero collection for Web Guard DNS, SMS, Contacts, CallBlock v2, Deepfake Guard, and Offline Rules v2.1.0 mode; live Privacy Policy at https://salag.vercel.app/privacy.",
+    "iap_reachable_by_reviewer": "N/A. Free MIT open-source app with zero in-app purchases, subscriptions, or ads."
+  }
+}

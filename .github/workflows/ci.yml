@@ -47,7 +47,7 @@ jobs:
       - name: Build release split APKs
         run: flutter build apk --release --split-per-abi
 
-      - name: Verify Zero INTERNET Permission
+      - name: Verify Allowlisted Release Permissions
         shell: bash
         run: |
           set -euo pipefail
@@ -66,14 +66,41 @@ jobs:
             exit 1
           fi
 
+          ALLOWLISTED_REQUIRED_PERMS=(
+            "android.permission.INTERNET"
+            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE"
+          )
+
+          FORBIDDEN_PERMS=(
+            "android.permission.READ_CALL_LOG"
+            "android.permission.PROCESS_OUTGOING_CALLS"
+            "android.permission.READ_PHONE_STATE"
+            "android.permission.RECORD_AUDIO"
+            "android.permission.CAMERA"
+            "android.permission.ACCESS_FINE_LOCATION"
+            "android.permission.ACCESS_COARSE_LOCATION"
+            "android.permission.QUERY_ALL_PACKAGES"
+            "com.google.android.gms.permission.AD_ID"
+          )
+
           for apk in "${APKS[@]}"; do
             echo "Inspecting permissions for $apk"
             PERMS="$("$AAPT2" dump permissions "$apk")"
             echo "$PERMS"
-            if grep -Fq "android.permission.INTERNET" <<< "$PERMS"; then
-              echo "::error::android.permission.INTERNET was found in $apk"
-              exit 1
-            fi
+
+            for required in "${ALLOWLISTED_REQUIRED_PERMS[@]}"; do
+              if ! grep -Fq "$required" <<< "$PERMS"; then
+                echo "::error::Required allowlisted permission $required is missing from $apk"
+                exit 1
+              fi
+            done
+
+            for forbidden in "${FORBIDDEN_PERMS[@]}"; do
+              if grep -Fq "$forbidden" <<< "$PERMS"; then
+                echo "::error::Forbidden permission $forbidden was found in $apk"
+                exit 1
+              fi
+            done
           done
 
-          echo "Verified: zero android.permission.INTERNET across ${#APKS[@]} release APK(s)."
+          echo "Verified allowlisted release permissions across ${#APKS[@]} release APK(s)."

@@ -190,18 +190,22 @@ void main() {
       expect(history.last.id, 'item-11');
     });
 
-    test('deletes a single check and clears all history', () async {
+    test('deletes single and bulk checks and clears all history', () async {
       final store = LocalStore();
 
       await store.saveCheck(_makeResult(id: 'a', text: 'Alpha'));
       await store.saveCheck(_makeResult(id: 'b', text: 'Beta'));
       await store.saveCheck(_makeResult(id: 'c', text: 'Gamma'));
+      await store.saveCheck(_makeResult(id: 'd', text: 'Delta'));
 
       final afterDelete = await store.deleteCheck('b');
-      expect(afterDelete.map((e) => e.id).toList(), ['c', 'a']);
+      expect(afterDelete.map((e) => e.id).toList(), ['d', 'c', 'a']);
+
+      final afterBulk = await store.deleteChecks(['d', 'a']);
+      expect(afterBulk.map((e) => e.id).toList(), ['c']);
 
       final reloaded = await store.loadHistory();
-      expect(reloaded.map((e) => e.id).toList(), ['c', 'a']);
+      expect(reloaded.map((e) => e.id).toList(), ['c']);
 
       await store.clearHistory();
       expect(await store.loadHistory(), isEmpty);
@@ -346,7 +350,7 @@ void main() {
         RiskLevel.high: const WarningCardPayload(
           riskLevel: RiskLevel.high,
           score: 88,
-          headline: 'Salag: May red flags ang text na ito',
+          headline: 'Guardia: May red flags ang text na ito',
           riskBadgeLabel: 'Mataas ang red flags',
           redFlagBullets: [
             'Humihingi ng OTP, MPIN, o password',
@@ -359,12 +363,12 @@ void main() {
           secondaryAction:
               'I-verify muna sa opisyal na app o hotline bago mag-reply o magbayad.',
           footerNotice:
-              'Walang personal data sa card na ito · Checked offline gamit ang Salag',
+              'Walang personal data sa card na ito · Checked offline gamit ang Guardia',
         ),
         RiskLevel.medium: const WarningCardPayload(
           riskLevel: RiskLevel.medium,
           score: 36,
-          headline: 'Salag: May kahina-hinala sa text na ito',
+          headline: 'Guardia: May kahina-hinala sa text na ito',
           riskBadgeLabel: 'May kahina-hinala',
           redFlagBullets: [
             'May shortened link na nagtatago ng totoong website',
@@ -375,12 +379,12 @@ void main() {
           secondaryAction:
               'I-verify muna sa opisyal na app o hotline bago mag-reply o magbayad.',
           footerNotice:
-              'Walang personal data sa card na ito · Checked offline gamit ang Salag',
+              'Walang personal data sa card na ito · Checked offline gamit ang Guardia',
         ),
         RiskLevel.low: const WarningCardPayload(
           riskLevel: RiskLevel.low,
           score: 0,
-          headline: 'Salag: Paalala bago mag-click o magbayad',
+          headline: 'Guardia: Paalala bago mag-click o magbayad',
           riskBadgeLabel: 'Walang obvious na red flag',
           redFlagBullets: [
             'Walang obvious na red flag sa offline rules',
@@ -391,7 +395,7 @@ void main() {
           secondaryAction:
               'I-verify muna sa opisyal na app o hotline bago mag-reply o magbayad.',
           footerNotice:
-              'Walang personal data sa card na ito · Checked offline gamit ang Salag',
+              'Walang personal data sa card na ito · Checked offline gamit ang Guardia',
         ),
       };
 
@@ -532,6 +536,11 @@ void main() {
         if (call.method == 'consumeInitialSharedText') {
           return '  Shared scam text  ';
         }
+        if (call.method == 'deleteSmsThreads' ||
+            call.method == 'deleteSmsMessages' ||
+            call.method == 'markThreadsRead') {
+          return 2;
+        }
         return true;
       });
       addTearDown(() {
@@ -616,6 +625,38 @@ void main() {
       expect(parsed.captureScope, 'Single app (360×720)');
       expect(parsed.previewImagePath, '/data/cg_live.jpg');
       expect(parsed.sessionEnded, isFalse);
+
+      // v1.1.0 bulk SMS + Play Store + nav intent helpers
+      expect(
+        await bridge.deleteSmsThreads(threadIds: const [10, 20]),
+        2,
+      );
+      expect(recordedCalls.last.method, 'deleteSmsThreads');
+      expect(
+        await bridge.deleteSmsMessages(const ['101', '102']),
+        2,
+      );
+      expect(recordedCalls.last.method, 'deleteSmsMessages');
+      expect(
+        await bridge.markThreadsRead(threadIds: const [10, 20]),
+        2,
+      );
+      expect(recordedCalls.last.method, 'markThreadsRead');
+      expect(await bridge.openPlayStoreListing(), isTrue);
+      expect(recordedCalls.last.method, 'openPlayStoreListing');
+      expect(await bridge.consumeInitialOpenCallGuard(), isTrue);
+      expect(recordedCalls.last.method, 'consumeInitialOpenCallGuard');
+
+      final navCallGuard =
+          NavIntentEvent.fromMap(const {'type': 'open_call_guard'});
+      expect(navCallGuard.isOpenCallGuard, isTrue);
+      expect(navCallGuard.isOpenSmsThread, isFalse);
+
+      final navSms = NavIntentEvent.fromMap(
+        const {'type': 'open_sms_thread', 'address': '+639171234567'},
+      );
+      expect(navSms.isOpenSmsThread, isTrue);
+      expect(navSms.address, '+639171234567');
     });
   });
 }

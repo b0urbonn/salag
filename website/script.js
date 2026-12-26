@@ -49,26 +49,51 @@
   if (menuBtn) menuBtn.addEventListener('click', function () { setDrawerOpen(true); });
   if (closeBtn) closeBtn.addEventListener('click', function () { setDrawerOpen(false); });
   if (backdrop) backdrop.addEventListener('click', function () { setDrawerOpen(false); });
+  if (drawer) {
+    drawer.querySelectorAll('a[href]').forEach(function (link) {
+      link.addEventListener('click', function () {
+        if (drawer.classList.contains('open')) {
+          setDrawerOpen(false);
+        }
+      });
+    });
+  }
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && drawer && drawer.classList.contains('open')) {
       setDrawerOpen(false);
     }
   });
 
-  // 3. Hero phone screen switcher
-  var tabs = document.querySelectorAll('.screen-tab');
+  // 3. Hero 5-tab phone screen switcher (with arrow key support)
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('.screen-tab'));
   var imgs = document.querySelectorAll('.phone-screen img');
-  tabs.forEach(function (tab) {
+
+  function activateScreenTab(tab) {
+    var target = tab.getAttribute('data-screen');
+    tabs.forEach(function (t) {
+      var active = t === tab;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
+      t.setAttribute('tabindex', active ? '0' : '-1');
+    });
+    imgs.forEach(function (img) {
+      img.classList.toggle('active', img.getAttribute('data-screen') === target);
+    });
+  }
+
+  tabs.forEach(function (tab, index) {
     tab.addEventListener('click', function () {
-      var target = tab.getAttribute('data-screen');
-      tabs.forEach(function (t) {
-        var active = t === tab;
-        t.classList.toggle('active', active);
-        t.setAttribute('aria-selected', active ? 'true' : 'false');
-      });
-      imgs.forEach(function (img) {
-        img.classList.toggle('active', img.getAttribute('data-screen') === target);
-      });
+      activateScreenTab(tab);
+    });
+    tab.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        var next = e.key === 'ArrowRight'
+          ? (index + 1) % tabs.length
+          : (index - 1 + tabs.length) % tabs.length;
+        activateScreenTab(tabs[next]);
+        tabs[next].focus();
+      }
     });
   });
 
@@ -85,7 +110,13 @@
       });
       i18nNodes.forEach(function (node) {
         var value = node.getAttribute(lang === 'tl' ? 'data-tl' : 'data-en');
-        if (value) node.textContent = value;
+        if (!value) return;
+        var labelSpan = node.querySelector('[data-i18n-label]');
+        if (labelSpan) {
+          labelSpan.textContent = value;
+        } else {
+          node.textContent = value;
+        }
       });
     });
   });

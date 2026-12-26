@@ -1,0 +1,1856 @@
+import 'dart:async';
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../core/data/learn_content.dart';
+import '../core/data/scam_spotter_data.dart';
+import '../core/models/call_block_models.dart';
+import '../core/models/scam_models.dart';
+import '../core/platform/android_bridge.dart';
+import '../core/storage/local_store.dart';
+import '../theme/app_tokens.dart';
+import '../widgets/confirm_modal.dart';
+import '../widgets/floating_pill_nav.dart';
+import '../widgets/pixel_icon.dart';
+import '../widgets/guardia_ui_kit.dart';
+import '../widgets/spring_button.dart';
+import '../widgets/staggered_blur_reveal.dart';
+import '../widgets/surface_card.dart';
+
+/// Tab 4: Guardia **CallBlock** — 100% offline Philippine call screening,
+/// local Blocklist & Approved List management, Smart Block rules synced to
+/// Android `ROLE_CALL_SCREENING` (`GuardiaCallScreeningService`), and instant
+/// offline caller number lookup.
+class CallBlockScreen extends StatefulWidget {
+  const CallBlockScreen({
+    super.key,
+    required this.settings,
+    required this.store,
+    required this.androidBridge,
+    this.onOpenSettings,
+    this.onAskAiAboutNumber,
+  });
+
+  final AppSettings settings;
+  final LocalStore store;
+  final AndroidBridge androidBridge;
+  final VoidCallback? onOpenSettings;
+  final ValueChanged<String>? onAskAiAboutNumber;
+
+  @override
+  State<CallBlockScreen> createState() => _CallBlockScreenState();
+}
+
+enum _CallBlockTab { recent, blocklist, approved }
+
+class _CallBlockScreenState extends State<CallBlockScreen>
+    with WidgetsBindingObserver {
+  final TextEditingController _lookupController = TextEditingController();
+
+  CallBlockSettings _blockSettings = const CallBlockSettings();
+  CallScreeningStatus _screeningStatus = const CallScreeningStatus();
+  List<CallRuleNumber> _blocklist = const [];
+  List<CallRuleNumber> _approved = const [];
+  List<BlockedCallLogEntry> _logs = const [];
+  _CallBlockTab _activeTab = _CallBlockTab.recent;
+  OfflineNumberLookup? _lookupResult;
+  bool _wasCurrentRoute = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_loadAll());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    if (isCurrent && !_wasCurrentRoute) {
+      unawaited(_refreshNativeStatusAndLogs());
+    }
+    _wasCurrentRoute = isCurrent;
+  }
+
+  @override
+  void didUpdateWidget(covariant CallBlockScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.androidBridge != widget.androidBridge ||
+        oldWidget.store != widget.store) {
+      unawaited(_loadAll());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshNativeStatusAndLogs());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _lookupController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadAll() async {
+    final results = await Future.wait<Object>([
+      widget.store.loadCallBlockSettings(),
+      widget.store.loadCallBlocklist(),
+      widget.store.loadApprovedCallers(),
+      widget.androidBridge.loadNativeBlockedCallLogs(),
+      widget.androidBridge.getCallScreeningStatus(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _blockSettings = results[0] as CallBlockSettings;
+      _blocklist = List<CallRuleNumber>.of(results[1] as List<CallRuleNumber>);
+      _approved = List<CallRuleNumber>.of(results[2] as List<CallRuleNumber>);
+      _logs = List<BlockedCallLogEntry>.of(
+        results[3] as List<BlockedCallLogEntry>,
+      );
+      _screeningStatus = results[4] as CallScreeningStatus;
+    });
+    unawaited(_syncToNative());
+  }
+
+  Future<void> _refreshNativeStatusAndLogs() async {
+    final results = await Future.wait<Object>([
+      widget.androidBridge.loadNativeBlockedCallLogs(),
+      widget.androidBridge.getCallScreeningStatus(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _logs = List<BlockedCallLogEntry>.of(
+        results[0] as List<BlockedCallLogEntry>,
+      );
+      _screeningStatus = results[1] as CallScreeningStatus;
+    });
+  }
+
+  Future<void> _enableCallScreening() async {
+    if (widget.settings.hapticsEnabled) HapticFeedback.lightImpact();
+    final updated = await widget.androidBridge.requestCallScreeningRole();
+    if (!mounted) return;
+    setState(() => _screeningStatus = updated);
+    if (updated.isDefaultScreening) {
+      await _syncToNative();
+    }
+  }
+
+  Future<void> _syncToNative() async {
+    await widget.androidBridge.syncCallBlockConfig(
+      settings: _blockSettings,
+      blocklist: _blocklist,
+      approved: _approved,
+    );
+  }
+
+  Future<void> _dialNumber(String number) async {
+    final digits = number.replaceAll(RegExp(r'[^\d+]'), '');
+    if (digits.replaceAll('+', '').isEmpty) return;
+    if (widget.settings.hapticsEnabled) HapticFeedback.lightImpact();
+    await widget.androidBridge.openDialer(number);
+  }
+
+  Future<void> _openSmsComposer(String number) async {
+    if (widget.settings.hapticsEnabled) HapticFeedback.lightImpact();
+    await widget.androidBridge.openSmsComposer(number);
+  }
+
+  void _showCallLogActions(BlockedCallLogEntry entry) {
+    if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    final dialable = entry.number
+        .replaceAll(RegExp(r'[^\d+]'), '')
+        .replaceAll('+', '')
+        .isNotEmpty;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.palette.surface,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final palette = sheetContext.palette;
+        Widget action(
+          String iconName,
+          String label,
+          GuardiaTone tone,
+          VoidCallback onTap,
+        ) {
+          final (fg, bg) = switch (tone) {
+            GuardiaTone.danger => (palette.riskHigh, palette.riskHighTint),
+            GuardiaTone.success => (palette.riskLow, palette.riskLowTint),
+            _ => (palette.ink, palette.tint),
+          };
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Material(
+              color: bg,
+              borderRadius: AppRadius.borderLg,
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: AppRadius.borderLg,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    children: [
+                      PixelIcon(iconName, size: 18, color: fg),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: AppTypography.label.copyWith(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette.ink,
+                          ),
+                        ),
+                      ),
+                      PixelIcon(
+                        'chevron-right',
+                        size: 15,
+                        color: palette.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  entry.number,
+                  style: AppTypography.title.copyWith(
+                    fontSize: 17,
+                    color: palette.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  entry.reason,
+                  style: AppTypography.meta.copyWith(
+                    fontSize: 12.5,
+                    color: palette.muted,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (dialable) ...[
+                  action(
+                    'phone-call',
+                    isTl ? 'Tawagan' : 'Call',
+                    GuardiaTone.neutral,
+                    () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(_dialNumber(entry.number));
+                    },
+                  ),
+                  action(
+                    'message-square',
+                    isTl ? 'Mag-message' : 'Message',
+                    GuardiaTone.neutral,
+                    () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(_openSmsComposer(entry.number));
+                    },
+                  ),
+                  action(
+                    'shield-check',
+                    isTl ? 'I-approve' : 'Approve',
+                    GuardiaTone.success,
+                    () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(
+                        _addNumber(
+                          toBlocklist: false,
+                          prefillNumber: entry.number,
+                        ),
+                      );
+                    },
+                  ),
+                  action(
+                    'shield-ban',
+                    isTl ? 'I-block' : 'Block',
+                    GuardiaTone.danger,
+                    () {
+                      Navigator.of(sheetContext).pop();
+                      unawaited(
+                        _addNumber(
+                          toBlocklist: true,
+                          prefillNumber: entry.number,
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _updateBlockSettings(CallBlockSettings next) async {
+    if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
+    setState(() => _blockSettings = next);
+    await widget.store.saveCallBlockSettings(next);
+    await _syncToNative();
+  }
+
+  void _runOfflineLookup(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      setState(() => _lookupResult = null);
+      return;
+    }
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    final norm = normalizePhoneDigits(trimmed);
+
+    // 1. Check user Blocklist (exact numbers first, then blocked wildcard prefixes)
+    for (final item in _blocklist) {
+      if (!item.isPrefix &&
+          item.normalizedDigits.isNotEmpty &&
+          item.normalizedDigits == norm) {
+        setState(() {
+          _lookupResult = OfflineNumberLookup(
+            rawInput: trimmed,
+            status: 'blocked',
+            title: isTl ? 'Nasa Blocklist Mo' : 'On Your Blocklist',
+            detail:
+                '${item.category}${item.label.isNotEmpty ? ' · ${item.label}' : ''} — ${isTl ? 'Awtomatikong iba-block ng CallBlock.' : 'Automatically silenced by Guardia CallBlock.'}',
+          );
+        });
+        return;
+      }
+    }
+    for (final item in _blocklist) {
+      if (item.isPrefix &&
+          matchesBlockedPrefix(trimmed, item.normalizedPrefix)) {
+        setState(() {
+          _lookupResult = OfflineNumberLookup(
+            rawInput: trimmed,
+            status: 'blocked',
+            title: isTl
+                ? 'Tugma sa Blocked Prefix (${item.displayNumber})'
+                : 'Matches Blocked Prefix (${item.displayNumber})',
+            detail:
+                '${item.category}${item.label.isNotEmpty ? ' · ${item.label}' : ''} — ${isTl ? 'Awtomatikong iba-block dahil sa prefix rule.' : 'Automatically silenced by your wildcard prefix rule.'}',
+            badgeLabel: 'PREFIX',
+          );
+        });
+        return;
+      }
+    }
+
+    // 2. Check user Approved List
+    for (final item in _approved) {
+      if (item.normalizedDigits.isNotEmpty && item.normalizedDigits == norm) {
+        setState(() {
+          _lookupResult = OfflineNumberLookup(
+            rawInput: trimmed,
+            status: 'approved',
+            title: isTl ? 'Nasa Approved List Mo' : 'On Your Approved List',
+            detail: item.label.isNotEmpty
+                ? item.label
+                : (isTl
+                    ? 'Laging pinapayagan ang tawag mula dito.'
+                    : 'Always allowed through CallBlock.'),
+          );
+        });
+        return;
+      }
+    }
+
+    // 3. Check official PH hotlines & verified directory (CICC 1326, NTC 1682,
+    //    PAGCOR, Easytrip, Autosweep, major PH banks & agencies)
+    bool matchesOfficialDigits(String candidate) {
+      if (candidate.length < 4 || norm.isEmpty) return false;
+      if (candidate == norm) return true;
+      return norm.length >= 7 && candidate.endsWith(norm);
+    }
+
+    for (final h in LearnContent.officialHotlines) {
+      final d = normalizePhoneDigits(h.dialNumber ?? h.contactDisplay);
+      if (matchesOfficialDigits(d)) {
+        setState(() {
+          _lookupResult = OfflineNumberLookup(
+            rawInput: trimmed,
+            status: 'official',
+            title: '${h.agency} (${isTl ? 'Opisyal' : 'Verified Official'})',
+            detail: '${h.role} · ${h.contactDisplay}',
+          );
+        });
+        return;
+      }
+    }
+    for (final inst in RescueAndTrainerData.verifiedDirectory) {
+      final d = normalizePhoneDigits(inst.hotline);
+      if (matchesOfficialDigits(d)) {
+        setState(() {
+          _lookupResult = OfflineNumberLookup(
+            rawInput: trimmed,
+            status: 'official',
+            title: '${inst.name} (${isTl ? 'Opisyal' : 'Verified Official'})',
+            detail: '${inst.hotline} · ${inst.officialDomain}',
+          );
+        });
+        return;
+      }
+    }
+    for (final extra in kExtraOfficialPhHotlines) {
+      final d = normalizePhoneDigits(extra.hotline);
+      if (matchesOfficialDigits(d)) {
+        setState(() {
+          _lookupResult = OfflineNumberLookup(
+            rawInput: trimmed,
+            status: 'official',
+            title: '${extra.name} (${isTl ? 'Opisyal' : 'Verified Official'})',
+            detail: '${extra.hotline} · ${extra.domain} · ${extra.role}',
+          );
+        });
+        return;
+      }
+    }
+
+    // 4. High-risk overseas scam country code check (+855, +95, +856, +234, +881/882...)
+    final scamCountry = matchHighRiskScamCountry(trimmed);
+    if (scamCountry != null) {
+      setState(() {
+        _lookupResult = OfflineNumberLookup(
+          rawInput: trimmed,
+          status: 'danger',
+          title: isTl
+              ? 'High-Risk Scam Country (${scamCountry.prefix} · ${scamCountry.country})'
+              : 'High-Risk Scam Country (${scamCountry.prefix} · ${scamCountry.country})',
+          detail: isTl
+              ? 'Madalas gamitin ang prefix na ito sa Wangiri missed-call traps, task scams, at overseas scam hubs. Huwag tumawag pabalik — puwede mong i-block ang buong prefix.'
+              : 'Frequently linked to Wangiri callback traps, task scams, and overseas scam hubs. Do not call back — block the entire country prefix in one tap.',
+          badgeLabel: scamCountry.prefix,
+          suggestedBlockPrefix: '${scamCountry.prefix}*',
+          suggestedBlockNote: scamCountry.country,
+        );
+      });
+      return;
+    }
+
+    // 5. Other international non-PH prefix check
+    final compact = trimmed.replaceAll(RegExp(r'[\s\-()]'), '');
+    if ((compact.startsWith('+') && !compact.startsWith('+63')) ||
+        (compact.startsWith('00') &&
+            !compact.startsWith('0063') &&
+            compact.length > 2)) {
+      setState(() {
+        _lookupResult = OfflineNumberLookup(
+          rawInput: trimmed,
+          status: 'caution',
+          title: isTl
+              ? 'International Number (Hindi PH)'
+              : 'International Caller (Non-PH)',
+          detail: isTl
+              ? 'Mag-ingat sa missed-call / Wangiri, pekeng trabaho, o impostor na tawag mula sa ibang bansa.'
+              : 'Watch out for Wangiri callback traps, fake job recruiters, or foreign spoofed calls.',
+        );
+      });
+      return;
+    }
+
+    // 6. PH Mobile & Landline carrier / region identification
+    final carrier = identifyPhCarrierPrefix(norm);
+    final isPhMobile = (norm.startsWith('09') && norm.length == 11) ||
+        (carrier != null && carrier.startsWith('PH Mobile'));
+    if (isPhMobile) {
+      final carrierLine = carrier ?? 'PH Mobile (${norm.substring(0, 4)})';
+      setState(() {
+        _lookupResult = OfflineNumberLookup(
+          rawInput: trimmed,
+          status: 'caution',
+          title: 'Personal PH Mobile Number',
+          badgeLabel: carrierLine,
+          detail: isTl
+              ? '$carrierLine — Hindi tumatawag ang bangko, GCash, o Maya gamit ang personal na mobile number para humingi ng OTP o MPIN. Mag-ingat kung nagpapanggap na support.'
+              : '$carrierLine — Banks, GCash, and Maya never call from personal 09xx numbers to ask for your OTP or MPIN. Verify inside the official app.',
+        );
+      });
+      return;
+    }
+    if (carrier != null) {
+      setState(() {
+        _lookupResult = OfflineNumberLookup(
+          rawInput: trimmed,
+          status: 'caution',
+          title: carrier,
+          badgeLabel: 'PH Landline',
+          detail: isTl
+              ? 'Wala sa Verified Official Directory ang numerong ito. Puwedeng ma-spoof ang landline caller ID — ibaba at tawagan ang opisyal na hotline sa likod ng card o loob ng app.'
+              : 'Not matched in Guardia\'s Verified Official Directory. Landline caller IDs can be spoofed — hang up and dial the official hotline on your card or app.',
+        );
+      });
+      return;
+    }
+
+    setState(() {
+      _lookupResult = OfflineNumberLookup(
+        rawInput: trimmed,
+        status: 'neutral',
+        title: isTl ? 'Walang lokal na record' : 'No local record found',
+        detail: isTl
+            ? 'Wala pa sa Blocklist o Verified PH Directory. Puwede mo itong idagdag sa Blocklist o Approved List sa ibaba.'
+            : 'Not in your Blocklist or Verified PH Directory yet. You can block or approve it below.',
+      );
+    });
+  }
+
+  Future<void> _quickBlockPrefix({
+    required String prefix,
+    String label = '',
+    String category = 'Overseas / Wangiri',
+  }) async {
+    if (widget.settings.hapticsEnabled) HapticFeedback.mediumImpact();
+    final cleanPrefix = prefix.trim().endsWith('*')
+        ? prefix.trim()
+        : '${prefix.trim()}*';
+    final entry = CallRuleNumber(
+      id: 'cr_${DateTime.now().microsecondsSinceEpoch}',
+      number: cleanPrefix,
+      label: label,
+      category: category,
+      addedAt: DateTime.now(),
+      isPrefix: true,
+    );
+    final key = entry.normalizedPrefix;
+    if (key.isEmpty) return;
+
+    final nextBlocked = [
+      entry,
+      ..._blocklist.where(
+        (e) => !(e.isPrefix && e.normalizedPrefix == key),
+      ),
+    ];
+    setState(() {
+      _blocklist = nextBlocked;
+      _activeTab = _CallBlockTab.blocklist;
+    });
+    await widget.store.saveCallBlocklist(nextBlocked);
+    await _syncToNative();
+    if (_lookupController.text.trim().isNotEmpty) {
+      _runOfflineLookup(_lookupController.text);
+    }
+  }
+
+  Future<void> _clearBlockedLogs() async {
+    if (_logs.isEmpty) return;
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    final confirmed = await showConfirmModal(
+      context: context,
+      title: isTl ? 'Burahin ang Call Log?' : 'Clear Blocked Call Log?',
+      message: isTl
+          ? 'Buburahin nito ang lahat ng ${_logs.length} naka-record na na-block na tawag sa device. Mananatili ang iyong Blocklist at Smart Block rules.'
+          : 'This removes all ${_logs.length} locally recorded blocked calls from Guardia. Your Blocklist and Smart Block rules stay untouched.',
+      confirmLabel: isTl ? 'Burahin Lahat' : 'Clear Log',
+      cancelLabel: isTl ? 'Kanselahin' : 'Cancel',
+      iconName: 'trash',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    if (widget.settings.hapticsEnabled) HapticFeedback.lightImpact();
+    await widget.androidBridge.clearNativeBlockedCallLogs();
+    if (!mounted) return;
+    setState(() => _logs = const []);
+  }
+
+  Future<void> _addNumber({
+    required bool toBlocklist,
+    String? prefillNumber,
+    bool initialPrefixMode = false,
+  }) async {
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    final result = await showModalBottomSheet<
+        ({String number, String label, String category, bool isPrefix})>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _AddCallRuleSheet(
+        toBlocklist: toBlocklist,
+        isTaglish: isTl,
+        prefillNumber: prefillNumber,
+        initialPrefixMode: initialPrefixMode,
+      ),
+    );
+
+    if (result == null || result.number.isEmpty || !mounted) return;
+    final effectivePrefix = toBlocklist &&
+        (result.isPrefix || result.number.trim().endsWith('*'));
+    final formattedNumber = effectivePrefix
+        ? (result.number.trim().endsWith('*')
+            ? result.number.trim()
+            : '${result.number.trim()}*')
+        : result.number.trim();
+    final entry = CallRuleNumber(
+      id: 'cr_${DateTime.now().microsecondsSinceEpoch}',
+      number: formattedNumber,
+      label: result.label,
+      category: result.category,
+      addedAt: DateTime.now(),
+      isPrefix: effectivePrefix,
+    );
+
+    if (toBlocklist) {
+      final key = entry.isPrefix
+          ? entry.normalizedPrefix
+          : entry.normalizedDigits;
+      final nextBlocked = [
+        entry,
+        ..._blocklist.where((e) {
+          if (e.isPrefix != entry.isPrefix) return true;
+          final otherKey =
+              e.isPrefix ? e.normalizedPrefix : e.normalizedDigits;
+          return otherKey != key;
+        }),
+      ];
+      final nextApproved = entry.isPrefix
+          ? _approved
+          : _approved
+              .where((e) => e.normalizedDigits != entry.normalizedDigits)
+              .toList();
+      setState(() {
+        _blocklist = nextBlocked;
+        _approved = nextApproved;
+        _activeTab = _CallBlockTab.blocklist;
+      });
+      await widget.store.saveCallBlocklist(nextBlocked);
+      await widget.store.saveApprovedCallers(nextApproved);
+    } else {
+      final norm = entry.normalizedDigits;
+      final nextApproved = [
+        entry,
+        ..._approved.where((e) => e.normalizedDigits != norm),
+      ];
+      final nextBlocked = _blocklist
+          .where((e) => e.isPrefix || e.normalizedDigits != norm)
+          .toList();
+      setState(() {
+        _approved = nextApproved;
+        _blocklist = nextBlocked;
+        _activeTab = _CallBlockTab.approved;
+      });
+      await widget.store.saveApprovedCallers(nextApproved);
+      await widget.store.saveCallBlocklist(nextBlocked);
+    }
+    await _syncToNative();
+    if (_lookupController.text.trim().isNotEmpty) {
+      _runOfflineLookup(_lookupController.text);
+    }
+  }
+
+  Future<void> _removeRule(CallRuleNumber entry, {required bool isBlock}) async {
+    if (widget.settings.hapticsEnabled) HapticFeedback.lightImpact();
+    if (isBlock) {
+      final next = _blocklist.where((e) => e.id != entry.id).toList();
+      setState(() => _blocklist = next);
+      await widget.store.saveCallBlocklist(next);
+    } else {
+      final next = _approved.where((e) => e.id != entry.id).toList();
+      setState(() => _approved = next);
+      await widget.store.saveApprovedCallers(next);
+    }
+    await _syncToNative();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    final haptics = widget.settings.hapticsEnabled;
+    final blockedPrefixCount = _blocklist.where((e) => e.isPrefix).length;
+    final enabledSmartSwitches =
+        (_blockSettings.blockBlocklist ? 1 : 0) +
+        (_blockSettings.blockUnknownHidden ? 1 : 0) +
+        (_blockSettings.blockScamCountries ? 1 : 0) +
+        (_blockSettings.blockInternational ? 1 : 0);
+    final activeRulesCount = enabledSmartSwitches + _blocklist.length;
+
+    return SafeArea(
+      bottom: false,
+      child: Stack(
+        children: [
+          SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              8,
+              18,
+              FloatingPillNav.bottomClearance(context, extra: 88),
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Top Bar: Guard-Dog Logo + CallBlock + Settings gear
+                    Row(
+                      children: [
+                        const GuardiaBrandMark(),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'CallBlock',
+                            style: AppTypography.h1.copyWith(
+                              fontSize: 22,
+                              color: palette.ink,
+                            ),
+                          ),
+                        ),
+                        if (widget.onOpenSettings != null)
+                          IconButton(
+                            tooltip: 'Settings',
+                            onPressed: widget.onOpenSettings,
+                            icon: PixelIcon(
+                              'settings',
+                              size: 20,
+                              color: palette.ink,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+
+                    // Call Screening Status / Activation Banner
+                    StaggeredBlurReveal(
+                      index: 0,
+                      child: _screeningStatus.isDefaultScreening
+                          ? Align(
+                              alignment: Alignment.centerLeft,
+                              child: ProtectionStatusPill(
+                                label: isTl
+                                    ? 'Aktibo ang Call Screening · Offline'
+                                    : 'Call Screening Active · Offline',
+                                iconName: 'shield-check',
+                                tone: GuardiaTone.success,
+                              ),
+                            )
+                          : SurfaceCard(
+                              padding: const EdgeInsets.all(14),
+                              borderColor: palette.riskMediumBorder,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const TintedIconBadge(
+                                        iconName: 'shield-alert',
+                                        size: 36,
+                                        iconSize: 17,
+                                        tone: GuardiaTone.warning,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              isTl
+                                                  ? 'I-enable ang Call Screening'
+                                                  : 'Enable Call Screening',
+                                              style: AppTypography.label
+                                                  .copyWith(
+                                                fontSize: 14.5,
+                                                color: palette.ink,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              isTl
+                                                  ? 'Itakda ang Guardia bilang Caller ID & Spam app para awtomatikong tahimikin ang blocked at scam calls nang offline (walang READ_CALL_LOG).'
+                                                  : 'Set Guardia as your Caller ID & Spam app to automatically silence blocked and spam calls offline (zero READ_CALL_LOG).',
+                                              style: AppTypography.meta
+                                                  .copyWith(
+                                                fontSize: 12.5,
+                                                color: palette.muted,
+                                                height: 1.4,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  PrimaryButton(
+                                    label: isTl
+                                        ? 'Gawing Call Screening App'
+                                        : 'Set as Call Screening App',
+                                    leadingIcon: 'phone-off',
+                                    minHeight: 44,
+                                    onPressed: _enableCallScreening,
+                                  ),
+                                ],
+                              ),
+                            ),
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Compact CallBlock Stats Row
+                    StaggeredBlurReveal(
+                      index: 0,
+                      child: BentoMetricStrip(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                        animateCountUp: false,
+                        items: [
+                          BentoMetricItem(
+                            label: isTl ? 'Na-block' : 'Blocked',
+                            value: '${_logs.length}',
+                            tone: _logs.isNotEmpty
+                                ? GuardiaTone.danger
+                                : GuardiaTone.neutral,
+                            onTap: () => setState(
+                              () => _activeTab = _CallBlockTab.recent,
+                            ),
+                          ),
+                          BentoMetricItem(
+                            label: isTl ? 'Active Rules' : 'Active Rules',
+                            value: '$activeRulesCount',
+                            tone: GuardiaTone.brand,
+                            onTap: () => setState(
+                              () => _activeTab = _CallBlockTab.blocklist,
+                            ),
+                          ),
+                          BentoMetricItem(
+                            label: isTl ? 'Prefixes' : 'Prefixes',
+                            value: '$blockedPrefixCount',
+                            tone: blockedPrefixCount > 0
+                                ? GuardiaTone.warning
+                                : GuardiaTone.neutral,
+                            onTap: () => setState(
+                              () => _activeTab = _CallBlockTab.blocklist,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Smart Block Rules Card
+                    StaggeredBlurReveal(
+                      index: 1,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          EditorialSectionHeader(
+                            title: isTl ? 'Smart Block' : 'Smart Block',
+                            leadingIcon: 'shield-ban',
+                          ),
+                          const SizedBox(height: 6),
+                          SurfaceCard(
+                            padding: EdgeInsets.zero,
+                            child: Column(
+                              children: [
+                                _RuleSwitchRow(
+                                  title: isTl
+                                      ? 'I-block ang nasa Blocklist mo'
+                                      : 'Block numbers on my Blocklist',
+                                  subtitle: blockedPrefixCount > 0
+                                      ? (isTl
+                                          ? '${_blocklist.length} naka-save · $blockedPrefixCount wildcard prefix'
+                                          : '${_blocklist.length} saved rules · $blockedPrefixCount wildcard ${blockedPrefixCount == 1 ? 'prefix' : 'prefixes'}')
+                                      : (isTl
+                                          ? '${_blocklist.length} naka-save na numero'
+                                          : '${_blocklist.length} saved blocked ${_blocklist.length == 1 ? 'number' : 'numbers'}'),
+                                  value: _blockSettings.blockBlocklist,
+                                  onChanged: (v) => _updateBlockSettings(
+                                    _blockSettings.copyWith(blockBlocklist: v),
+                                  ),
+                                ),
+                                Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                  color: palette.line,
+                                ),
+                                _RuleSwitchRow(
+                                  title: isTl
+                                      ? 'Nakatagong / Unknown caller ID'
+                                      : 'Hidden / unknown caller IDs',
+                                  subtitle: isTl
+                                      ? 'Tahimik na tanggihan ang pribadong walang number'
+                                      : 'Silence calls with no caller ID',
+                                  value: _blockSettings.blockUnknownHidden,
+                                  onChanged: (v) => _updateBlockSettings(
+                                    _blockSettings.copyWith(
+                                      blockUnknownHidden: v,
+                                    ),
+                                  ),
+                                ),
+                                Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                  color: palette.line,
+                                ),
+                                _RuleSwitchRow(
+                                  title: 'High-risk scam country codes',
+                                  subtitle: isTl
+                                      ? '+855, +95, +856, +234, +881/882… · I-block ang Wangiri at overseas scam hubs (lusot pa rin ang Approved contacts)'
+                                      : '+855, +95, +856, +234, +881/882… · Block common Wangiri & overseas scam-hub prefixes (Approved contacts still ring)',
+                                  value: _blockSettings.blockScamCountries,
+                                  onChanged: (v) => _updateBlockSettings(
+                                    _blockSettings.copyWith(
+                                      blockScamCountries: v,
+                                    ),
+                                  ),
+                                ),
+                                Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                  color: palette.line,
+                                ),
+                                _RuleSwitchRow(
+                                  title: isTl
+                                      ? 'International numbers (hindi +63)'
+                                      : 'International numbers (non-PH)',
+                                  subtitle: isTl
+                                      ? 'Proteksyon laban sa overseas scam & Wangiri calls'
+                                      : 'Block overseas scam & Wangiri callback traps',
+                                  value: _blockSettings.blockInternational,
+                                  onChanged: (v) => _updateBlockSettings(
+                                    _blockSettings.copyWith(
+                                      blockInternational: v,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Offline Number Lookup
+                    StaggeredBlurReveal(
+                      index: 1,
+                      child: SurfaceCard(
+                        padding: const EdgeInsets.all(13),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              isTl
+                                  ? 'Suriin ang Numero'
+                                  : 'Check a Caller Number',
+                              style: AppTypography.label.copyWith(
+                                fontSize: 14,
+                                color: palette.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _lookupController,
+                                    keyboardType: TextInputType.phone,
+                                    onChanged: _runOfflineLookup,
+                                    style: AppTypography.body.copyWith(
+                                      fontSize: 15,
+                                      color: palette.ink,
+                                    ),
+                                    decoration: InputDecoration(
+                                      hintText: '0917..., 1326, or +855...',
+                                      isDense: true,
+                                      prefixIcon: Padding(
+                                        padding: const EdgeInsets.all(12),
+                                        child: PixelIcon(
+                                          'search',
+                                          size: 17,
+                                          color: palette.muted,
+                                        ),
+                                      ),
+                                      filled: true,
+                                      fillColor: palette.canvas,
+                                      border: OutlineInputBorder(
+                                        borderRadius: AppRadius.borderMd,
+                                        borderSide: BorderSide(
+                                          color: palette.line,
+                                        ),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: AppRadius.borderMd,
+                                        borderSide: BorderSide(
+                                          color: palette.line,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (_lookupResult != null) ...[
+                              const SizedBox(height: 10),
+                              _buildLookupResultCard(_lookupResult!, palette, isTl),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // 3-Segment Tabs: Recent Blocked | Blocklist | Approved
+                    StaggeredBlurReveal(
+                      index: 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            clipBehavior: Clip.none,
+                            child: Row(
+                              children: [
+                                GuardiaFilterChip(
+                                  iconName: 'phone-off',
+                                  label: isTl ? 'Log' : 'Recent Calls',
+                                  count: _logs.length,
+                                  selected:
+                                      _activeTab == _CallBlockTab.recent,
+                                  hapticsEnabled: haptics,
+                                  onTap: () => setState(
+                                    () => _activeTab = _CallBlockTab.recent,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                GuardiaFilterChip(
+                                  iconName: 'shield-ban',
+                                  label: 'Blocklist',
+                                  count: _blocklist.length,
+                                  alert: _blocklist.isNotEmpty,
+                                  selected: _activeTab ==
+                                      _CallBlockTab.blocklist,
+                                  hapticsEnabled: haptics,
+                                  onTap: () => setState(
+                                    () => _activeTab = _CallBlockTab.blocklist,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                GuardiaFilterChip(
+                                  iconName: 'shield-check',
+                                  label: isTl ? 'Approved' : 'Approved',
+                                  count: _approved.length,
+                                  selected: _activeTab ==
+                                      _CallBlockTab.approved,
+                                  hapticsEnabled: haptics,
+                                  onTap: () => setState(
+                                    () => _activeTab = _CallBlockTab.approved,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          _buildListBody(palette, isTl),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // Clean floating "+ Add Number" button
+          Positioned(
+            right: 18,
+            bottom: 16,
+            child: FloatingActionButton.extended(
+              heroTag: 'callblock_add_fab',
+              backgroundColor: palette.ctaFill,
+              foregroundColor: palette.ctaInk,
+              elevation: 4,
+              onPressed: () => _addNumber(
+                toBlocklist: _activeTab != _CallBlockTab.approved,
+              ),
+              icon: PixelIcon(
+                _activeTab == _CallBlockTab.approved
+                    ? 'shield-check'
+                    : 'phone-off',
+                size: 18,
+                color: palette.ctaInk,
+              ),
+              label: Text(
+                _activeTab == _CallBlockTab.approved
+                    ? (isTl ? 'I-approve #' : 'Approve #')
+                    : (isTl ? 'I-block #' : 'Block #'),
+                style: AppTypography.label.copyWith(color: palette.ctaInk),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLookupResultCard(
+    OfflineNumberLookup res,
+    AppPalette palette,
+    bool isTl,
+  ) {
+    final (Color accent, Color tint, Color border) = switch (res.status) {
+      'blocked' || 'danger' => (
+          palette.riskHigh,
+          palette.riskHighTint,
+          palette.riskHighBorder,
+        ),
+      'approved' || 'official' => (
+          palette.riskLow,
+          palette.riskLowTint,
+          palette.riskLowBorder,
+        ),
+      'caution' => (
+          palette.riskMedium,
+          palette.riskMediumTint,
+          palette.riskMediumBorder,
+        ),
+      _ => (palette.ink, palette.tint, palette.line),
+    };
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: tint,
+        borderRadius: AppRadius.borderMd,
+        border: Border.all(color: border.withValues(alpha: 0.75)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  res.title,
+                  style: AppTypography.label.copyWith(
+                    fontSize: 13.5,
+                    color: accent,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (res.badgeLabel != null && res.badgeLabel!.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.surface.withValues(alpha: 0.85),
+                    borderRadius: AppRadius.borderPill,
+                    border: Border.all(color: accent.withValues(alpha: 0.35)),
+                  ),
+                  child: Text(
+                    res.badgeLabel!,
+                    style: AppTypography.monoSmall.copyWith(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            res.detail,
+            style: AppTypography.meta.copyWith(
+              fontSize: 12.5,
+              color: palette.ink,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              if (res.suggestedBlockPrefix != null)
+                _InlineActionChip(
+                  label: isTl
+                      ? 'I-block ang Prefix (${res.suggestedBlockPrefix})'
+                      : 'Block Prefix (${res.suggestedBlockPrefix})',
+                  color: palette.riskHigh,
+                  filled: true,
+                  onTap: () => _quickBlockPrefix(
+                    prefix: res.suggestedBlockPrefix!,
+                    label: res.suggestedBlockNote ?? '',
+                    category: 'Overseas / Wangiri',
+                  ),
+                ),
+              if (res.status != 'blocked')
+                _InlineActionChip(
+                  label: isTl ? 'I-block' : 'Block',
+                  color: palette.riskHigh,
+                  onTap: () => _addNumber(
+                    toBlocklist: true,
+                    prefillNumber: res.rawInput,
+                  ),
+                ),
+              if (res.status != 'approved')
+                _InlineActionChip(
+                  label: isTl ? 'I-approve' : 'Approve',
+                  color: palette.riskLow,
+                  onTap: () => _addNumber(
+                    toBlocklist: false,
+                    prefillNumber: res.rawInput,
+                  ),
+                ),
+              if (widget.onAskAiAboutNumber != null)
+                _InlineActionChip(
+                  label: isTl ? 'Itanong kay Guardia' : 'Ask Guardia',
+                  color: palette.ink,
+                  onTap: () => widget.onAskAiAboutNumber!(
+                    'Check if this caller number is suspicious in the Philippines: ${res.rawInput}',
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildListBody(AppPalette palette, bool isTl) {
+    switch (_activeTab) {
+      case _CallBlockTab.recent:
+        if (_logs.isEmpty) {
+          return SurfaceCard(
+            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
+            child: Column(
+              children: [
+                PixelIcon('phone-off', size: 28, color: palette.muted),
+                const SizedBox(height: 10),
+                Text(
+                  isTl ? 'Wala pang na-block na tawag' : 'No blocked calls yet',
+                  style: AppTypography.label.copyWith(
+                    fontSize: 15,
+                    color: palette.ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  isTl
+                      ? 'Lalabas dito ang mga tawag na sinasala ng Guardia CallBlock.'
+                      : 'Calls blocked by your Blocklist or Smart Block rules appear here privately.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.meta.copyWith(
+                    color: palette.muted,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    isTl
+                        ? '${_logs.length} na-block na tawag (lokal)'
+                        : '${_logs.length} blocked ${_logs.length == 1 ? 'call' : 'calls'} logged locally',
+                    style: AppTypography.meta.copyWith(
+                      fontSize: 12,
+                      color: palette.muted,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _clearBlockedLogs,
+                  style: TextButton.styleFrom(
+                    foregroundColor: palette.riskHigh,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    minimumSize: const Size(0, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: PixelIcon('trash', size: 14, color: palette.riskHigh),
+                  label: Text(
+                    isTl ? 'Burahin ang Log' : 'Clear Log',
+                    style: AppTypography.label.copyWith(
+                      fontSize: 12,
+                      color: palette.riskHigh,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            SurfaceCard(
+              padding: EdgeInsets.zero,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  children: [
+                    for (var i = 0; i < _logs.length; i++) ...[
+                      if (i > 0)
+                        Divider(height: 1, indent: 56, color: palette.line),
+                      Builder(
+                        builder: (_) {
+                          final entry = _logs[i];
+                          final digits = entry.number.replaceAll(
+                            RegExp(r'[^\d]'),
+                            '',
+                          );
+                          return ListTile(
+                            onTap: () => _showCallLogActions(entry),
+                            leading: const TintedIconBadge(
+                              iconName: 'phone-off',
+                              size: 38,
+                              iconSize: 17,
+                              tone: GuardiaTone.danger,
+                            ),
+                            title: Text(
+                              entry.number,
+                              style: AppTypography.label.copyWith(
+                                color: palette.ink,
+                              ),
+                            ),
+                            subtitle: Text(
+                              entry.reason,
+                              style: AppTypography.meta.copyWith(
+                                color: palette.muted,
+                              ),
+                            ),
+                            trailing: digits.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: isTl ? 'Tawagan' : 'Call',
+                                    onPressed: () => _dialNumber(entry.number),
+                                    icon: PixelIcon(
+                                      'phone-call',
+                                      size: 18,
+                                      color: palette.inkSoft,
+                                    ),
+                                  ),
+                          );
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+
+      case _CallBlockTab.blocklist:
+        return _buildRuleList(
+          items: _blocklist,
+          isBlock: true,
+          palette: palette,
+          isTl: isTl,
+        );
+
+      case _CallBlockTab.approved:
+        return _buildRuleList(
+          items: _approved,
+          isBlock: false,
+          palette: palette,
+          isTl: isTl,
+        );
+    }
+  }
+
+  Widget _buildRuleList({
+    required List<CallRuleNumber> items,
+    required bool isBlock,
+    required AppPalette palette,
+    required bool isTl,
+  }) {
+    if (items.isEmpty) {
+      return SurfaceCard(
+        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
+        child: Column(
+          children: [
+            PixelIcon(
+              isBlock ? 'shield-ban' : 'shield-check',
+              size: 28,
+              color: palette.muted,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              isBlock
+                  ? (isTl ? 'Walang laman ang Blocklist' : 'Your Blocklist is empty')
+                  : (isTl ? 'Walang laman ang Approved List' : 'No approved numbers yet'),
+              style: AppTypography.label.copyWith(
+                fontSize: 15,
+                color: palette.ink,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              isBlock
+                  ? (isTl
+                      ? 'Magdagdag ng scammer number o wildcard prefix (hal. 0917555* o +855*) para awtomatikong tahimikin.'
+                      : 'Add scammer numbers or wildcard prefixes (e.g. 0917555* or +855*) to silence them automatically.')
+                  : (isTl
+                      ? 'Magdagdag ng pamilya o pinagkakatiwalaang number na laging makakatawag.'
+                      : 'Add family or trusted contacts that should never be blocked.'),
+              textAlign: TextAlign.center,
+              style: AppTypography.meta.copyWith(
+                color: palette.muted,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 14),
+            SecondaryButton(
+              label: isBlock
+                  ? (isTl ? 'Magdagdag ng Numero' : 'Add Number')
+                  : (isTl ? 'Mag-approve ng Numero' : 'Approve Number'),
+              minHeight: 40,
+              onPressed: () => _addNumber(toBlocklist: isBlock),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SurfaceCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) Divider(height: 1, indent: 56, color: palette.line),
+            ListTile(
+              leading: TintedIconBadge(
+                iconName: isBlock ? 'shield-ban' : 'shield-check',
+                size: 38,
+                iconSize: 17,
+                tone: isBlock ? GuardiaTone.danger : GuardiaTone.success,
+              ),
+              title: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      items[i].displayNumber,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.label.copyWith(color: palette.ink),
+                    ),
+                  ),
+                  if (isBlock && items[i].isPrefix) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.riskHighTint,
+                        borderRadius: AppRadius.borderSm,
+                        border: Border.all(
+                          color: palette.riskHighBorder,
+                          width: 0.75,
+                        ),
+                      ),
+                      child: Text(
+                        'PREFIX',
+                        style: AppTypography.monoSmall.copyWith(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.5,
+                          color: palette.riskHigh,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              subtitle: Text(
+                '${items[i].category}${items[i].label.isNotEmpty ? ' · ${items[i].label}' : ''}',
+                style: AppTypography.meta.copyWith(color: palette.muted),
+              ),
+              trailing: IconButton(
+                tooltip: isTl ? 'Alisin' : 'Remove',
+                onPressed: () => _removeRule(items[i], isBlock: isBlock),
+                icon: PixelIcon('trash', size: 17, color: palette.muted),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _AddCallRuleSheet extends StatefulWidget {
+  const _AddCallRuleSheet({
+    required this.toBlocklist,
+    required this.isTaglish,
+    this.prefillNumber,
+    this.initialPrefixMode = false,
+  });
+
+  final bool toBlocklist;
+  final bool isTaglish;
+  final String? prefillNumber;
+  final bool initialPrefixMode;
+
+  @override
+  State<_AddCallRuleSheet> createState() => _AddCallRuleSheetState();
+}
+
+class _AddCallRuleSheetState extends State<_AddCallRuleSheet> {
+  late final TextEditingController _numCtrl;
+  late final TextEditingController _noteCtrl;
+  late String _category;
+  late bool _isPrefix;
+  String? _validationError;
+
+  @override
+  void initState() {
+    super.initState();
+    final prefill = widget.prefillNumber?.trim() ?? '';
+    _isPrefix = widget.toBlocklist &&
+        (widget.initialPrefixMode || prefill.endsWith('*'));
+    _numCtrl = TextEditingController(text: prefill);
+    _noteCtrl = TextEditingController();
+    _category = widget.toBlocklist ? 'Scam' : 'Trusted';
+  }
+
+  @override
+  void dispose() {
+    _numCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  void _handleNumberChanged(String value) {
+    final trimmed = value.trim();
+    if (widget.toBlocklist && trimmed.endsWith('*') && !_isPrefix) {
+      setState(() {
+        _isPrefix = true;
+        _validationError = null;
+      });
+    } else if (_validationError != null) {
+      setState(() => _validationError = null);
+    }
+  }
+
+  void _togglePrefixMode(bool enabled) {
+    setState(() {
+      _isPrefix = enabled;
+      _validationError = null;
+      final current = _numCtrl.text.trim();
+      if (enabled && current.isNotEmpty && !current.endsWith('*')) {
+        _numCtrl.text = '$current*';
+        _numCtrl.selection = TextSelection.collapsed(
+          offset: _numCtrl.text.length,
+        );
+      } else if (!enabled && current.endsWith('*')) {
+        _numCtrl.text = current.substring(0, current.length - 1);
+        _numCtrl.selection = TextSelection.collapsed(
+          offset: _numCtrl.text.length,
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final isTl = widget.isTaglish;
+    final toBlocklist = widget.toBlocklist;
+    final categories = toBlocklist
+        ? const [
+            'Scam',
+            'Gambling / Spam',
+            'Loan Harassment',
+            'Fake Bank',
+            'Telemarketer',
+            'Overseas / Wangiri',
+          ]
+        : const ['Trusted', 'Family', 'Work', 'Delivery'];
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        16,
+        20,
+        MediaQuery.viewInsetsOf(context).bottom + 24,
+      ),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.lineStrong,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                toBlocklist
+                    ? (isTl ? 'Idagdag sa Blocklist' : 'Add to Blocklist')
+                    : (isTl
+                        ? 'Idagdag sa Approved List'
+                        : 'Add to Approved List'),
+                style: AppTypography.title.copyWith(
+                  fontSize: 18,
+                  color: palette.ink,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _numCtrl,
+                keyboardType: TextInputType.phone,
+                autofocus: widget.prefillNumber == null,
+                onChanged: _handleNumberChanged,
+                style: AppTypography.body.copyWith(color: palette.ink),
+                decoration: InputDecoration(
+                  labelText: _isPrefix
+                      ? (isTl
+                          ? 'Prefix na iba-block (hal. 0917555* o +855*)'
+                          : 'Number prefix (e.g. 0917555* or +855*)')
+                      : (isTl ? 'Numero ng telepono' : 'Phone number'),
+                  hintText: _isPrefix
+                      ? '0917555* or +855*'
+                      : '0917 123 4567 or +63...',
+                  errorText: _validationError,
+                  filled: true,
+                  fillColor: palette.canvas,
+                  border: OutlineInputBorder(
+                    borderRadius: AppRadius.borderMd,
+                  ),
+                ),
+              ),
+              if (toBlocklist) ...[
+                const SizedBox(height: 8),
+                Container(
+                  decoration: BoxDecoration(
+                    color: palette.canvas,
+                    borderRadius: AppRadius.borderMd,
+                    border: Border.all(color: palette.line),
+                  ),
+                  child: _RuleSwitchRow(
+                    title: isTl
+                        ? 'I-block ang buong prefix (wildcard *)'
+                        : 'Block whole prefix (wildcard *)',
+                    subtitle: isTl
+                        ? 'Hal. 0917555* o +855* — iba-block lahat ng numerong nagsisimula rito'
+                        : 'e.g. 0917555* or +855* — silence all numbers starting with this prefix',
+                    value: _isPrefix,
+                    onChanged: _togglePrefixMode,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              TextField(
+                controller: _noteCtrl,
+                style: AppTypography.body.copyWith(color: palette.ink),
+                decoration: InputDecoration(
+                  labelText: isTl
+                      ? 'Pangalan / Paalala (opsyonal)'
+                      : 'Label / Note (optional)',
+                  hintText: toBlocklist
+                      ? 'e.g. Fake GCash agent'
+                      : 'e.g. Mom / Courier',
+                  filled: true,
+                  fillColor: palette.canvas,
+                  border: OutlineInputBorder(
+                    borderRadius: AppRadius.borderMd,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final c in categories)
+                    ChoiceChip(
+                      label: Text(c),
+                      selected: _category == c,
+                      onSelected: (_) => setState(() => _category = c),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              PrimaryButton(
+                label: toBlocklist
+                    ? (_isPrefix
+                        ? (isTl ? 'I-block ang Prefix' : 'Block Prefix')
+                        : (isTl ? 'I-block ang Numero' : 'Block Number'))
+                    : (isTl ? 'I-save sa Approved' : 'Save as Approved'),
+                backgroundColor: toBlocklist ? palette.riskHigh : null,
+                foregroundColor: toBlocklist ? Colors.white : null,
+                minHeight: 50,
+                onPressed: () {
+                  final raw = _numCtrl.text.trim();
+                  if (raw.isEmpty) return;
+                  final digitsOnly =
+                      raw.replaceAll(RegExp(r'[^0-9]'), '');
+                  final effectivePrefix =
+                      toBlocklist && (_isPrefix || raw.endsWith('*'));
+                  if (effectivePrefix && digitsOnly.length < 2) {
+                    setState(() {
+                      _validationError = isTl
+                          ? 'Maglagay ng kahit 2 digits para sa prefix (hal. +95* o 0917555*).'
+                          : 'Enter at least 2 digits for a prefix rule (e.g. +95* or 0917555*).';
+                    });
+                    return;
+                  }
+                  if (!effectivePrefix && digitsOnly.isEmpty) {
+                    setState(() {
+                      _validationError = isTl
+                          ? 'Maglagay ng wastong numero.'
+                          : 'Enter a valid phone number.';
+                    });
+                    return;
+                  }
+                  Navigator.of(context).pop((
+                    number: raw,
+                    label: _noteCtrl.text.trim(),
+                    category: _category,
+                    isPrefix: effectivePrefix,
+                  ));
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RuleSwitchRow extends StatelessWidget {
+  const _RuleSwitchRow({
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return InkWell(
+      onTap: () => onChanged(!value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7.5),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: AppTypography.label.copyWith(
+                      fontSize: 14,
+                      color: palette.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: AppTypography.meta.copyWith(
+                      fontSize: 11.5,
+                      color: palette.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Switch.adaptive(value: value, onChanged: onChanged),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InlineActionChip extends StatelessWidget {
+  const _InlineActionChip({
+    required this.label,
+    required this.color,
+    required this.onTap,
+    this.filled = false,
+  });
+
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return SpringButton(
+      onPressed: onTap,
+      borderRadius: AppRadius.borderPill,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: filled ? color : palette.surface,
+          borderRadius: AppRadius.borderPill,
+          border: Border.all(
+            color: filled ? color : color.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Text(
+          label,
+          style: AppTypography.label.copyWith(
+            fontSize: 12,
+            color: filled ? Colors.white : color,
+          ),
+        ),
+      ),
+    );
+  }
+}

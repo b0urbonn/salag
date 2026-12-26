@@ -13,8 +13,8 @@ import 'package:hinto_muna/core/rules/link_xray.dart';
 import 'package:hinto_muna/core/rules/scam_analyzer.dart';
 import 'package:hinto_muna/core/storage/local_store.dart';
 import 'package:hinto_muna/screens/call_guard_screen.dart';
+import 'package:hinto_muna/screens/guardia_home_screen.dart';
 import 'package:hinto_muna/screens/learn_history_screen.dart';
-import 'package:hinto_muna/widgets/floating_pill_nav.dart';
 
 class _SpyBridge extends AndroidBridge {
   String? openedUrl;
@@ -74,6 +74,63 @@ void main() {
       expect(ip.isIpAddress, isTrue);
       expect(ip.virusTotalUrl, contains('/ip-address/185.220.101.4'));
     });
+
+    test('identifies online gambling domains and random/gibberish burner domains', () {
+      final gambling = LinkXray.inspect('ph-jili777.com');
+      expect(gambling.isOfficial, isFalse);
+      expect(gambling.isGamblingDomain, isTrue);
+      expect(gambling.verdictEn, 'Online Gambling / Casino Link');
+      expect(gambling.verdictTaglish, 'Link ng Online Gambling / Casino');
+
+      final pureGambling = LinkXray.inspect('lucky777ph.com');
+      expect(pureGambling.isGamblingDomain, isTrue);
+      expect(pureGambling.verdictEn, 'Online Gambling / Casino Link');
+
+      final dgaCom = LinkXray.inspect('h92hk2hek.com');
+      expect(dgaCom.isOfficial, isFalse);
+      expect(dgaCom.isGibberishDomain, isTrue);
+      expect(dgaCom.verdictEn, 'Random / Burner Domain');
+      expect(dgaCom.verdictTaglish, 'Random o Pekeng Burner Domain');
+
+      final dgaXyz = LinkXray.inspect('https://x7k9p2q.xyz/claim');
+      expect(dgaXyz.isGibberishDomain, isTrue);
+      expect(dgaXyz.isSuspiciousTld, isTrue);
+      expect(dgaXyz.verdictEn, 'Random / Burner Domain');
+    });
+
+    test('recognizes v2.1.0 official PH/everyday domains and catches RFID/eTravel/DFA lookalikes', () {
+      for (final official in const [
+        'https://easytrip.ph',
+        'https://autosweeprfid.com',
+        'https://etravel.gov.ph',
+        'https://dfa.gov.ph',
+        'https://youtu.be/dQw4w9WgXcQ',
+        'https://github.com/b0urbonn/salag',
+        'https://www.cebupacificair.com',
+        'https://office365.com',
+      ]) {
+        final report = LinkXray.inspect(official);
+        expect(
+          report.isOfficial,
+          isTrue,
+          reason: 'Expected $official to be verified official in LinkXray',
+        );
+        expect(report.isGibberishDomain, isFalse);
+        expect(report.isGamblingDomain, isFalse);
+      }
+
+      final fakeEasytrip = LinkXray.inspect('easytrip-rfid-pay.top');
+      expect(fakeEasytrip.impersonatedBrand, 'Easytrip');
+      expect(fakeEasytrip.officialDomain, 'easytrip.ph');
+
+      final fakeEtravel = LinkXray.inspect('etravel-ph-fee.com');
+      expect(fakeEtravel.impersonatedBrand, 'eTravel');
+      expect(fakeEtravel.officialDomain, 'etravel.gov.ph');
+
+      // Boundary safety: `safetravel.com` must NOT false-match eTravel
+      final safeTravel = LinkXray.inspect('safetravel.com');
+      expect(safeTravel.impersonatedBrand, isNull);
+    });
   });
 
   testWidgets('Result Link X-Ray VirusTotal handoff + Emergency Rescue Kit + Scam Spotter',
@@ -98,13 +155,18 @@ void main() {
     );
     await _pumpFrames(tester);
 
-    // 1. Trigger Fake GCash -> check Link X-Ray + VirusTotal external browser handoff
-    await tester.scrollUntilVisible(
-      find.text('Fake GCash'),
-      200,
-      scrollable: find.byType(Scrollable).first,
+    // 1. Paste Fake GCash text via the Home quick-scan field -> Link X-Ray + VirusTotal handoff
+    final homeScanField = find
+        .descendant(
+          of: find.byType(GuardiaHomeScreen),
+          matching: find.byType(TextField),
+        )
+        .first;
+    await tester.enterText(
+      homeScanField,
+      'GCash: Your account will be suspended within 24 hours. Verify now: gcash-verify.xyz',
     );
-    await tester.tap(find.text('Fake GCash'));
+    await tester.testTextInput.receiveAction(TextInputAction.send);
     await _pumpFrames(tester);
 
     expect(find.text('LINK X-RAY'), findsOneWidget);
@@ -132,20 +194,24 @@ void main() {
     await _pumpFrames(tester);
 
     expect(find.text('Emergency Rescue'), findsOneWidget);
-    expect(RescueAndTrainerData.rescueScenarios.length, 4);
+    expect(RescueAndTrainerData.rescueScenarios.length, 10);
 
-    // Return to shell -> open Learn tab -> launch Real or Scam? 60s Challenge
-    await tester.tap(find.text('Back'));
+    // Return to shell -> open Learn & Scam Spotter card -> launch Real or Scam? 60s Challenge
+    // (tap the sheet barrier to dismiss the auto-opened rescue kit, then 2 backs)
+    await tester.tapAt(const Offset(10, 10));
     await _pumpFrames(tester);
     await tester.tap(find.text('Back'));
     await _pumpFrames(tester);
+    await tester.tap(find.text('Back'));
+    await _pumpFrames(tester);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byType(FloatingPillNav),
-        matching: find.text('Learn'),
-      ),
+    final learnRow = find.text('Learn & Scam Spotter');
+    await tester.scrollUntilVisible(
+      learnRow,
+      250,
+      scrollable: find.byType(Scrollable).first,
     );
+    await tester.tap(learnRow);
     await _pumpFrames(tester);
 
     expect(find.text('Real or Scam?'), findsOneWidget);
@@ -155,29 +221,29 @@ void main() {
       greaterThanOrEqualTo(16),
     );
 
-    // Verify Learn Hub category chips & Call Guard wiring
-    expect(find.text('Calls & Deepfakes'), findsOneWidget);
-    expect(find.text('Payments & APKs'), findsOneWidget);
-    expect(find.text('Texts & Links'), findsOneWidget);
-
-    await tester.tap(find.text('Payments & APKs'));
-    await _pumpFrames(tester, ms: 250);
+    // Verify Learn Path fundamentals/advanced cards & Call Guard wiring
+    expect(find.text('FUNDAMENTALS'), findsOneWidget);
+    expect(find.text('ADVANCED'), findsOneWidget);
     expect(find.textContaining('Fake GCash'), findsAtLeastNWidgets(1));
 
-    await tester.tap(find.text('Calls & Deepfakes'));
-    await _pumpFrames(tester, ms: 250);
+    // Open the deepfake lesson card -> lesson sheet -> Open Call Guard
     final learnScrollable = find
         .descendant(
           of: find.byType(LearnScreen),
           matching: find.byType(Scrollable),
         )
         .first;
-    final openCallGuardBtn = find.text('Open Call Guard').first;
+    final deepfakeCard = find.text('AI Video Call Face-Swaps');
     await tester.scrollUntilVisible(
-      openCallGuardBtn,
+      deepfakeCard,
       200,
       scrollable: learnScrollable,
     );
+    await tester.tap(deepfakeCard);
+    await _pumpFrames(tester, ms: 250);
+
+    expect(find.text('HOW TO SPOT IT'), findsOneWidget);
+    final openCallGuardBtn = find.text('Open Call Guard').first;
     await tester.tap(openCallGuardBtn);
     await _pumpFrames(tester);
     expect(find.byType(CallGuardScreen), findsOneWidget);

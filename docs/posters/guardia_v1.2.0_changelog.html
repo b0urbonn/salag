@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Guardia v1.2.0 Changelog Poster</title>
+<style>
+  @font-face {
+    font-family: 'Inter Tight';
+    src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/InterTight-600.ttf') format('truetype');
+    font-weight: 600; font-style: normal;
+  }
+  @font-face {
+    font-family: 'Inter Tight';
+    src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/InterTight-700.ttf') format('truetype');
+    font-weight: 700; font-style: normal;
+  }
+  @font-face {
+    font-family: 'Inter Tight';
+    src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/InterTight-800.ttf') format('truetype');
+    font-weight: 800; font-style: normal;
+  }
+  @font-face {
+    font-family: 'Inter';
+    src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/Inter-400.ttf') format('truetype');
+    font-weight: 400; font-style: normal;
+  }
+  @font-face {
+    font-family: 'Inter';
+    src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/Inter-500.ttf') format('truetype');
+    font-weight: 500; font-style: normal;
+  }
+  @font-face {
+    font-family: 'Inter';
+    src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/Inter-600.ttf') format('truetype');
+    font-weight: 600; font-style: normal;
+  }
+  @font-face {
+    font-family: 'Inter';
+    src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/Inter-700.ttf') format('truetype');
+    font-weight: 700; font-style: normal;
+  }
+  @font-face {
+    font-family: 'JetBrains Mono';
+    src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/JetBrainsMono-500.ttf') format('truetype');
+    font-weight: 500; font-style: normal;
+  }
+  @font-face {
+    font-family: 'JetBrains Mono';
+    src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/JetBrainsMono-600.ttf') format('truetype');
+    font-weight: 600; font-style: normal;
+  }
+  @font-face {
+    font-family: 'JetBrains Mono';
+    src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/JetBrainsMono-700.ttf') format('truetype');
+    font-weight: 700; font-style: normal;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1350px; overflow: hidden; }
+  body {
+    font-family: 'Inter', -apple-system, sans-serif;
+    color: #121316;
+    background: #F8F7F4;
+    display: flex;
+    flex-direction: column;
+    padding: 64px 88px 56px;
+    position: relative;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Subtle Crimson & Carbon studio architectural washes */
+  body::before {
+    content: '';
+    position: absolute;
+    top: -240px;
+    right: -220px;
+    width: 720px;
+    height: 720px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(217, 30, 42, 0.09) 0%, rgba(217, 30, 42, 0) 68%);
+    pointer-events: none;
+  }
+  body::after {
+    content: '';
+    position: absolute;
+    bottom: -280px;
+    left: -240px;
+    width: 700px;
+    height: 700px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(18, 19, 22, 0.045) 0%, rgba(18, 19, 22, 0) 68%);
+    pointer-events: none;
+  }
+
+  /* ── Header ─────────────────────────── */
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    position: relative;
+    z-index: 1;
+  }
+  .header img {
+    width: 58px;
+    height: 58px;
+    border-radius: 15px;
+    box-shadow: 0 8px 20px -6px rgba(217, 30, 42, 0.35);
+  }
+  .header .brand-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .header .name {
+    font-family: 'Inter Tight', sans-serif;
+    font-weight: 800;
+    font-size: 36px;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    color: #121316;
+  }
+  .header .former {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 500;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #71747E;
+  }
+  .header .version {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 600;
+    font-size: 21px;
+    color: #FFFFFF;
+    background: #121316;
+    padding: 10px 22px;
+    border-radius: 999px;
+    box-shadow: 0 6px 18px -6px rgba(18, 19, 22, 0.32);
+  }
+  .header .version .vdot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #D91E2A;
+  }
+
+  /* ── Hero ───────────────────────────── */
+  .hero {
+    margin-top: 42px;
+    position: relative;
+    z-index: 1;
+  }
+  .eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 600;
+    font-size: 19px;
+    letter-spacing: 3.2px;
+    text-transform: uppercase;
+    color: #D91E2A;
+  }
+  h1 {
+    margin-top: 14px;
+    font-family: 'Inter Tight', sans-serif;
+    font-weight: 800;
+    font-size: 90px;
+    line-height: 0.96;
+    letter-spacing: -0.04em;
+    color: #121316;
+  }
+  .lede {
+    margin-top: 18px;
+    font-size: 25px;
+    line-height: 1.44;
+    color: #5C5E66;
+    max-width: 890px;
+  }
+  .lede strong {
+    color: #121316;
+    font-weight: 600;
+  }
+  .offline-note {
+    margin-top: 18px;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 500;
+    font-size: 16px;
+    letter-spacing: 0.02em;
+    color: #4D5059;
+    background: rgba(18, 19, 22, 0.045);
+    border: 1px solid rgba(18, 19, 22, 0.08);
+    padding: 8px 16px;
+    border-radius: 999px;
+  }
+  .offline-note .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #D91E2A;
+  }
+
+  /* ── Changelog list ────────────────── */
+  .list {
+    margin-top: 34px;
+    border-top: 2.5px solid #121316;
+    position: relative;
+    z-index: 1;
+  }
+  .item {
+    display: grid;
+    grid-template-columns: 180px 1fr;
+    gap: 24px;
+    padding: 23px 0;
+    border-bottom: 1.5px solid rgba(18, 19, 22, 0.1);
+    align-items: baseline;
+  }
+  .item:last-child {
+    border-bottom: 1.5px solid rgba(18, 19, 22, 0.14);
+  }
+  .tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+  }
+  .tag.ai { color: #D91E2A; }
+  .tag.sec { color: #121316; }
+  .tag.ui { color: #0C7762; }
+  .tag.hardened { color: #5C5E66; }
+
+  .item h3 {
+    font-family: 'Inter Tight', sans-serif;
+    font-weight: 700;
+    font-size: 27.5px;
+    letter-spacing: -0.02em;
+    margin-bottom: 5px;
+    color: #121316;
+  }
+  .item p {
+    font-size: 20px;
+    line-height: 1.42;
+    color: #5C5E66;
+  }
+  .item p strong {
+    color: #121316;
+    font-weight: 600;
+  }
+  .item p code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 18px;
+    font-weight: 600;
+    color: #121316;
+    background: rgba(18, 19, 22, 0.06);
+    padding: 1px 6px;
+    border-radius: 5px;
+  }
+
+  /* ── Footer ─────────────────────────── */
+  .footer {
+    margin-top: auto;
+    padding-top: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+    z-index: 1;
+  }
+  .footer .url {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 600;
+    font-size: 22px;
+    color: #D91E2A;
+    letter-spacing: -0.01em;
+  }
+  .footer .credit {
+    font-size: 19px;
+    color: #5C5E66;
+  }
+  .footer .credit strong {
+    color: #121316;
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+  <div class="header">
+    <img src="file:///Users/b0urbon/hinto-muna/assets/brand/guardia_squircle.svg" alt="Guardia" />
+    <div class="brand-text">
+      <span class="name">Guardia</span>
+      <span class="former">Formerly Salag</span>
+    </div>
+    <span class="version"><span class="vdot"></span>v1.2.0</span>
+  </div>
+
+  <div class="hero">
+    <div class="eyebrow">Changelog &middot; December 26, 2026</div>
+    <h1>What&rsquo;s new.</h1>
+    <p class="lede"><strong>Guardia v1.2.0: Web Guard, Rules v2.1, CallBlock v2 &amp; Private AI</strong> &mdash; offline-first protection across websites, SMS, links, calls &amp; video.</p>
+    <div class="offline-note"><span class="dot"></span>100% local on-device core &middot; zero Guardia servers &middot; zero remote VPN</div>
+  </div>
+
+  <div class="list">
+    <div class="item">
+      <span class="tag ai">New &middot; Web</span>
+      <div>
+        <h3>Web Guard &mdash; On-Device Website Blocker</h3>
+        <p>Block custom URLs (<code>*.domain</code>), illegal gambling/scatter, gibberish scam domains &amp; focus distractions locally via Android <code>VpnService</code> DNS &mdash; plus optional <strong>30s Focus Lock</strong>.</p>
+      </div>
+    </div>
+    <div class="item">
+      <span class="tag sec">Rules v2.1</span>
+      <div>
+        <h3>Rules v2.1.0 &amp; Clean Scam Check AI</h3>
+        <p><strong>110 official PH domains</strong>, illegal gambling &amp; gibberish <code>h92hk2hek</code>-style domain detection, zero-asterisk AI replies, and 1-tap <strong>Report Scam</strong> (CICC 1326 / NTC 1682).</p>
+      </div>
+    </div>
+    <div class="item">
+      <span class="tag ui">CallBlock v2</span>
+      <div>
+        <h3>CallBlock v2 &amp; Expanded Safety Library</h3>
+        <p>Wildcard prefix blocking (<code>0917555*</code>), scam country-code shield, <strong>10 Emergency Rescue</strong> kits, <strong>20 PH Playbooks</strong>, <strong>43 Official PH Directory</strong> &amp; <strong>34 Spotter drills</strong>.</p>
+      </div>
+    </div>
+    <div class="item">
+      <span class="tag hardened">Private AI</span>
+      <div>
+        <h3>On-Device LiteRT-LM &amp; Deepfake Guard</h3>
+        <p>Run private Gemma 3 / Qwen 2.5 / Gemma 4 Vision offline, scan live video calls for face-swaps with zero recording, and stay <strong>MIT open-source</strong>.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span class="url">salag.vercel.app/changelog</span>
+    <span class="credit">by <strong>Raphael Dale Ogbac</strong> &middot; MIT</span>
+  </div>
+</body>
+</html>

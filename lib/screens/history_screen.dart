@@ -7,11 +7,11 @@ import 'package:flutter/services.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/models/scam_models.dart';
 import '../theme/app_tokens.dart';
-import '../widgets/bantay_mascot.dart';
 import '../widgets/confirm_modal.dart';
 import '../widgets/face_region_overlay.dart';
 import '../widgets/floating_pill_nav.dart';
 import '../widgets/pixel_icon.dart';
+import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
@@ -22,6 +22,7 @@ enum HistoryFilter { all, texts, calls }
 sealed class _UnifiedHistoryEntry {
   const _UnifiedHistoryEntry();
   DateTime get sortTime;
+  String get selectionKey;
 }
 
 class _TextHistoryItem extends _UnifiedHistoryEntry {
@@ -29,6 +30,8 @@ class _TextHistoryItem extends _UnifiedHistoryEntry {
   final AnalysisResult result;
   @override
   DateTime get sortTime => result.analyzedAt;
+  @override
+  String get selectionKey => 'text:${result.id}';
 }
 
 class _CallGuardHistoryItem extends _UnifiedHistoryEntry {
@@ -36,10 +39,15 @@ class _CallGuardHistoryItem extends _UnifiedHistoryEntry {
   final CallGuardHistoryEntry entry;
   @override
   DateTime get sortTime => entry.timestamp;
+  @override
+  String get selectionKey => 'cg:${entry.id}';
 }
 
 /// Unified History screen merging Text Scans (`AnalysisResult`) and Video Call
-/// Guard / Photo Scans (`CallGuardHistoryEntry`) into one chronological timeline.
+/// Guard / Photo Scans (`CallGuardHistoryEntry`) into one clean, airy
+/// chronological timeline with a concise summary count line, instant
+/// [GuardiaSearchPill] search, single-row category filters, single delete,
+/// multi-select, Select All, and bulk delete.
 /// Live SMS messaging remains 100% separate in the dedicated `Messages` tab.
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({
@@ -50,6 +58,7 @@ class HistoryScreen extends StatefulWidget {
     required this.onOpenResult,
     required this.onDeleteHistoryItem,
     this.onDeleteCallGuardItem,
+    this.onDeleteBulkHistory,
     required this.onClearHistory,
     this.onClearAllHistory,
     required this.onGoToCheckTab,
@@ -63,6 +72,10 @@ class HistoryScreen extends StatefulWidget {
   final ValueChanged<AnalysisResult> onOpenResult;
   final ValueChanged<String> onDeleteHistoryItem;
   final ValueChanged<CallGuardHistoryEntry>? onDeleteCallGuardItem;
+  final Future<void> Function({
+    required List<String> textIds,
+    required List<CallGuardHistoryEntry> callGuardEntries,
+  })? onDeleteBulkHistory;
   final VoidCallback onClearHistory;
   final VoidCallback? onClearAllHistory;
   final VoidCallback onGoToCheckTab;
@@ -74,7 +87,12 @@ class HistoryScreen extends StatefulWidget {
 }
 
 class _HistoryScreenState extends State<HistoryScreen> {
+  final TextEditingController _searchController = TextEditingController();
   late HistoryFilter _filter;
+  String _searchQuery = '';
+  bool _selectionMode = false;
+  final Set<String> _selectedKeys = <String>{};
+  bool _busyDeleting = false;
 
   @override
   void initState() {
@@ -82,10 +100,86 @@ class _HistoryScreenState extends State<HistoryScreen> {
     _filter = widget.initialFilter;
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant HistoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_selectionMode) {
+      final validKeys = <String>{
+        ...widget.history.map((e) => 'text:${e.id}'),
+        ...widget.callGuardHistory.map((e) => 'cg:${e.id}'),
+      };
+      _selectedKeys.removeWhere((k) => !validKeys.contains(k));
+      if (validKeys.isEmpty) {
+        _selectionMode = false;
+        _selectedKeys.clear();
+      }
+    }
+  }
+
   int get _totalCount =>
       widget.history.length + widget.callGuardHistory.length;
 
-  List<_UnifiedHistoryEntry> get _filteredEntries {
+  int get _highRiskCount {
+    final highTexts =
+        widget.history.where((e) => e.riskLevel == RiskLevel.high).length;
+    final deepfakeCalls = widget.callGuardHistory
+        .where((e) => e.verdict == 'deepfake_alert')
+        .length;
+    return highTexts + deepfakeCalls;
+  }
+
+  bool _matchesQuery(
+    _UnifiedHistoryEntry item,
+    String query,
+    AppStrings strings,
+    AppPalette palette,
+  ) {
+    if (query.isEmpty) return true;
+    final q = query.toLowerCase();
+
+    return switch (item) {
+      _TextHistoryItem(:final result) =>
+        result.originalText.toLowerCase().contains(q) ||
+            (result.detectedBrand?.toLowerCase().contains(q) ?? false) ||
+            strings.riskTitle(result.riskLevel).toLowerCase().contains(q) ||
+            strings.riskEyebrow(result.riskLevel).toLowerCase().contains(q) ||
+            result.detectedUrls.any((u) => u.toLowerCase().contains(q)) ||
+            result.flags.any(
+              (f) =>
+                  f.title.toLowerCase().contains(q) ||
+                  (f.matchedSnippet?.toLowerCase().contains(q) ?? false),
+            ),
+      _CallGuardHistoryItem(:final entry) => () {
+          final meta = CallGuardVerdictMeta.resolve(
+            verdict: entry.verdict,
+            palette: palette,
+            isTaglish: strings.isTaglish,
+            isLiveRunning: false,
+          );
+          return entry.verdict.toLowerCase().contains(q) ||
+              entry.captureScope.toLowerCase().contains(q) ||
+              entry.regionLabel.toLowerCase().contains(q) ||
+              entry.source.toLowerCase().contains(q) ||
+              meta.label.toLowerCase().contains(q) ||
+              meta.shortBadge.toLowerCase().contains(q) ||
+              formatCallGuardSourceTitle(
+                entry,
+                isTaglish: strings.isTaglish,
+              ).toLowerCase().contains(q);
+        }(),
+    };
+  }
+
+  List<_UnifiedHistoryEntry> _computeFilteredEntries(
+    AppStrings strings,
+    AppPalette palette,
+  ) {
     final List<_UnifiedHistoryEntry> combined = switch (_filter) {
       HistoryFilter.texts =>
         widget.history.map(_TextHistoryItem.new).toList(growable: false),
@@ -97,8 +191,140 @@ class _HistoryScreenState extends State<HistoryScreen> {
           ...widget.callGuardHistory.map(_CallGuardHistoryItem.new),
         ],
     };
-    combined.sort((a, b) => b.sortTime.compareTo(a.sortTime));
-    return combined;
+
+    final query = _searchQuery.trim();
+    final filtered = query.isEmpty
+        ? List<_UnifiedHistoryEntry>.from(combined)
+        : combined
+            .where((entry) => _matchesQuery(entry, query, strings, palette))
+            .toList(growable: true);
+
+    filtered.sort((a, b) => b.sortTime.compareTo(a.sortTime));
+    return filtered;
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    if (_searchQuery.isNotEmpty) {
+      setState(() => _searchQuery = '');
+    }
+  }
+
+  void _enterSelectionMode({String? initialKey}) {
+    if (_totalCount == 0) return;
+    if (widget.settings.hapticsEnabled) HapticFeedback.mediumImpact();
+    setState(() {
+      _selectionMode = true;
+      if (initialKey != null) {
+        _selectedKeys.add(initialKey);
+      }
+    });
+  }
+
+  void _exitSelectionMode() {
+    if (!_selectionMode && _selectedKeys.isEmpty) return;
+    setState(() {
+      _selectionMode = false;
+      _selectedKeys.clear();
+    });
+  }
+
+  void _toggleSelection(String key) {
+    if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
+    setState(() {
+      if (!_selectedKeys.add(key)) {
+        _selectedKeys.remove(key);
+      }
+    });
+  }
+
+  void _toggleSelectAllVisible(List<_UnifiedHistoryEntry> visible) {
+    if (visible.isEmpty) return;
+    if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
+    final visibleKeys =
+        visible.map((e) => e.selectionKey).toList(growable: false);
+    final allSelected =
+        visibleKeys.every((key) => _selectedKeys.contains(key));
+    setState(() {
+      if (allSelected) {
+        _selectedKeys.removeAll(visibleKeys);
+      } else {
+        _selectedKeys.addAll(visibleKeys);
+      }
+    });
+  }
+
+  Future<void> _confirmBulkDelete(AppStrings strings) async {
+    if (_busyDeleting || _selectedKeys.isEmpty) return;
+    final textIds = widget.history
+        .where((e) => _selectedKeys.contains('text:${e.id}'))
+        .map((e) => e.id)
+        .toList(growable: false);
+    final callEntries = widget.callGuardHistory
+        .where((e) => _selectedKeys.contains('cg:${e.id}'))
+        .toList(growable: false);
+    final count = textIds.length + callEntries.length;
+    if (count == 0) return;
+
+    final isTl = strings.isTaglish;
+    final confirmed = await showConfirmModal(
+      context: context,
+      title: count == 1
+          ? (isTl ? 'Burahin ang scan na ito?' : 'Delete scan?')
+          : (isTl ? 'Burahin ang $count scan?' : 'Delete $count scans?'),
+      message: count == 1
+          ? (isTl
+              ? 'Mabubura ito kasama ang lokal na preview sa phone mo.'
+              : 'This scan and any local preview will be removed from this device.')
+          : (isTl
+              ? 'Mabubura ang $count napiling scan at lokal na preview sa phone mo.'
+              : '$count selected scans and any local previews will be permanently removed from this device.'),
+      confirmLabel: count == 1
+          ? (isTl ? 'Burahin' : 'Delete')
+          : (isTl ? 'Burahin ($count)' : 'Delete ($count)'),
+      cancelLabel: isTl ? 'Kanselahin' : 'Cancel',
+      iconName: 'trash',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+
+    if (widget.settings.hapticsEnabled) HapticFeedback.mediumImpact();
+    setState(() => _busyDeleting = true);
+    try {
+      if (widget.onDeleteBulkHistory != null) {
+        await widget.onDeleteBulkHistory!(
+          textIds: textIds,
+          callGuardEntries: callEntries,
+        );
+      } else {
+        for (final id in textIds) {
+          widget.onDeleteHistoryItem(id);
+        }
+        for (final entry in callEntries) {
+          widget.onDeleteCallGuardItem?.call(entry);
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _selectionMode = false;
+        _selectedKeys.clear();
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              count == 1
+                  ? (isTl ? 'Nabura ang scan.' : 'Scan deleted.')
+                  : (isTl ? 'Nabura ang $count scan.' : 'Deleted $count scans.'),
+            ),
+          ),
+        );
+    } finally {
+      if (mounted) {
+        setState(() => _busyDeleting = false);
+      }
+    }
   }
 
   Future<void> _confirmDeleteText(
@@ -152,7 +378,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
     if (confirmed) {
       (widget.onClearAllHistory ?? widget.onClearHistory).call();
-      if (mounted) setState(() => _filter = HistoryFilter.all);
+      _searchController.clear();
+      if (mounted) {
+        setState(() {
+          _filter = HistoryFilter.all;
+          _searchQuery = '';
+          _selectionMode = false;
+          _selectedKeys.clear();
+        });
+      }
     }
   }
 
@@ -171,19 +405,257 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
+  String _summarySubtitle(AppStrings strings) {
+    final total = _totalCount;
+    if (total == 0) return strings.historySubtitle;
+    final high = _highRiskCount;
+    final isTl = strings.isTaglish;
+    if (high > 0) {
+      return isTl
+          ? '$total lokal na scan · $high mataas ang panganib'
+          : '$total on-device scan${total == 1 ? '' : 's'} · $high high risk';
+    }
+    return isTl
+        ? '$total lokal na scan sa device mo lang'
+        : '$total scan${total == 1 ? '' : 's'} · stored on this device only';
+  }
+
+  Widget _buildSelectionToolbar(
+    AppPalette palette,
+    AppStrings strings,
+    List<_UnifiedHistoryEntry> visibleEntries,
+  ) {
+    final isTl = strings.isTaglish;
+    final haptics = widget.settings.hapticsEnabled;
+    final selectedCount = _selectedKeys.length;
+    final allVisibleSelected = visibleEntries.isNotEmpty &&
+        visibleEntries.every((e) => _selectedKeys.contains(e.selectionKey));
+    final selectedBrandInk =
+        palette.isDark ? palette.brandLight : palette.brandDark;
+
+    return SurfaceCard(
+      padding: const EdgeInsets.all(12),
+      radius: AppRadius.lg,
+      borderColor: palette.brandBorder,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SpringButton(
+                    onPressed: _exitSelectionMode,
+                    borderRadius: AppRadius.borderPill,
+                    haptic: haptics,
+                    semanticLabel:
+                        isTl ? 'Isara ang pagpili' : 'Exit selection mode',
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: palette.tint,
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: PixelIcon(
+                        'x-circle',
+                        size: 17,
+                        color: palette.ink,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    selectedCount == 0
+                        ? (isTl ? 'Pumili ng scan' : 'Select scans')
+                        : (isTl
+                            ? '$selectedCount napili'
+                            : '$selectedCount selected'),
+                    style: AppTypography.title.copyWith(
+                      fontSize: 16,
+                      color: palette.ink,
+                    ),
+                  ),
+                ],
+              ),
+              SpringButton(
+                onPressed: visibleEntries.isEmpty
+                    ? null
+                    : () => _toggleSelectAllVisible(visibleEntries),
+                enabled: visibleEntries.isNotEmpty,
+                borderRadius: AppRadius.borderPill,
+                haptic: haptics,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: allVisibleSelected
+                        ? palette.brandTint
+                        : palette.tint,
+                    borderRadius: AppRadius.borderPill,
+                    border: Border.all(
+                      color: allVisibleSelected
+                          ? palette.brandBorder
+                          : palette.line,
+                      width: palette.cardBorderWidth,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PixelIcon(
+                        allVisibleSelected ? 'check-circle' : 'list-checks',
+                        size: 14,
+                        color: allVisibleSelected
+                            ? selectedBrandInk
+                            : palette.inkSoft,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        allVisibleSelected
+                            ? (isTl ? 'Alisin lahat' : 'Deselect all')
+                            : (isTl ? 'Piliin lahat' : 'Select all'),
+                        style: AppTypography.label.copyWith(
+                          fontSize: 12.5,
+                          color: allVisibleSelected
+                              ? selectedBrandInk
+                              : palette.ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Divider(height: 1, color: palette.line),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SpringButton(
+              onPressed: (selectedCount > 0 && !_busyDeleting)
+                  ? () => _confirmBulkDelete(strings)
+                  : null,
+              enabled: selectedCount > 0 && !_busyDeleting,
+              borderRadius: AppRadius.borderPill,
+              haptic: haptics,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 40),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: selectedCount > 0
+                      ? palette.riskHighTint
+                      : palette.disabledFill,
+                  borderRadius: AppRadius.borderPill,
+                  border: selectedCount > 0
+                      ? Border.all(
+                          color: palette.riskHighBorder,
+                          width: palette.cardBorderWidth,
+                        )
+                      : null,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PixelIcon(
+                      'trash',
+                      size: 14,
+                      color: selectedCount > 0
+                          ? palette.riskHigh
+                          : palette.disabledInk,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      selectedCount > 0
+                          ? (isTl
+                              ? 'Burahin ($selectedCount)'
+                              : 'Delete ($selectedCount)')
+                          : (isTl ? 'Burahin' : 'Delete'),
+                      style: AppTypography.label.copyWith(
+                        fontSize: 13,
+                        color: selectedCount > 0
+                            ? palette.riskHigh
+                            : palette.disabledInk,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final strings = AppStrings.of(widget.settings.language);
+    final isTl = strings.isTaglish;
     final haptics = widget.settings.hapticsEnabled;
     final totalCount = _totalCount;
+    final callCount = widget.callGuardHistory.length;
+    final visibleEntries = _computeFilteredEntries(strings, palette);
+    final hasSearchQuery = _searchQuery.trim().isNotEmpty;
+    final summaryText = _summarySubtitle(strings);
+
+    final selectPillButton = totalCount > 0
+        ? SpringButton(
+            onPressed: () => _enterSelectionMode(),
+            borderRadius: AppRadius.borderPill,
+            haptic: haptics,
+            semanticLabel: isTl ? 'Pumili ng history' : 'Select',
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 36),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: AppRadius.borderPill,
+                border: Border.all(
+                  color: palette.line,
+                  width: palette.cardBorderWidth,
+                ),
+                boxShadow: palette.cardShadows,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PixelIcon('list-checks', size: 14, color: palette.inkSoft),
+                  const SizedBox(width: 6),
+                  Text(
+                    isTl ? 'Piliin' : 'Select',
+                    style: AppTypography.label.copyWith(
+                      fontSize: 12.5,
+                      color: palette.ink,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        : null;
 
     final scrollContent = CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
             20,
-            widget.showBackButton ? 6 : 14,
+            widget.showBackButton ? 4 : 14,
             20,
             0,
           ),
@@ -194,7 +666,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (widget.showBackButton)
+                    if (_selectionMode)
+                      _buildSelectionToolbar(palette, strings, visibleEntries)
+                    else if (widget.showBackButton)
                       Wrap(
                         alignment: WrapAlignment.spaceBetween,
                         crossAxisAlignment: WrapCrossAlignment.center,
@@ -202,17 +676,25 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         runSpacing: 6,
                         children: [
                           Text(
-                            strings.historySubtitle,
+                            summaryText,
                             style: AppTypography.meta.copyWith(
                               color: palette.muted,
                             ),
                           ),
                           if (totalCount > 0)
-                            GhostButton(
-                              label: strings.clearAll,
-                              destructive: true,
-                              minHeight: 44,
-                              onPressed: () => _confirmClearAll(strings),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                ?selectPillButton,
+                                GhostButton(
+                                  label: strings.clearAll,
+                                  destructive: true,
+                                  minHeight: 40,
+                                  onPressed: () => _confirmClearAll(strings),
+                                ),
+                              ],
                             ),
                         ],
                       )
@@ -231,7 +713,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  strings.historySubtitle,
+                                  summaryText,
                                   style: AppTypography.meta.copyWith(
                                     color: palette.muted,
                                   ),
@@ -239,65 +721,80 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               ],
                             ),
                           ),
-                          if (totalCount > 0)
+                          if (totalCount > 0) ...[
+                            ?selectPillButton,
+                            const SizedBox(width: 6),
                             GhostButton(
                               label: strings.clearAll,
                               destructive: true,
                               onPressed: () => _confirmClearAll(strings),
                             ),
+                          ],
                         ],
                       ),
+
+                    // Instant Search + Single-Row Category Filters
                     if (totalCount > 0) ...[
-                      const SizedBox(height: 16),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        clipBehavior: Clip.none,
-                        child: Row(
-                          children: [
-                            _FilterPill(
-                              label: strings.filterAll,
-                              count: totalCount,
-                              selected: _filter == HistoryFilter.all,
-                              hapticsEnabled: haptics,
-                              onTap: () =>
-                                  setState(() => _filter = HistoryFilter.all),
-                            ),
-                            const SizedBox(width: 8),
-                            _FilterPill(
-                              label: strings.isTaglish ? 'Mga Text' : 'Texts',
-                              count: widget.history.length,
-                              iconName: 'message-square',
-                              selected: _filter == HistoryFilter.texts,
-                              hapticsEnabled: haptics,
-                              onTap: () => setState(
-                                () => _filter = HistoryFilter.texts,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            _FilterPill(
-                              label: strings.isTaglish
-                                  ? 'Call at Photo'
-                                  : 'Call & Photo',
-                              count: widget.callGuardHistory.length,
-                              iconName: 'video',
-                              selected: _filter == HistoryFilter.calls,
-                              hapticsEnabled: haptics,
-                              onTap: () => setState(
-                                () => _filter = HistoryFilter.calls,
-                              ),
-                            ),
-                          ],
+                      if (!_selectionMode) ...[
+                        const SizedBox(height: 12),
+                        GuardiaSearchPill(
+                          controller: _searchController,
+                          hintText: isTl
+                              ? 'Hanapin ang text, link, o scan...'
+                              : 'Search messages, links, or scans...',
+                          clearSemanticLabel:
+                              isTl ? 'I-clear ang search' : 'Clear search',
+                          hapticsEnabled: haptics,
+                          onChanged: (value) {
+                            if (value != _searchQuery) {
+                              setState(() => _searchQuery = value);
+                            }
+                          },
+                          onClear: _clearSearch,
                         ),
+                      ],
+                      const SizedBox(height: 12),
+                      GuardiaSegmentedControl<HistoryFilter>(
+                        selected: _filter,
+                        darkActivePill: false,
+                        hapticsEnabled: haptics,
+                        onChanged: (next) => setState(() => _filter = next),
+                        segments: [
+                          GuardiaSegment<HistoryFilter>(
+                            value: HistoryFilter.all,
+                            label: strings.filterAll,
+                            badgeCount: totalCount,
+                          ),
+                          GuardiaSegment<HistoryFilter>(
+                            value: HistoryFilter.texts,
+                            label: isTl ? 'Mga Text' : 'Texts',
+                            badgeCount: widget.history.length,
+                          ),
+                          GuardiaSegment<HistoryFilter>(
+                            value: HistoryFilter.calls,
+                            label: isTl ? 'Call at Photo' : 'Call & Photo',
+                            badgeCount: callCount,
+                          ),
+                        ],
                       ),
+                      if (hasSearchQuery) ...[
+                        const SizedBox(height: 10),
+                        EditorialSectionHeader(
+                          title: isTl ? 'Resulta ng paghahanap' : 'Search results',
+                          countLabel: '${visibleEntries.length}/$totalCount',
+                          actionLabel: isTl ? 'Burahin' : 'Reset',
+                          onAction: _clearSearch,
+                        ),
+                      ],
                     ],
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                   ],
                 ),
               ),
             ),
           ),
         ),
-        ..._buildBodySlivers(palette, strings),
+        ..._buildBodySlivers(palette, strings, visibleEntries),
         SliverToBoxAdapter(
           child: SizedBox(
             height: widget.showBackButton
@@ -309,123 +806,128 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
 
     if (!widget.showBackButton) {
-      return SafeArea(
-        bottom: false,
-        child: scrollContent,
+      return PopScope(
+        canPop: !_selectionMode,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _selectionMode) _exitSelectionMode();
+        },
+        child: SafeArea(
+          bottom: false,
+          child: scrollContent,
+        ),
       );
     }
 
-    return Scaffold(
-      backgroundColor: palette.canvas,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 16, 4),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 640),
-                  child: Row(
-                    children: [
-                      SpringButton(
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        haptic: haptics,
-                        borderRadius: AppRadius.borderPill,
-                        semanticLabel: strings.back,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minHeight: 48,
-                            minWidth: 48,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
+    return PopScope(
+      canPop: !_selectionMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectionMode) _exitSelectionMode();
+      },
+      child: Scaffold(
+        backgroundColor: palette.canvas,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 16, 4),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: Row(
+                      children: [
+                        SpringButton(
+                          onPressed: () {
+                            if (_selectionMode) {
+                              _exitSelectionMode();
+                            } else {
+                              Navigator.of(context).maybePop();
+                            }
+                          },
+                          haptic: haptics,
+                          borderRadius: AppRadius.borderPill,
+                          semanticLabel: strings.back,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minHeight: 48,
+                              minWidth: 48,
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                PixelIcon(
-                                  'arrow-right',
-                                  size: 18,
-                                  color: palette.ink,
-                                  flipX: true,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  strings.back,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTypography.label.copyWith(
-                                    fontSize: 14.5,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  PixelIcon(
+                                    'arrow-right',
+                                    size: 18,
                                     color: palette.ink,
+                                    flipX: true,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    strings.back,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.label.copyWith(
+                                      fontSize: 14.5,
+                                      color: palette.ink,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          strings.historyTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.title.copyWith(
-                            fontSize: 17,
-                            color: palette.ink,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            strings.historyTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.title.copyWith(
+                              fontSize: 17,
+                              color: palette.ink,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            Expanded(child: scrollContent),
-          ],
+              Expanded(child: scrollContent),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  List<Widget> _buildBodySlivers(AppPalette palette, AppStrings strings) {
+  List<Widget> _buildBodySlivers(
+    AppPalette palette,
+    AppStrings strings,
+    List<_UnifiedHistoryEntry> filtered,
+  ) {
+    final isTl = strings.isTaglish;
+
     if (_totalCount == 0) {
       return [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
           sliver: SliverToBoxAdapter(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Column(
-                  children: [
-                    if (widget.settings.showMascot) ...[
-                      const BantayMascot(mood: BantayMood.idle, size: 108),
-                      const SizedBox(height: 16),
-                    ],
-                    Text(
-                      strings.historyEmptyTitle,
-                      textAlign: TextAlign.center,
-                      style: AppTypography.h2.copyWith(color: palette.ink),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      strings.historyEmptyBody,
-                      textAlign: TextAlign.center,
-                      style: AppTypography.bodyMuted.copyWith(
-                        color: palette.muted,
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    PrimaryButton(
-                      label: strings.historyEmptyCta,
-                      trailingIcon: 'arrow-right',
-                      minHeight: 52,
-                      onPressed: widget.onGoToCheckTab,
-                    ),
-                  ],
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: GuardiaEmptyState(
+                  iconName: 'history',
+                  title: strings.historyEmptyTitle,
+                  description: strings.historyEmptyBody,
+                  tone: GuardiaTone.brand,
+                  actionLabel: strings.historyEmptyCta,
+                  actionIcon: 'arrow-right',
+                  onAction: widget.onGoToCheckTab,
                 ),
               ),
             ),
@@ -434,28 +936,59 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ];
     }
 
-    final filtered = _filteredEntries;
     if (filtered.isEmpty) {
-      final emptyMsg = switch (_filter) {
-        HistoryFilter.texts => strings.isTaglish
-            ? 'Wala pang na-check na text.'
-            : 'No text checks yet.',
-        HistoryFilter.calls => strings.isTaglish
-            ? 'Wala pang na-scan na video call o larawan.'
-            : 'No video call or photo scans yet.',
-        HistoryFilter.all => strings.isTaglish
-            ? 'Walang tugmang check sa filter na ito.'
-            : 'No scans match this filter.',
-      };
+      final hasQuery = _searchQuery.trim().isNotEmpty;
+      final emptyTitle = hasQuery
+          ? (isTl ? 'Walang nahanap na tugma' : 'No matching scans')
+          : switch (_filter) {
+              HistoryFilter.texts =>
+                isTl ? 'Wala pang na-check na text' : 'No text checks yet',
+              HistoryFilter.calls => isTl
+                  ? 'Wala pang call o photo scan'
+                  : 'No call or photo scans yet',
+              HistoryFilter.all =>
+                isTl ? 'Walang tugmang scan' : 'No matching scans',
+            };
+      final emptyDesc = hasQuery
+          ? (isTl
+              ? 'Walang tumugma sa "${_searchQuery.trim()}". Subukan ang ibang keyword o filter.'
+              : 'Nothing matched "${_searchQuery.trim()}". Try another keyword or clear your search.')
+          : switch (_filter) {
+              HistoryFilter.texts => isTl
+                  ? 'Ang mga text message na susuriin mo sa Scam Check ay lalabas dito.'
+                  : 'Suspicious texts you inspect in Scam Check will appear here.',
+              HistoryFilter.calls => isTl
+                  ? 'Ang mga live video call guard at photo deepfake scan ay lalabas dito.'
+                  : 'Live video-call guard sessions and photo deepfake scans will appear here.',
+              HistoryFilter.all => isTl
+                  ? 'Subukan ang ibang filter para makita ang mga naka-save na scan.'
+                  : 'Switch filters to view your saved offline scans.',
+            };
+
       return [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          sliver: SliverToBoxAdapter(
             child: Center(
-              child: Text(
-                emptyMsg,
-                textAlign: TextAlign.center,
-                style: AppTypography.bodyMuted.copyWith(color: palette.muted),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: GuardiaEmptyState(
+                  iconName: hasQuery
+                      ? 'info'
+                      : (_filter == HistoryFilter.calls
+                          ? 'video'
+                          : 'message-square'),
+                  title: emptyTitle,
+                  description: emptyDesc,
+                  tone: GuardiaTone.neutral,
+                  compact: true,
+                  actionLabel: hasQuery
+                      ? (isTl ? 'I-clear ang search' : 'Clear search')
+                      : (isTl ? 'Ipakita lahat' : 'Show all scans'),
+                  onAction: hasQuery
+                      ? _clearSearch
+                      : () => setState(() => _filter = HistoryFilter.all),
+                ),
               ),
             ),
           ),
@@ -470,6 +1003,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           itemCount: filtered.length,
           itemBuilder: (context, index) {
             final entry = filtered[index];
+            final selected = _selectedKeys.contains(entry.selectionKey);
             return Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
@@ -479,10 +1013,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     index: index,
                     maxStaggerIndex: 6,
                     child: switch (entry) {
-                      _TextHistoryItem(:final result) =>
-                        _buildTextCard(result, palette, strings),
+                      _TextHistoryItem(:final result) => _buildTextCard(
+                          result,
+                          palette,
+                          strings,
+                          selectionKey: entry.selectionKey,
+                          selected: selected,
+                        ),
                       _CallGuardHistoryItem(:final entry) =>
-                        _buildCallGuardCard(entry, palette, strings),
+                        _buildCallGuardCard(
+                          entry,
+                          palette,
+                          strings,
+                          selectionKey: 'cg:${entry.id}',
+                          selected: selected,
+                        ),
                     },
                   ),
                 ),
@@ -494,26 +1039,82 @@ class _HistoryScreenState extends State<HistoryScreen> {
     ];
   }
 
+  Widget _selectionCircle(AppPalette palette, bool selected) {
+    return Container(
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(
+        color: selected ? palette.brand : palette.surface,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: selected ? palette.brand : palette.lineStrong,
+          width: 1.6,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: selected
+          ? PixelIcon('check', size: 14, color: palette.onBrand)
+          : null,
+    );
+  }
+
   Widget _buildTextCard(
     AnalysisResult item,
     AppPalette palette,
-    AppStrings strings,
-  ) {
+    AppStrings strings, {
+    required String selectionKey,
+    required bool selected,
+  }) {
     final rp = RiskPalette.of(item.riskLevel, palette);
+    final riskTone = switch (item.riskLevel) {
+      RiskLevel.high => GuardiaTone.danger,
+      RiskLevel.medium => GuardiaTone.warning,
+      RiskLevel.low => GuardiaTone.success,
+    };
+
     return SurfaceCard(
       padding: EdgeInsets.zero,
+      color: selected
+          ? palette.brandTint.withValues(alpha: palette.isDark ? 0.45 : 0.65)
+          : null,
+      borderColor: selected ? palette.brand : null,
       child: InkWell(
         borderRadius: AppRadius.borderLg,
-        onTap: () => widget.onOpenResult(item),
+        onTap: () {
+          if (_selectionMode) {
+            _toggleSelection(selectionKey);
+          } else {
+            widget.onOpenResult(item);
+          }
+        },
+        onLongPress: () {
+          if (_selectionMode) {
+            _toggleSelection(selectionKey);
+          } else {
+            _enterSelectionMode(initialKey: selectionKey);
+          }
+        },
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 14),
-          child: Column(
+          padding: const EdgeInsets.fromLTRB(14, 12, 8, 13),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Wrap(
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: TintedIconBadge(
+                  iconName: rp.iconName,
+                  size: 38,
+                  iconSize: 18,
+                  radius: 11,
+                  tone: riskTone,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
                       spacing: 8,
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -526,6 +1127,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           decoration: BoxDecoration(
                             color: rp.tint,
                             borderRadius: AppRadius.borderPill,
+                            border: palette.showDefaultCardBorder
+                                ? Border.all(
+                                    color: rp.border,
+                                    width: palette.cardBorderWidth,
+                                  )
+                                : null,
                           ),
                           child: Text(
                             '${strings.riskEyebrow(item.riskLevel)} · ${item.score}/100',
@@ -544,38 +1151,65 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         ),
                       ],
                     ),
-                  ),
-                  SpringButton(
-                    onPressed: () => _confirmDeleteText(item, strings),
-                    borderRadius: AppRadius.borderPill,
-                    semanticLabel: 'Delete scan',
-                    child: SizedBox(
-                      width: 44,
-                      height: 44,
-                      child: Center(
-                        child: PixelIcon(
-                          'trash',
-                          size: 17,
-                          color: palette.muted,
-                        ),
+                    const SizedBox(height: 6),
+                    Text(
+                      item.previewSnippet,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.bodySoft.copyWith(
+                        fontSize: 14.5,
+                        color: palette.ink,
+                      ),
+                    ),
+                    if (item.detectedUrls.isNotEmpty ||
+                        item.flags.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          if (item.flags.isNotEmpty)
+                            _CardMetaTag(
+                              iconName: 'shield-alert',
+                              label: strings.isTaglish
+                                  ? '${item.flags.length} red flag${item.flags.length == 1 ? '' : 's'}'
+                                  : '${item.flags.length} flag${item.flags.length == 1 ? '' : 's'}',
+                            ),
+                          if (item.detectedUrls.isNotEmpty)
+                            _CardMetaTag(
+                              iconName: 'link',
+                              label: item.detectedUrls.length == 1
+                                  ? '1 link'
+                                  : '${item.detectedUrls.length} links',
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (_selectionMode)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 8, 8, 0),
+                  child: _selectionCircle(palette, selected),
+                )
+              else
+                SpringButton(
+                  onPressed: () => _confirmDeleteText(item, strings),
+                  borderRadius: AppRadius.borderPill,
+                  semanticLabel: 'Delete scan',
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Center(
+                      child: PixelIcon(
+                        'trash',
+                        size: 17,
+                        color: palette.muted,
                       ),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Text(
-                  item.previewSnippet,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.bodySoft.copyWith(
-                    fontSize: 14.5,
-                    color: palette.ink,
-                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -586,8 +1220,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Widget _buildCallGuardCard(
     CallGuardHistoryEntry entry,
     AppPalette palette,
-    AppStrings strings,
-  ) {
+    AppStrings strings, {
+    required String selectionKey,
+    required bool selected,
+  }) {
     final meta = CallGuardVerdictMeta.resolve(
       verdict: entry.verdict,
       palette: palette,
@@ -603,9 +1239,26 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
     return SurfaceCard(
       padding: EdgeInsets.zero,
+      color: selected
+          ? palette.brandTint.withValues(alpha: palette.isDark ? 0.45 : 0.65)
+          : null,
+      borderColor: selected ? palette.brand : null,
       child: InkWell(
         borderRadius: AppRadius.borderLg,
-        onTap: () => _openCallGuardDetail(entry, strings),
+        onTap: () {
+          if (_selectionMode) {
+            _toggleSelection(selectionKey);
+          } else {
+            _openCallGuardDetail(entry, strings);
+          }
+        },
+        onLongPress: () {
+          if (_selectionMode) {
+            _toggleSelection(selectionKey);
+          } else {
+            _enterSelectionMode(initialKey: selectionKey);
+          }
+        },
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
           child: Row(
@@ -633,6 +1286,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           decoration: BoxDecoration(
                             color: meta.tint,
                             borderRadius: AppRadius.borderPill,
+                            border: palette.showDefaultCardBorder
+                                ? Border.all(
+                                    color: meta.border,
+                                    width: palette.cardBorderWidth,
+                                  )
+                                : null,
                           ),
                           child: Text(
                             verdictBadgeText,
@@ -672,7 +1331,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: palette.tint,
+                          color: palette.surfaceMuted,
                           borderRadius: AppRadius.borderPill,
                         ),
                         child: Row(
@@ -702,7 +1361,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   ],
                 ),
               ),
-              if (widget.onDeleteCallGuardItem != null)
+              if (_selectionMode)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 10, 8, 0),
+                  child: _selectionCircle(palette, selected),
+                )
+              else if (widget.onDeleteCallGuardItem != null)
                 SpringButton(
                   onPressed: () => _confirmDeleteCallGuard(entry, strings),
                   borderRadius: AppRadius.borderPill,
@@ -735,87 +1399,37 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 }
 
-class _FilterPill extends StatelessWidget {
-  const _FilterPill({
+class _CardMetaTag extends StatelessWidget {
+  const _CardMetaTag({
+    required this.iconName,
     required this.label,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-    required this.hapticsEnabled,
-    this.iconName,
   });
 
+  final String iconName;
   final String label;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
-  final bool hapticsEnabled;
-  final String? iconName;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final fg = selected ? palette.ctaInk : palette.ink;
-    final badgeBg = selected
-        ? palette.ctaInk.withValues(alpha: 0.16)
-        : palette.tint;
-    final badgeFg = selected ? palette.ctaInk : palette.muted;
-
-    return Material(
-      color: Colors.transparent,
-      borderRadius: AppRadius.borderPill,
-      child: InkWell(
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: palette.surfaceMuted,
         borderRadius: AppRadius.borderPill,
-        onTap: () {
-          if (hapticsEnabled) HapticFeedback.selectionClick();
-          onTap();
-        },
-        child: AnimatedContainer(
-          duration: AppDurations.selection,
-          constraints: const BoxConstraints(minHeight: 38),
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? palette.ctaFill : palette.surface,
-            borderRadius: AppRadius.borderPill,
-            boxShadow: selected ? const [] : palette.cardShadows,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PixelIcon(iconName, size: 11, color: palette.muted),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: AppTypography.meta.copyWith(
+              fontSize: 11.5,
+              color: palette.inkSoft,
+            ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (iconName != null) ...[
-                PixelIcon(
-                  iconName!,
-                  size: 14,
-                  color: selected ? palette.ctaInk : palette.muted,
-                ),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                label,
-                style: AppTypography.label.copyWith(
-                  fontSize: 13,
-                  color: fg,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: badgeBg,
-                  borderRadius: AppRadius.borderPill,
-                ),
-                child: Text(
-                  '$count',
-                  style: AppTypography.monoSmall.copyWith(
-                    fontSize: 11,
-                    color: badgeFg,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }

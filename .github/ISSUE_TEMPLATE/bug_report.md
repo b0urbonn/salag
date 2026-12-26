@@ -1,6 +1,6 @@
 ---
 name: Bug Report
-about: Report a crash, UI issue, or unexpected behavior in Hinto Muna.
+about: Report a crash, UI issue, or unexpected behavior in Guardia.
 title: "[Bug] "
 labels: bug
 assignees: ''
@@ -23,7 +23,7 @@ A clear and concise description of the bug.
 
 ## Steps to Reproduce
 
-1. Open Hinto Muna
+1. Open Guardia
 2. Go to '...'
 3. Tap '...'
 4. Observe the issue

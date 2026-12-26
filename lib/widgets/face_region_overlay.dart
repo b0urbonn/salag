@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -8,7 +9,10 @@ import '../core/models/scam_models.dart';
 import '../theme/app_tokens.dart';
 import 'confirm_modal.dart';
 import 'pixel_icon.dart';
+import 'guardia_ui_kit.dart';
+import 'segmented_risk_meter.dart';
 import 'spring_button.dart';
+import 'surface_card.dart';
 
 /// Shared visual tokens for Call Guard verdicts across live monitor, photo
 /// scans, annotated face-region overlays, and unified history items.
@@ -23,6 +27,8 @@ class CallGuardVerdictMeta {
     required this.border,
     required this.iconName,
     required this.hasReading,
+    this.tone = GuardiaTone.brand,
+    this.riskLevel = RiskLevel.low,
   });
 
   final String label;
@@ -33,6 +39,12 @@ class CallGuardVerdictMeta {
   final Color border;
   final String iconName;
   final bool hasReading;
+  final GuardiaTone tone;
+  final RiskLevel riskLevel;
+
+  /// Rich banner color for [GuardiaVerdictHeader] ensuring crisp white ink
+  /// across all 4 themes (including neutral no-face states).
+  Color get bannerColor => hasReading ? accent : const Color(0xFF283A35);
 
   static CallGuardVerdictMeta resolve({
     required String verdict,
@@ -43,7 +55,7 @@ class CallGuardVerdictMeta {
     return switch (verdict) {
       'deepfake_alert' => CallGuardVerdictMeta(
           label: isTaglish ? 'Senyales ng Deepfake' : 'Deepfake Signs',
-          shortBadge: isTaglish ? 'DEEPFAKE' : 'DEEPFAKE',
+          shortBadge: 'DEEPFAKE',
           guidance: isTaglish
               ? 'May nakitang senyales ng pekeng mukha. Subukan ang live test sa ibaba.'
               : 'Synthetic facial patterns detected. Try a live caller test below.',
@@ -52,6 +64,8 @@ class CallGuardVerdictMeta {
           border: palette.riskHighBorder,
           iconName: 'shield-alert',
           hasReading: true,
+          tone: GuardiaTone.danger,
+          riskLevel: RiskLevel.high,
         ),
       'caution' => CallGuardVerdictMeta(
           label: isTaglish ? 'I-verify ang Kausap' : 'Check Caller',
@@ -64,6 +78,8 @@ class CallGuardVerdictMeta {
           border: palette.riskMediumBorder,
           iconName: 'alert-triangle',
           hasReading: true,
+          tone: GuardiaTone.warning,
+          riskLevel: RiskLevel.medium,
         ),
       'natural' => CallGuardVerdictMeta(
           label: 'Natural',
@@ -76,6 +92,8 @@ class CallGuardVerdictMeta {
           border: palette.riskLowBorder,
           iconName: 'shield-check',
           hasReading: true,
+          tone: GuardiaTone.success,
+          riskLevel: RiskLevel.low,
         ),
       _ => isLiveRunning
           ? CallGuardVerdictMeta(
@@ -91,6 +109,8 @@ class CallGuardVerdictMeta {
               border: palette.brandBorder,
               iconName: 'scan-face',
               hasReading: false,
+              tone: GuardiaTone.brand,
+              riskLevel: RiskLevel.low,
             )
           : CallGuardVerdictMeta(
               label: isTaglish ? 'Walang nakitang mukha' : 'No face detected',
@@ -103,21 +123,27 @@ class CallGuardVerdictMeta {
               border: palette.lineStrong,
               iconName: 'scan-face',
               hasReading: false,
+              tone: GuardiaTone.neutral,
+              riskLevel: RiskLevel.low,
             ),
     };
   }
 }
 
-/// Annotated Face Detection & Capture Region Visualizer.
+/// Biometric neural viewfinder & annotated face-region visualizer.
 ///
-/// Renders either the local preview image (`previewImagePath` if on disk) or a
-/// clean aspect-accurate dark radar viewport frame, overlaid with:
-/// - a subtle dashed 1.55x analysis ROI (`cropBox`),
-/// - color-coded corner brackets around the detected face (`faceBox`),
-/// - a floating mini verdict pill anchored cleanly above/inside the face box,
-/// - or a centered scan reticle when no face is detected.
+/// Renders either the local preview image (`previewImagePath` if on disk) or an
+/// aspect-accurate dark optical stage (`r18`), overlaid with:
+/// - an ultra-subtle 6% technical framing grid hairline over the viewport,
+/// - a subtle dashed 1.55× neural analysis ROI (`cropBox`) with exterior dim scrim,
+/// - sleek color-coded corner L-brackets around the detected face (`faceBox`),
+/// - a frosted top HUD pill + face-anchored telemetry pill in tabular JetBrainsMono,
+/// - or a centered optical scan reticle when no face is detected.
 ///
-/// Below the frame, displays the spatial `regionLabel` and `captureScope` pill.
+/// Below the frame, displays the spatial `regionLabel` and `captureScope` badge,
+/// wrapping cleanly at up to 200% OS font scaling. Set [onDarkSurface] when
+/// mounted inside a dark [GuardiaHeroCanopy] so caption & scope chips use crisp
+/// light-on-obsidian contrast.
 class FaceRegionOverlay extends StatelessWidget {
   const FaceRegionOverlay({
     super.key,
@@ -135,6 +161,7 @@ class FaceRegionOverlay extends StatelessWidget {
     this.isTaglish = false,
     this.maxHeight = 224,
     this.showMetadataStrip = true,
+    this.onDarkSurface = false,
   });
 
   final String verdict;
@@ -151,6 +178,7 @@ class FaceRegionOverlay extends StatelessWidget {
   final bool isTaglish;
   final double maxHeight;
   final bool showMetadataStrip;
+  final bool onDarkSurface;
 
   Color _verdictAccent(AppPalette palette) {
     return switch (verdict) {
@@ -161,16 +189,16 @@ class FaceRegionOverlay extends StatelessWidget {
     };
   }
 
-  File? _resolvePreviewFile() {
-    final path = previewImagePath?.trim();
-    if (path == null || path.isEmpty) return null;
-    try {
-      final file = File(path);
-      if (file.existsSync()) return file;
-    } catch (_) {
-      // Safe fallback to radar frame.
-    }
-    return null;
+  /// High-contrast optical HUD accent on the dark `#0B0B0D` viewfinder stage.
+  Color _stageAccent(AppPalette palette) {
+    return switch (verdict) {
+      'deepfake_alert' =>
+        palette.isDark ? palette.riskHigh : const Color(0xFFFF5C67),
+      'caution' =>
+        palette.isDark ? palette.riskMedium : const Color(0xFFFBBF24),
+      'natural' => palette.isDark ? palette.riskLow : const Color(0xFF34D399),
+      _ => palette.isDark ? palette.brand : const Color(0xFFF23846),
+    };
   }
 
   String _floatingPillText() {
@@ -181,6 +209,15 @@ class FaceRegionOverlay extends StatelessWidget {
       return 'FACE · ${syntheticPercent.clamp(0, 100)}%';
     }
     return 'FACE';
+  }
+
+  String _topHudVerdictLabel() {
+    return switch (verdict) {
+      'deepfake_alert' => 'DEEPFAKE ALERT',
+      'caution' => 'FACE · SUSPICIOUS',
+      'natural' => 'VERIFIED NATURAL',
+      _ => isLive ? 'LIVE · SCANNING' : 'NO FACE',
+    };
   }
 
   String _resolvedRegionLabel() {
@@ -200,8 +237,8 @@ class FaceRegionOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final accent = _verdictAccent(palette);
-    final previewFile = _resolvePreviewFile();
+    final semanticAccent = _verdictAccent(palette);
+    final stageAccent = _stageAccent(palette);
     final hasValidFaceBox =
         faceDetected && faceBox != null && faceBox!.isValid;
     final hasValidCropBox = cropBox != null && cropBox!.isValid;
@@ -212,9 +249,16 @@ class FaceRegionOverlay extends StatelessWidget {
     final stageRatio = rawRatio.clamp(0.55, 1.6);
     final innerRatio = rawRatio.clamp(0.42, 2.2);
 
-    const frameBg = Color(0xFF0E1412);
+    const stageRadius = BorderRadius.all(Radius.circular(18));
+    const frameBg = Color(0xFF070D0B);
     final effectiveRegionLabel = _resolvedRegionLabel();
     final trimmedScope = captureScope.trim();
+
+    final Color borderColor = hasValidFaceBox
+        ? stageAccent.withValues(alpha: onDarkSurface ? 0.45 : 0.34)
+        : (onDarkSurface
+            ? GuardiaHeroCanopy.glassBorder
+            : (palette.isDark ? palette.lineStrong : const Color(0xFF1F2B26)));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -225,142 +269,289 @@ class FaceRegionOverlay extends StatelessWidget {
                 ? constraints.maxWidth
                 : 320.0;
             final stageHeight =
-                math.min(maxHeight, maxW / stageRatio).clamp(136.0, maxHeight);
+                math.min(maxHeight, maxW / stageRatio).clamp(142.0, maxHeight);
 
             return ClipRRect(
-              borderRadius: AppRadius.borderMd,
+              borderRadius: stageRadius,
               child: Container(
                 width: maxW,
                 height: stageHeight,
                 decoration: BoxDecoration(
                   color: frameBg,
-                  borderRadius: AppRadius.borderMd,
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0xFF0C1613),
+                      Color(0xFF070D0B),
+                    ],
+                  ),
+                  borderRadius: stageRadius,
                   border: Border.all(
-                    color: palette.isDark ? palette.lineStrong : palette.line,
-                    width: palette.cardBorderWidth,
+                    color: borderColor,
+                    width: onDarkSurface ? 0.85 : palette.cardBorderWidth,
                   ),
                 ),
-                alignment: Alignment.center,
-                child: AspectRatio(
-                  aspectRatio: innerRatio,
-                  child: LayoutBuilder(
-                    builder: (context, innerConstraints) {
-                      final vw = innerConstraints.maxWidth;
-                      final vh = innerConstraints.maxHeight;
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Centered aspect-accurate optical media frame
+                    Center(
+                      child: AspectRatio(
+                        aspectRatio: innerRatio,
+                        child: LayoutBuilder(
+                          builder: (context, innerConstraints) {
+                            final vw = innerConstraints.maxWidth;
+                            final vh = innerConstraints.maxHeight;
 
-                      return Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (previewFile != null)
-                            Image.file(
-                              previewFile,
-                              fit: BoxFit.fill,
-                              gaplessPlayback: true,
-                              filterQuality: FilterQuality.medium,
-                              errorBuilder: (_, _, _) =>
-                                  _RadarViewportBackground(
-                                accentColor: accent,
-                                isDetected: faceDetected,
-                              ),
-                            )
-                          else
-                            _RadarViewportBackground(
-                              accentColor: accent,
-                              isDetected: faceDetected,
-                            ),
+                            return Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                _AsyncLocalPreviewImage(
+                                  path: previewImagePath,
+                                  fit: BoxFit.fill,
+                                  filterQuality: FilterQuality.medium,
+                                  fallbackBuilder: (_) =>
+                                      _RadarViewportBackground(
+                                    accentColor: stageAccent,
+                                    isDetected: faceDetected,
+                                  ),
+                                ),
 
-                          // Precision dashed ROI + color-coded face brackets
-                          Positioned.fill(
-                            child: CustomPaint(
-                              painter: _FaceRegionPainter(
-                                faceBox: hasValidFaceBox ? faceBox : null,
-                                cropBox: hasValidCropBox ? cropBox : null,
-                                faceDetected: faceDetected,
-                                accentColor: accent,
-                              ),
-                            ),
-                          ),
-
-                          // Floating mini badge anchored above/inside faceBox
-                          if (hasValidFaceBox)
-                            _buildFloatingFacePill(
-                              vw: vw,
-                              vh: vh,
-                              box: faceBox!,
-                              accent: accent,
-                            )
-                          else if (!faceDetected)
-                            Center(
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 10),
-                                child: MediaQuery.withClampedTextScaling(
-                                  maxScaleFactor: 1.25,
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xCC101614),
-                                        borderRadius: AppRadius.borderPill,
-                                        border: Border.all(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.16),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          PixelIcon(
-                                            'scan-face',
-                                            size: 13,
-                                            color: Colors.white
-                                                .withValues(alpha: 0.88),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            isLive
-                                                ? (isTaglish
-                                                    ? 'Sinusuri ang frame...'
-                                                    : 'Scanning frame...')
-                                                : (isTaglish
-                                                    ? 'Walang nakitang mukha'
-                                                    : 'No face detected'),
-                                            maxLines: 1,
-                                            softWrap: false,
-                                            style: AppTypography.monoSmall
-                                                .copyWith(
-                                              fontSize: 11,
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
+                                // Ultra-subtle 6% technical framing grid over image & stage
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: CustomPaint(
+                                      painter: _ViewfinderGridPainter(
+                                        accentColor: stageAccent,
+                                        faceDetected: faceDetected,
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
+
+                                // Precision dashed 1.55× ROI + color-coded L-brackets
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: CustomPaint(
+                                      painter: _FaceRegionPainter(
+                                        faceBox:
+                                            hasValidFaceBox ? faceBox : null,
+                                        cropBox:
+                                            hasValidCropBox ? cropBox : null,
+                                        faceDetected: faceDetected,
+                                        accentColor: stageAccent,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+
+                                // Face-anchored verdict pill
+                                if (hasValidFaceBox)
+                                  _buildFloatingFacePill(
+                                    vw: vw,
+                                    vh: vh,
+                                    box: faceBox!,
+                                    accent: stageAccent,
+                                  )
+                                else if (!faceDetected)
+                                  Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                      ),
+                                      child: MediaQuery.withClampedTextScaling(
+                                        maxScaleFactor: 1.2,
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 11,
+                                              vertical: 6,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xDB0B1210),
+                                              borderRadius:
+                                                  AppRadius.borderPill,
+                                              border: Border.all(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.16),
+                                              ),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                PixelIcon(
+                                                  'scan-face',
+                                                  size: 13,
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.9),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  isLive
+                                                      ? (isTaglish
+                                                          ? 'Sinusuri ang frame...'
+                                                          : 'Scanning frame...')
+                                                      : (isTaglish
+                                                          ? 'Walang nakitang mukha'
+                                                          : 'No face detected'),
+                                                  maxLines: 1,
+                                                  softWrap: false,
+                                                  style: AppTypography.monoSmall
+                                                      .copyWith(
+                                                    fontSize: 11,
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+
+                    // Subtle top edge optical scrim for guaranteed HUD readability
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: 44,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black.withValues(alpha: 0.48),
+                                Colors.transparent,
+                              ],
                             ),
-                        ],
-                      );
-                    },
-                  ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Crisp floating top HUD telemetry bar (stage-level, collision-safe)
+                    Positioned(
+                      top: 8,
+                      left: 10,
+                      right: 10,
+                      child: IgnorePointer(
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.15,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xDB0B1210),
+                                      borderRadius: AppRadius.borderPill,
+                                      border: Border.all(
+                                        color:
+                                            stageAccent.withValues(alpha: 0.55),
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 6,
+                                          height: 6,
+                                          decoration: BoxDecoration(
+                                            color: stageAccent,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          _topHudVerdictLabel(),
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          style:
+                                              AppTypography.monoSmall.copyWith(
+                                            fontSize: 9.5,
+                                            height: 1.1,
+                                            letterSpacing: 0.55,
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (maxW >= 230 && hasValidCropBox) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 3.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xB80B1210),
+                                    borderRadius: AppRadius.borderPill,
+                                    border: Border.all(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.16),
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '1.55× ROI',
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: AppTypography.monoSmall.copyWith(
+                                      fontSize: 9.5,
+                                      height: 1.1,
+                                      letterSpacing: 0.4,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.86),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             );
           },
         ),
         if (showMetadataStrip) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 9),
           _MetadataStrip(
             regionLabel: effectiveRegionLabel,
             captureScope: trimmedScope,
-            accentColor: faceDetected ? accent : palette.muted,
+            accentColor: faceDetected
+                ? (onDarkSurface ? stageAccent : semanticAccent)
+                : (onDarkSurface ? GuardiaHeroCanopy.inkMuted : palette.muted),
             isLive: isLive,
+            onDarkSurface: onDarkSurface,
           ),
         ],
       ],
@@ -374,11 +565,17 @@ class FaceRegionOverlay extends StatelessWidget {
     required Color accent,
   }) {
     final topPx = box.top * vh;
-    const pillHeight = 20.0;
-    final bool placeAbove = topPx >= pillHeight + 6;
+    final bottomPx = box.bottom * vh;
+    const pillHeight = 21.0;
+    // Keep clear of the top 32px stage HUD strip when placing above the face.
+    final bool placeAbove = topPx >= pillHeight + 34;
+    final bool placeBelow = !placeAbove && (vh - bottomPx) >= pillHeight + 8;
     final double pillTop = placeAbove
-        ? (topPx - pillHeight - 4).clamp(4.0, math.max(4.0, vh - pillHeight - 4))
-        : (topPx + 5).clamp(4.0, math.max(4.0, vh - pillHeight - 4));
+        ? (topPx - pillHeight - 5)
+            .clamp(32.0, math.max(32.0, vh - pillHeight - 4))
+        : (placeBelow
+            ? (bottomPx + 5).clamp(4.0, math.max(4.0, vh - pillHeight - 4))
+            : (topPx + 6).clamp(32.0, math.max(32.0, vh - pillHeight - 4)));
     final alignX = ((box.centerX * 2) - 1).clamp(-0.92, 0.92);
 
     return Positioned(
@@ -389,18 +586,26 @@ class FaceRegionOverlay extends StatelessWidget {
         child: Align(
           alignment: Alignment(alignX, 0),
           child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.2,
+            maxScaleFactor: 1.15,
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
                 decoration: BoxDecoration(
-                  color: const Color(0xE60D1311),
+                  color: const Color(0xEB0B1210),
                   borderRadius: AppRadius.borderPill,
                   border: Border.all(
-                    color: accent.withValues(alpha: 0.85),
-                    width: 1,
+                    color: accent.withValues(alpha: 0.9),
+                    width: 1.1,
                   ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x66000000),
+                      blurRadius: 8,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -443,17 +648,26 @@ class _MetadataStrip extends StatelessWidget {
     required this.captureScope,
     required this.accentColor,
     required this.isLive,
+    required this.onDarkSurface,
   });
 
   final String regionLabel;
   final String captureScope;
   final Color accentColor;
   final bool isLive;
+  final bool onDarkSurface;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final textScale = MediaQuery.textScalerOf(context).scale(16) / 16.0;
+
+    final Color regionColor =
+        onDarkSurface ? GuardiaHeroCanopy.ink : palette.inkSoft;
+    final Color scopeTextColor =
+        onDarkSurface ? GuardiaHeroCanopy.inkMuted : palette.muted;
+    final Color scopeBg =
+        onDarkSurface ? GuardiaHeroCanopy.glassFill : palette.surfaceMuted;
 
     final regionWidget = Row(
       mainAxisSize: MainAxisSize.min,
@@ -474,7 +688,7 @@ class _MetadataStrip extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: AppTypography.meta.copyWith(
               fontSize: 12.5,
-              color: palette.inkSoft,
+              color: regionColor,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -485,16 +699,21 @@ class _MetadataStrip extends StatelessWidget {
     final Widget? scopePill = captureScope.isEmpty
         ? null
         : Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
             decoration: BoxDecoration(
-              color: palette.tint,
+              color: scopeBg,
               borderRadius: AppRadius.borderPill,
-              border: palette.showDefaultCardBorder
+              border: onDarkSurface
                   ? Border.all(
-                      color: palette.line,
-                      width: palette.cardBorderWidth,
+                      color: GuardiaHeroCanopy.glassBorder,
+                      width: 0.75,
                     )
-                  : null,
+                  : (palette.showDefaultCardBorder
+                      ? Border.all(
+                          color: palette.line,
+                          width: palette.cardBorderWidth,
+                        )
+                      : null),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -502,7 +721,7 @@ class _MetadataStrip extends StatelessWidget {
                 PixelIcon(
                   isLive ? 'video' : 'camera',
                   size: 11.5,
-                  color: palette.muted,
+                  color: scopeTextColor,
                 ),
                 const SizedBox(width: 5),
                 Flexible(
@@ -513,7 +732,7 @@ class _MetadataStrip extends StatelessWidget {
                     style: AppTypography.monoSmall.copyWith(
                       fontSize: 10.5,
                       letterSpacing: 0.1,
-                      color: palette.muted,
+                      color: scopeTextColor,
                     ),
                   ),
                 ),
@@ -574,10 +793,45 @@ class _RadarGridPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bgPaint = Paint()..color = const Color(0xFF131B18);
+    final bgPaint = Paint()..color = const Color(0xFF0E1714);
     canvas.drawRect(Offset.zero & size, bgPaint);
 
-    // Subtle viewfinder thirds grid
+    // Subtle concentric optical focus ring in center of radar backdrop
+    final center = Offset(size.width / 2, size.height / 2);
+    final ringRadius = math.min(size.width, size.height) * 0.34;
+    canvas.drawCircle(
+      center,
+      ringRadius,
+      Paint()
+        ..color = (isDetected ? accentColor : Colors.white)
+            .withValues(alpha: isDetected ? 0.11 : 0.05)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _RadarGridPainter oldDelegate) {
+    return oldDelegate.accentColor != accentColor ||
+        oldDelegate.isDetected != isDetected;
+  }
+}
+
+/// Ultra-subtle 6% opacity technical framing grid drawn cleanly across both
+/// preview snapshots and dark radar viewports.
+class _ViewfinderGridPainter extends CustomPainter {
+  const _ViewfinderGridPainter({
+    required this.accentColor,
+    required this.faceDetected,
+  });
+
+  final Color accentColor;
+  final bool faceDetected;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 4 || size.height <= 4) return;
+
     final gridPaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.06)
       ..strokeWidth = 1.0;
@@ -589,9 +843,10 @@ class _RadarGridPainter extends CustomPainter {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
 
-    // Subtle outer viewfinder frame hairline
+    // Subtle outer optical frame hairline
     final framePaint = Paint()
-      ..color = (isDetected ? accentColor : Colors.white).withValues(alpha: 0.14)
+      ..color =
+          (faceDetected ? accentColor : Colors.white).withValues(alpha: 0.14)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
     canvas.drawRect(
@@ -601,9 +856,9 @@ class _RadarGridPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _RadarGridPainter oldDelegate) {
+  bool shouldRepaint(covariant _ViewfinderGridPainter oldDelegate) {
     return oldDelegate.accentColor != accentColor ||
-        oldDelegate.isDetected != isDetected;
+        oldDelegate.faceDetected != faceDetected;
   }
 }
 
@@ -633,7 +888,7 @@ class _FaceRegionPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.width <= 2 || size.height <= 2) return;
 
-    // 1. Subtle dim scrim outside the 1.55x analyzed ROI + dashed ROI outline
+    // 1. Subtle exterior dim scrim + dashed 1.55× neural crop-region boundary
     if (cropBox != null && cropBox!.isValid) {
       final cropRect = _toRect(cropBox!, size);
 
@@ -646,46 +901,77 @@ class _FaceRegionPainter extends CustomPainter {
           );
         canvas.drawPath(
           scrimPath,
-          Paint()..color = Colors.black.withValues(alpha: 0.22),
+          Paint()..color = Colors.black.withValues(alpha: 0.24),
         );
       }
 
-      _drawDashedRect(
+      _drawDashedRRect(
         canvas,
-        cropRect,
+        RRect.fromRectAndRadius(cropRect, const Radius.circular(6)),
         Paint()
-          ..color = Colors.white.withValues(alpha: faceDetected ? 0.62 : 0.28)
+          ..color = Colors.white.withValues(alpha: faceDetected ? 0.58 : 0.28)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.25,
+          ..strokeWidth = 1.2,
       );
     }
 
-    // 2. Detected face box: subtle tint + crisp color-coded corner brackets
+    // 2. Detected face box: precision tint + optical midpoint ticks + crisp L-brackets
     if (faceDetected && faceBox != null && faceBox!.isValid) {
       final faceRect = _toRect(faceBox!, size);
 
       canvas.drawRRect(
-        RRect.fromRectAndRadius(faceRect, const Radius.circular(4)),
+        RRect.fromRectAndRadius(faceRect, const Radius.circular(5)),
         Paint()..color = accentColor.withValues(alpha: 0.08),
       );
       canvas.drawRRect(
-        RRect.fromRectAndRadius(faceRect, const Radius.circular(4)),
+        RRect.fromRectAndRadius(faceRect, const Radius.circular(5)),
         Paint()
-          ..color = accentColor.withValues(alpha: 0.35)
+          ..color = accentColor.withValues(alpha: 0.30)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.0,
       );
 
+      // Subtle optical midpoint calibration ticks on the 4 face-box edges
+      if (faceRect.width >= 36 && faceRect.height >= 36) {
+        final tickPaint = Paint()
+          ..color = accentColor.withValues(alpha: 0.55)
+          ..strokeWidth = 1.3
+          ..strokeCap = StrokeCap.round;
+        const tickLen = 4.0;
+        final cx = faceRect.center.dx;
+        final cy = faceRect.center.dy;
+        canvas.drawLine(
+          Offset(cx, faceRect.top),
+          Offset(cx, faceRect.top + tickLen),
+          tickPaint,
+        );
+        canvas.drawLine(
+          Offset(cx, faceRect.bottom),
+          Offset(cx, faceRect.bottom - tickLen),
+          tickPaint,
+        );
+        canvas.drawLine(
+          Offset(faceRect.left, cy),
+          Offset(faceRect.left + tickLen, cy),
+          tickPaint,
+        );
+        canvas.drawLine(
+          Offset(faceRect.right, cy),
+          Offset(faceRect.right - tickLen, cy),
+          tickPaint,
+        );
+      }
+
       final bracketLen =
-          (math.min(faceRect.width, faceRect.height) * 0.26).clamp(8.0, 22.0);
+          (math.min(faceRect.width, faceRect.height) * 0.27).clamp(9.0, 22.0);
       _drawCornerBrackets(
         canvas,
         faceRect,
         bracketLen,
         Paint()
-          ..color = Colors.black.withValues(alpha: 0.48)
+          ..color = Colors.black.withValues(alpha: 0.52)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 4.2
+          ..strokeWidth = 4.4
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round,
       );
@@ -696,19 +982,19 @@ class _FaceRegionPainter extends CustomPainter {
         Paint()
           ..color = accentColor
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4
+          ..strokeWidth = 2.5
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round,
       );
     } else if (!faceDetected) {
-      // Subtle centered scan reticle when no face is found
-      final side = math.min(size.width, size.height) * 0.48;
+      // Crisp centered optical scan reticle when no face is found
+      final side = math.min(size.width, size.height) * 0.46;
       final reticleRect = Rect.fromCenter(
         center: Offset(size.width / 2, size.height / 2),
         width: side,
         height: side,
       );
-      final bracketLen = (side * 0.22).clamp(8.0, 18.0);
+      final bracketLen = (side * 0.24).clamp(8.0, 18.0);
       _drawCornerBrackets(
         canvas,
         reticleRect,
@@ -716,7 +1002,7 @@ class _FaceRegionPainter extends CustomPainter {
         Paint()
           ..color = Colors.white.withValues(alpha: 0.36)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.8
+          ..strokeWidth = 1.9
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round,
       );
@@ -749,10 +1035,10 @@ class _FaceRegionPainter extends CustomPainter {
     canvas.drawPath(path, paint);
   }
 
-  void _drawDashedRect(Canvas canvas, Rect rect, Paint paint) {
+  void _drawDashedRRect(Canvas canvas, RRect rrect, Paint paint) {
     const dash = 5.0;
     const gap = 4.0;
-    final path = Path()..addRect(rect);
+    final path = Path()..addRRect(rrect);
     for (final metric in path.computeMetrics()) {
       var distance = 0.0;
       while (distance < metric.length) {
@@ -774,7 +1060,8 @@ class _FaceRegionPainter extends CustomPainter {
 
 /// Compact square thumbnail for Unified History and CallGuardScreen recent
 /// scans: shows the saved preview JPEG with a mini drawn face-box marker when
-/// available on disk, or a crisp icon badge otherwise.
+/// available on disk (resolved asynchronously with zero sync I/O in `build`),
+/// or a crisp tinted icon badge otherwise.
 class FaceRegionThumbnail extends StatelessWidget {
   const FaceRegionThumbnail({
     super.key,
@@ -785,16 +1072,6 @@ class FaceRegionThumbnail extends StatelessWidget {
   final CallGuardHistoryEntry entry;
   final double size;
 
-  File? _resolveFile() {
-    final path = entry.previewImagePath?.trim();
-    if (path == null || path.isEmpty) return null;
-    try {
-      final f = File(path);
-      if (f.existsSync()) return f;
-    } catch (_) {}
-    return null;
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -804,81 +1081,210 @@ class FaceRegionThumbnail extends StatelessWidget {
       isTaglish: false,
       isLiveRunning: false,
     );
-    final file = _resolveFile();
 
-    if (file == null) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: meta.tint,
-          borderRadius: AppRadius.borderSm,
-          border: Border.all(
-            color: meta.border,
-            width: palette.cardBorderWidth,
-          ),
-        ),
-        alignment: Alignment.center,
-        child: PixelIcon(
-          entry.isLiveCall ? 'video' : 'camera',
-          size: size * 0.42,
-          color: meta.accent,
-        ),
+    Widget buildFallback() {
+      return TintedIconBadge(
+        iconName: entry.isLiveCall ? 'video' : 'camera',
+        size: size,
+        iconSize: size * 0.42,
+        tone: meta.tone,
+        backgroundColor: meta.tint,
+        iconColor: meta.accent,
+        borderColor: meta.border,
+        radius: AppRadius.sm,
       );
     }
 
-    return ClipRRect(
-      borderRadius: AppRadius.borderSm,
-      child: Container(
-        width: size,
-        height: size,
-        color: const Color(0xFF0E1412),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.file(
-              file,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                color: meta.tint,
-                alignment: Alignment.center,
-                child: PixelIcon(
-                  entry.isLiveCall ? 'video' : 'camera',
-                  size: size * 0.42,
-                  color: meta.accent,
-                ),
+    final trimmedPath = entry.previewImagePath?.trim();
+    if (trimmedPath == null || trimmedPath.isEmpty) {
+      return buildFallback();
+    }
+
+    return _AsyncLocalPreviewFileCheck(
+      path: trimmedPath,
+      fallbackBuilder: (_) => buildFallback(),
+      fileBuilder: (context, file) {
+        return ClipRRect(
+          borderRadius: AppRadius.borderSm,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: const Color(0xFF0A100E),
+              borderRadius: AppRadius.borderSm,
+              border: Border.all(
+                color: meta.accent.withValues(alpha: 0.4),
+                width: 1,
               ),
             ),
-            if (entry.faceDetected &&
-                entry.faceBox != null &&
-                entry.faceBox!.isValid)
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: _MiniFaceBoxPainter(
-                    faceBox: entry.faceBox!,
-                    color: meta.accent,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.file(
+                  file,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => buildFallback(),
+                ),
+                if (entry.faceDetected &&
+                    entry.faceBox != null &&
+                    entry.faceBox!.isValid)
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _MiniFaceBoxPainter(
+                        faceBox: entry.faceBox!,
+                        color: meta.accent,
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  right: 3,
+                  bottom: 3,
+                  child: Container(
+                    padding: const EdgeInsets.all(2.5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xD90B1210),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: PixelIcon(
+                      entry.isLiveCall ? 'video' : 'camera',
+                      size: 10,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-              ),
-            Positioned(
-              right: 3,
-              bottom: 3,
-              child: Container(
-                padding: const EdgeInsets.all(2.5),
-                decoration: BoxDecoration(
-                  color: const Color(0xCC0D1311),
-                  borderRadius: BorderRadius.circular(5),
-                ),
-                child: PixelIcon(
-                  entry.isLiveCall ? 'video' : 'camera',
-                  size: 10,
-                  color: Colors.white,
-                ),
-              ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Bounded asynchronous file-existence cache preventing synchronous `existsSync`
+/// calls inside `build()` during History and Call Guard list scrolling.
+class _PreviewFileCache {
+  static const int _maxEntries = 128;
+  static final Map<String, bool> _existsCache = <String, bool>{};
+
+  static bool? cachedExists(String path) => _existsCache[path];
+
+  static Future<bool> checkExists(String path) async {
+    final existing = _existsCache[path];
+    if (existing != null) return existing;
+    bool exists = false;
+    try {
+      exists = await File(path).exists();
+    } catch (_) {
+      exists = false;
+    }
+    if (_existsCache.length >= _maxEntries) {
+      _existsCache.clear();
+    }
+    _existsCache[path] = exists;
+    return exists;
+  }
+
+  static void invalidate(String path) {
+    _existsCache.remove(path);
+  }
+}
+
+class _AsyncLocalPreviewFileCheck extends StatefulWidget {
+  const _AsyncLocalPreviewFileCheck({
+    required this.path,
+    required this.fileBuilder,
+    required this.fallbackBuilder,
+  });
+
+  final String? path;
+  final Widget Function(BuildContext context, File file) fileBuilder;
+  final WidgetBuilder fallbackBuilder;
+
+  @override
+  State<_AsyncLocalPreviewFileCheck> createState() =>
+      _AsyncLocalPreviewFileCheckState();
+}
+
+class _AsyncLocalPreviewFileCheckState
+    extends State<_AsyncLocalPreviewFileCheck> {
+  bool? _exists;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AsyncLocalPreviewFileCheck oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) {
+      _resolve();
+    }
+  }
+
+  void _resolve() {
+    final trimmed = widget.path?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      _exists = false;
+      return;
+    }
+    final cached = _PreviewFileCache.cachedExists(trimmed);
+    if (cached != null) {
+      _exists = cached;
+      return;
+    }
+    _exists = null;
+    unawaited(
+      _PreviewFileCache.checkExists(trimmed).then((value) {
+        if (!mounted || widget.path?.trim() != trimmed) return;
+        setState(() => _exists = value);
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = widget.path?.trim();
+    if (trimmed == null || trimmed.isEmpty || _exists != true) {
+      return widget.fallbackBuilder(context);
+    }
+    return widget.fileBuilder(context, File(trimmed));
+  }
+}
+
+class _AsyncLocalPreviewImage extends StatelessWidget {
+  const _AsyncLocalPreviewImage({
+    required this.path,
+    required this.fit,
+    required this.filterQuality,
+    required this.fallbackBuilder,
+  });
+
+  final String? path;
+  final BoxFit fit;
+  final FilterQuality filterQuality;
+  final WidgetBuilder fallbackBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    return _AsyncLocalPreviewFileCheck(
+      path: path,
+      fallbackBuilder: fallbackBuilder,
+      fileBuilder: (context, file) {
+        return Image.file(
+          file,
+          fit: fit,
+          gaplessPlayback: true,
+          filterQuality: filterQuality,
+          errorBuilder: (_, _, _) {
+            _PreviewFileCache.invalidate(file.path);
+            return fallbackBuilder(context);
+          },
+        );
+      },
     );
   }
 }
@@ -900,12 +1306,37 @@ class _MiniFaceBoxPainter extends CustomPainter {
       (faceBox.right * size.width).clamp(4.0, size.width - 2.0),
       (faceBox.bottom * size.height).clamp(4.0, size.height - 2.0),
     );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(r, const Radius.circular(2.5)),
+    final len = (math.min(r.width, r.height) * 0.32).clamp(3.5, 7.0);
+    final path = Path()
+      ..moveTo(r.left, r.top + len)
+      ..lineTo(r.left, r.top)
+      ..lineTo(r.left + len, r.top)
+      ..moveTo(r.right - len, r.top)
+      ..lineTo(r.right, r.top)
+      ..lineTo(r.right, r.top + len)
+      ..moveTo(r.right, r.bottom - len)
+      ..lineTo(r.right, r.bottom)
+      ..lineTo(r.right - len, r.bottom)
+      ..moveTo(r.left + len, r.bottom)
+      ..lineTo(r.left, r.bottom)
+      ..lineTo(r.left, r.bottom - len);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.8
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(
+      path,
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6,
+        ..strokeWidth = 1.6
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
     );
   }
 
@@ -924,7 +1355,7 @@ String formatCallGuardSourceTitle(
   if (entry.isPhotoScan) {
     return isTaglish ? 'Suri ng Larawan' : 'Photo Deepfake Scan';
   }
-  final base = isTaglish ? 'Live Call Guard' : 'Live Call Guard';
+  const base = 'Live Call Guard';
   final parts = <String>[base];
   if (entry.durationSeconds > 0) {
     parts.add(_formatCompactDuration(entry.durationSeconds));
@@ -942,8 +1373,22 @@ String _formatCompactDuration(int seconds) {
   return rem == 0 ? '${mins}m' : '${mins}m ${rem}s';
 }
 
-/// Shared detail bottom sheet for viewing a persisted [CallGuardHistoryEntry],
-/// complete with [FaceRegionOverlay], verdict metrics, and Delete confirmation.
+String _formatRelativeTimestamp(DateTime dt, {required bool isTaglish}) {
+  final diff = DateTime.now().difference(dt);
+  if (diff.inMinutes < 1) return isTaglish ? 'Ngayon lang' : 'Just now';
+  if (diff.inMinutes < 60) {
+    return isTaglish ? '${diff.inMinutes}m nakalipas' : '${diff.inMinutes}m ago';
+  }
+  if (diff.inHours < 24) {
+    return isTaglish ? '${diff.inHours}h nakalipas' : '${diff.inHours}h ago';
+  }
+  return isTaglish ? '${diff.inDays}d nakalipas' : '${diff.inDays}d ago';
+}
+
+/// Shared Apple-sheet-grade two-tone forensic detail sheet for viewing a
+/// persisted [CallGuardHistoryEntry], powered by [GuardiaVerdictHeader],
+/// biometric [FaceRegionOverlay], [SegmentedRiskMeter], [BentoMetricStrip],
+/// and clean Delete confirmation.
 Future<void> showCallGuardEntryDetailSheet({
   required BuildContext context,
   required CallGuardHistoryEntry entry,
@@ -957,9 +1402,9 @@ Future<void> showCallGuardEntryDetailSheet({
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: palette.surface,
+    backgroundColor: palette.canvas,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (sheetCtx) {
       final sheetPalette = sheetCtx.palette;
@@ -970,21 +1415,27 @@ Future<void> showCallGuardEntryDetailSheet({
         isLiveRunning: false,
       );
       final syntheticPct = entry.syntheticPercent.clamp(0, 100);
-      final filledSegments = (!meta.hasReading || syntheticPct == 0)
-          ? 0
-          : (syntheticPct / 10).ceil().clamp(1, 10);
+      final relativeTime = _formatRelativeTimestamp(
+        entry.timestamp,
+        isTaglish: isTaglish,
+      );
+      final sourceTitle = formatCallGuardSourceTitle(
+        entry,
+        isTaglish: isTaglish,
+      );
 
       return SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 22),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Apple-style sheet grabber handle
               Center(
                 child: Container(
-                  width: 36,
+                  width: 38,
                   height: 4,
                   decoration: BoxDecoration(
                     color: sheetPalette.lineStrong,
@@ -992,148 +1443,118 @@ Future<void> showCallGuardEntryDetailSheet({
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-
-              // Header
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: meta.tint,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: PixelIcon(
-                      meta.iconName,
-                      size: 19,
-                      color: meta.accent,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          formatCallGuardSourceTitle(
-                            entry,
-                            isTaglish: isTaglish,
-                          ),
-                          style: AppTypography.title.copyWith(
-                            color: sheetPalette.ink,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${meta.label}${meta.hasReading ? ' · $syntheticPct%' : ''}',
-                          style: AppTypography.meta.copyWith(
-                            color: meta.accent,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
               const SizedBox(height: 14),
 
-              // Annotated Face Box & Capture Region visualizer
-              FaceRegionOverlay(
-                verdict: entry.verdict,
-                faceDetected: entry.faceDetected,
-                syntheticPercent: syntheticPct,
-                faceBox: entry.faceBox,
-                cropBox: entry.cropBox,
-                imageWidth: entry.imageWidth,
-                imageHeight: entry.imageHeight,
-                regionLabel: entry.regionLabel,
-                captureScope: entry.captureScope,
-                previewImagePath: entry.previewImagePath,
-                isLive: false,
-                isTaglish: isTaglish,
-                maxHeight: 240,
-              ),
-              const SizedBox(height: 14),
-
-              // Guidance + 10-segment meter
-              Text(
-                meta.guidance,
-                style: AppTypography.meta.copyWith(
-                  fontSize: 13,
-                  color: sheetPalette.muted,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: List.generate(10, (index) {
-                  final isFilled = index < filledSegments;
-                  return Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(right: index < 9 ? 4 : 0),
-                      child: Container(
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: isFilled
-                              ? meta.accent
-                              : meta.accent.withValues(alpha: 0.18),
-                          borderRadius: AppRadius.borderPill,
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-              ),
-              const SizedBox(height: 14),
-
-              // 3-stat mono strip
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: sheetPalette.canvas,
-                  borderRadius: AppRadius.borderMd,
-                  border: sheetPalette.showDefaultCardBorder
-                      ? Border.all(
-                          color: sheetPalette.line,
-                          width: sheetPalette.cardBorderWidth,
-                        )
-                      : null,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              // Two-Tone Forensic Card (GuardiaVerdictHeader + Clean Surface Body)
+              SurfaceCard(
+                padding: EdgeInsets.zero,
+                radius: AppRadius.xl,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: _DetailStat(
-                        value: '${entry.faceDeepfakePercent}%',
-                        label: 'Face Deepfake',
-                      ),
+                    GuardiaVerdictHeader(
+                      color: meta.bannerColor,
+                      eyebrow: '$sourceTitle · $relativeTime',
+                      title: meta.label,
+                      scoreLabel: meta.hasReading ? '$syntheticPct%' : null,
+                      iconName: meta.iconName,
+                      topRadius: AppRadius.xl,
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _DetailStat(
-                        value: '${entry.aiVideoPercent}%',
-                        label: 'AI Video',
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _DetailStat(
-                        value: '${entry.latencyMs} ms',
-                        label: isTaglish ? 'Bilis' : 'Latency',
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Full Biometric Face Box & Capture Region Viewport
+                          FaceRegionOverlay(
+                            verdict: entry.verdict,
+                            faceDetected: entry.faceDetected,
+                            syntheticPercent: syntheticPct,
+                            faceBox: entry.faceBox,
+                            cropBox: entry.cropBox,
+                            imageWidth: entry.imageWidth,
+                            imageHeight: entry.imageHeight,
+                            regionLabel: entry.regionLabel,
+                            captureScope: entry.captureScope,
+                            previewImagePath: entry.previewImagePath,
+                            isLive: false,
+                            isTaglish: isTaglish,
+                            maxHeight: 236,
+                          ),
+                          const SizedBox(height: 14),
+
+                          // Plain-language forensic guidance
+                          Text(
+                            meta.guidance,
+                            style: AppTypography.bodySoft.copyWith(
+                              fontSize: 13.5,
+                              height: 1.44,
+                              color: sheetPalette.inkSoft,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // Upgraded Segmented Risk Meter
+                          if (meta.hasReading)
+                            SegmentedRiskMeter(
+                              label: isTaglish
+                                  ? 'PANGANIB NA PEKE'
+                                  : 'SYNTHETIC RISK',
+                              score: syntheticPct,
+                              riskLevel: meta.riskLevel,
+                              compact: true,
+                            )
+                          else
+                            _StandbyRiskMeter(
+                              label: isTaglish
+                                  ? 'PANGANIB NA PEKE'
+                                  : 'SYNTHETIC RISK',
+                            ),
+                          const SizedBox(height: 14),
+
+                          // Upgraded 3-column BentoMetricStrip
+                          BentoMetricStrip(
+                            tinted: true,
+                            radius: AppRadius.md,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            animateCountUp: false,
+                            items: [
+                              BentoMetricItem(
+                                label: 'Face Deepfake',
+                                value: '${entry.faceDeepfakePercent}%',
+                                tone: entry.faceDeepfakePercent >= 60
+                                    ? GuardiaTone.danger
+                                    : (entry.faceDeepfakePercent >= 35
+                                        ? GuardiaTone.warning
+                                        : null),
+                              ),
+                              BentoMetricItem(
+                                label: 'AI Video',
+                                value: '${entry.aiVideoPercent}%',
+                                tone: entry.aiVideoPercent >= 60
+                                    ? GuardiaTone.danger
+                                    : (entry.aiVideoPercent >= 35
+                                        ? GuardiaTone.warning
+                                        : null),
+                              ),
+                              BentoMetricItem(
+                                label: isTaglish ? 'Bilis' : 'Latency',
+                                value: '${entry.latencyMs} ms',
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
-              // Actions
+              // Clean Footer Actions
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
@@ -1180,40 +1601,52 @@ Future<void> showCallGuardEntryDetailSheet({
   );
 }
 
-class _DetailStat extends StatelessWidget {
-  const _DetailStat({
-    required this.value,
-    required this.label,
-  });
+class _StandbyRiskMeter extends StatelessWidget {
+  const _StandbyRiskMeter({required this.label});
 
-  final String value;
   final String label;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            value,
-            style: AppTypography.mono.copyWith(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: palette.ink,
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              label.toUpperCase(),
+              style: AppTypography.eyebrow.copyWith(color: palette.muted),
             ),
-          ),
+            Text(
+              '--%',
+              style: AppTypography.monoScore.copyWith(
+                fontSize: 19,
+                color: palette.muted,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: AppTypography.meta.copyWith(
-            fontSize: 11.5,
-            color: palette.muted,
-          ),
+        const SizedBox(height: 8),
+        Row(
+          children: List.generate(10, (index) {
+            return Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(right: index < 9 ? 3.5 : 0),
+                child: Container(
+                  height: 5.5,
+                  decoration: BoxDecoration(
+                    color: palette.tintStrong,
+                    borderRadius: AppRadius.borderPill,
+                  ),
+                ),
+              ),
+            );
+          }),
         ),
       ],
     );

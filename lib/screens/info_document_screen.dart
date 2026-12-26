@@ -2,24 +2,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/data/app_changelog.dart';
 import '../core/models/scam_models.dart';
 import '../core/platform/android_bridge.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/pixel_icon.dart';
+import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
 
-/// Offline editorial guides and legal documentation bundled with Salag.
+/// Offline editorial guides and legal documentation bundled with Guardia.
 enum InfoDocType {
   howItWorks,
   privacyPolicy,
   termsAndConditions,
 }
 
-/// Clean, calm, offline editorial reader for Salag's user guide, Privacy
-/// Policy, and Terms & Conditions. Bilingual (English + Taglish) and safe up
-/// to 200% font scaling.
+/// Clean, calm, offline editorial reader for Guardia's user guide, Privacy
+/// Policy, and Terms & Conditions. Opens with a cohesive full-bleed
+/// [GuardiaHeroCanopy] header, bilingual EN/Taglish copy, and 200%-scale safety.
 class InfoDocumentScreen extends StatelessWidget {
   const InfoDocumentScreen({
     super.key,
@@ -36,11 +38,35 @@ class InfoDocumentScreen extends StatelessWidget {
 
   String get _title => switch (type) {
         InfoDocType.howItWorks =>
-          _isTaglish ? 'Paano Gumagana ang Salag' : 'How Salag Works',
+          _isTaglish ? 'Paano Gumagana ang Guardia' : 'How Guardia Works',
         InfoDocType.privacyPolicy =>
           _isTaglish ? 'Patakaran sa Privacy' : 'Privacy Policy',
         InfoDocType.termsAndConditions =>
           _isTaglish ? 'Mga Tuntunin at Kondisyon' : 'Terms & Conditions',
+      };
+
+  String get _heroHeadline => switch (type) {
+        InfoDocType.howItWorks => _isTaglish
+            ? 'Offline-first na proteksyon at AI guard'
+            : 'Offline-first scam & AI protection',
+        InfoDocType.privacyPolicy => _isTaglish
+            ? 'Nananatili sa phone mo ang iyong data'
+            : 'Your data stays on your phone',
+        InfoDocType.termsAndConditions => _isTaglish
+            ? 'Malinaw at patas na mga tuntunin'
+            : 'Clear, fair open-source terms',
+      };
+
+  String get _heroMeta => switch (type) {
+        InfoDocType.howItWorks => _isTaglish
+            ? 'Lahat ng pangunahing scam check, SMS guard, Link X-Ray, at deepfake scan ay tumatakbo offline sa phone mo — na may opsyonal na Local o Cloud AI chat.'
+            : 'Core scam checks, SMS Guard, Link X-Ray, and video deepfake scans run directly on your phone offline — with optional Local or Cloud AI chat.',
+        InfoDocType.privacyPolicy => _isTaglish
+            ? 'Petsa ng Bisa: ${AppReleaseInfo.effectiveDateTaglish} · Bersyon ${AppReleaseInfo.appVersion}'
+            : 'Effective Date: ${AppReleaseInfo.effectiveDateEn} · Version ${AppReleaseInfo.appVersion}',
+        InfoDocType.termsAndConditions => _isTaglish
+            ? 'Petsa ng Bisa: ${AppReleaseInfo.effectiveDateTaglish} · Bersyon ${AppReleaseInfo.appVersion} · MIT License'
+            : 'Effective Date: ${AppReleaseInfo.effectiveDateEn} · Version ${AppReleaseInfo.appVersion} · MIT License',
       };
 
   Future<void> _openOrCopy(
@@ -68,27 +94,122 @@ class InfoDocumentScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: palette.canvas,
-      body: SafeArea(
+      body: SingleChildScrollView(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.paddingOf(context).bottom + 40,
+        ),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _InfoTopBar(
-              title: _title,
-              backLabel: backLabel,
-              hapticsEnabled: settings.hapticsEnabled,
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 640),
-                    child: switch (type) {
-                      InfoDocType.howItWorks => _buildHowItWorks(context),
-                      InfoDocType.privacyPolicy => _buildPrivacyPolicy(context),
-                      InfoDocType.termsAndConditions =>
-                        _buildTermsAndConditions(context),
-                    },
+            // Full-Bleed GuardiaHeroCanopy Editorial Header
+            GuardiaHeroCanopy(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 26),
+              bottomRadius: 26,
+              radarCenter: const Alignment(0.86, -0.2),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Tooltip(
+                            message: backLabel,
+                            child: SpringButton(
+                              onPressed: () => Navigator.of(context).maybePop(),
+                              haptic: settings.hapticsEnabled,
+                              borderRadius: AppRadius.borderPill,
+                              semanticLabel: backLabel,
+                              child: Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: GuardiaHeroCanopy.glassFill,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: GuardiaHeroCanopy.glassBorder,
+                                    width: 0.75,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: const PixelIcon(
+                                  'arrow-right',
+                                  size: 18,
+                                  color: GuardiaHeroCanopy.ink,
+                                  flipX: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              _title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.h2.copyWith(
+                                fontSize: 20,
+                                color: GuardiaHeroCanopy.ink,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: GuardiaHeroCanopy.glassFill,
+                              borderRadius: const BorderRadius.all(
+                                Radius.circular(11),
+                              ),
+                              border: Border.all(
+                                color: GuardiaHeroCanopy.glassBorder,
+                                width: 0.75,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: const GuardiaLogo(
+                              size: 22,
+                              color: GuardiaHeroCanopy.ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        _heroHeadline,
+                        style: AppTypography.title.copyWith(
+                          fontSize: 17.5,
+                          color: GuardiaHeroCanopy.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        _heroMeta,
+                        style: AppTypography.meta.copyWith(
+                          fontSize: 13.2,
+                          height: 1.45,
+                          color: GuardiaHeroCanopy.inkMuted,
+                        ),
+                      ),
+                    ],
                   ),
+                ),
+              ),
+            ),
+
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: switch (type) {
+                    InfoDocType.howItWorks => _buildHowItWorks(context),
+                    InfoDocType.privacyPolicy => _buildPrivacyPolicy(context),
+                    InfoDocType.termsAndConditions =>
+                      _buildTermsAndConditions(context),
+                  },
                 ),
               ),
             ),
@@ -111,29 +232,49 @@ class InfoDocumentScreen extends StatelessWidget {
       (
         number: '01',
         iconName: 'shield-check',
-        title: isTl ? 'Pagsusuri ng Text at Link' : 'Text & Link Checking',
+        title: isTl
+            ? 'Pinagsamang Scam Check at Guardia AI'
+            : 'Unified Scam Check & Guardia AI',
         body: isTl
-            ? 'I-paste o i-share ang kahina-hinalang SMS, Messenger, Viber, o WhatsApp message sa Salag. Binabantayan ng offline Philippine scam rules ang paghingi ng OTP, pekeng babala ng bangko, at parcel fee — habang hinihimay ng Link X-Ray ang URL para mabisto ang pekeng subdomain nang hindi binubuksan ang link.'
-            : 'Paste or share any SMS or chat message into Salag. Offline Philippine scam rules flag OTP harvesting, fake bank alerts, and parcel-fee traps — while Link X-Ray inspects URLs to expose fake subdomains without ever opening the link.',
+            ? 'Buksan ang Home o Scam Check tab para mag-paste o mag-share ng kahina-hinalang text, link, o screenshot. Agad sinusuri ng offline PH scam rules at Link X-Ray ang OTP traps at pekeng domain — na may opsyonal na On-Device LiteRT-LM AI brain o BYOK Cloud Gemini chat para sa paliwanag.'
+            : 'Use the Home or Scam Check tab to paste or share any suspicious text, link, or screenshot. Offline Philippine scam rules and Link X-Ray catch OTP traps and fake domains immediately — paired with optional On-Device LiteRT-LM brains or opt-in BYOK Cloud Gemini chat.',
       ),
       (
         number: '02',
-        iconName: 'message-square',
-        title: isTl ? 'Protektadong SMS Inbox' : 'Protected SMS Inbox',
-        body: isTl
-            ? 'Gamitin ang Salag bilang Default SMS App o SMS listener para makatanggap ng live offline scam warnings pagpasok ng kahina-hinalang text. Nananatiling hiwalay ang iyong Messages inbox sa iyong scan history.'
-            : 'Use Salag as your Default SMS App or SMS listener for live offline scam warnings the moment risky texts arrive. Your Messages inbox stays strictly separate from your scan history.',
-      ),
-      (
-        number: '03',
         iconName: 'video',
         title: isTl ? 'Bantay sa Video Call Deepfake' : 'Video Call Deepfake Guard',
         body: isTl
-            ? 'Pindutin ang Call button sa gitna, pumili ng isang call app o buong screen, at sundan ang draggable live status pill habang nasa tawag. Puwede ka ring mag-scan ng screenshot o larawan na may face bounding-box region markers para makita kung saang bahagi sinuri ang mukha.'
-            : 'Tap the center Call button, choose a single call app or full screen, and watch the draggable live status pill while you talk. You can also scan screenshots or photos with face bounding-box region markers showing exactly where the face was checked.',
+            ? 'Pumunta sa Deepfake tab sa 5-tab bar (Home, Scam Check, Deepfake, SMS, Tawag), pumili ng isang call app o buong screen, at sundan ang draggable live status pill habang nasa tawag. Puwede ka ring mag-scan ng screenshot o larawan na may face bounding-box region markers.'
+            : 'Open the Deepfake tab in the 5-tab bar (Home, Scam Check, Deepfake, SMS, Calls), choose a single call app or full screen, and watch the draggable live status pill while you talk. You can also scan screenshots or photos with face bounding-box region markers.',
+      ),
+      (
+        number: '03',
+        iconName: 'message-square',
+        title: isTl ? 'Protektadong SMS Inbox' : 'Protected SMS Inbox',
+        body: isTl
+            ? 'Sa SMS tab, puwedeng opsyonal na gawing Default SMS App (ROLE_SMS) ang Guardia para makatanggap ng live offline scam warnings pagpasok ng kahina-hinalang text. Nananatiling hiwalay ang iyong Messages inbox sa iyong scan history.'
+            : 'In the SMS tab, optionally set Guardia as your Default SMS App (ROLE_SMS) for live offline scam warnings the moment risky texts arrive. Your Messages inbox stays strictly separate from your scan history.',
       ),
       (
         number: '04',
+        iconName: 'phone-off',
+        title: isTl ? 'Offline CallBlock' : 'Offline CallBlock',
+        body: isTl
+            ? 'Sa Calls / CallBlock tab, i-enable nang opsyonal ang Android Call Screening (ROLE_CALL_SCREENING) para tahimikin nang 100% offline ang mga numerong nasa Blocklist mo, nakatagong caller ID, o non-PH international spam — walang READ_CALL_LOG permission at walang server upload.'
+            : 'In the Calls / CallBlock tab, optionally enable Android Call Screening (ROLE_CALL_SCREENING) to silence numbers on your local Blocklist, hidden caller IDs, or non-PH international spam 100% offline — with zero READ_CALL_LOG permission and zero server uploads.',
+      ),
+      (
+        number: '05',
+        iconName: 'globe',
+        title: isTl
+            ? 'Web Guard (On-Device Website Blocker)'
+            : 'Web Guard (On-Device Website Blocker)',
+        body: isTl
+            ? 'Buksan ang Web Guard mula sa Home o Settings para i-block nang lokal ang mga nakaka-distract na website, PH illegal gambling/scatter domains, at gibberish/burner scam links gamit ang lokal na on-device Android VpnService DNS sinkhole. May Focus Lock (30s wait), sariling Allowlist, at awtomatikong protektado ang 110 opisyal na PH domains — walang remote VPN server at walang browsing history na ina-upload.'
+            : 'Open Web Guard from Home or Settings to block distracting websites, PH illegal gambling/scatter domains, and gibberish/burner scam links locally using an on-device Android VpnService DNS sinkhole. Includes Focus Lock (30s cooldown), personal Allowlist, and automatic protection for 110 official PH domains — with zero remote VPN servers and zero browsing history uploaded.',
+      ),
+      (
+        number: '06',
         iconName: 'clock',
         title: isTl ? 'Pinagsamang History' : 'Unified History',
         body: isTl
@@ -145,60 +286,15 @@ class InfoDocumentScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        StaggeredBlurReveal(
-          index: 0,
-          child: SurfaceCard(
-            color: palette.brandTint,
-            borderColor: palette.brandBorder,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: AppRadius.borderSm,
-                    border: Border.all(
-                      color: palette.brandBorder,
-                      width: palette.cardBorderWidth,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: SalagLogo(size: 24, color: palette.brand),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isTl
-                            ? 'Ligtas na second opinion, 100% offline'
-                            : 'Calm, offline scam protection',
-                        style: AppTypography.title.copyWith(color: palette.ink),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        isTl
-                            ? 'Lahat ng pagsusuri ng text, SMS, at video call ay nangyayari mismo sa phone mo — walang server at walang internet permission.'
-                            : 'Every text scan, SMS check, and video call analysis runs directly on your phone with zero servers and zero internet permission.',
-                        style: AppTypography.bodySoft.copyWith(
-                          fontSize: 14.5,
-                          color: palette.inkSoft,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+        EditorialSectionHeader(
+          title: isTl ? 'MGA LAYER NG PROTEKSYON' : 'PROTECTION LAYERS',
+          countLabel: '0${steps.length}',
+          leadingIcon: 'layers',
+          padding: const EdgeInsets.only(left: 4, right: 4, bottom: 10),
         ),
-        const SizedBox(height: 16),
         for (var i = 0; i < steps.length; i++) ...[
           StaggeredBlurReveal(
-            index: i + 1,
+            index: i,
             child: _GuideFeatureCard(
               stepNumber: steps[i].number,
               iconName: steps[i].iconName,
@@ -209,30 +305,20 @@ class InfoDocumentScreen extends StatelessWidget {
           const SizedBox(height: 12),
         ],
         StaggeredBlurReveal(
-          index: steps.length + 1,
+          index: steps.length,
           child: SurfaceCard(
             color: palette.riskMediumTint,
             borderColor: palette.riskMediumBorder,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: AppRadius.borderSm,
-                    border: Border.all(
-                      color: palette.riskMediumBorder,
-                      width: palette.cardBorderWidth,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: PixelIcon(
-                    'alert-triangle',
-                    size: 18,
-                    color: palette.riskMedium,
-                  ),
+                TintedIconBadge(
+                  iconName: 'alert-triangle',
+                  size: 36,
+                  radius: 10,
+                  tone: GuardiaTone.warning,
+                  backgroundColor: palette.surface,
+                  borderColor: palette.riskMediumBorder,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -246,8 +332,8 @@ class InfoDocumentScreen extends StatelessWidget {
                       const SizedBox(height: 6),
                       Text(
                         isTl
-                            ? 'Second opinion lang ang Salag, hindi 100% na garantiya. Laging i-verify ang paghingi ng OTP, bayad, o emergency direkta sa opisyal na app o sa pamamagitan ng pagtawag pabalik.'
-                            : 'Salag is a second opinion, not a 100% guarantee. Always verify OTP requests, payments, or emergencies directly through official apps or a callback.',
+                            ? 'Second opinion lang ang Guardia, hindi 100% na garantiya. Laging i-verify ang paghingi ng OTP, bayad, o emergency direkta sa opisyal na app o sa pamamagitan ng pagtawag pabalik.'
+                            : 'Guardia is a second opinion, not a 100% guarantee. Always verify OTP requests, payments, or emergencies directly through official apps or a callback.',
                         style: AppTypography.body.copyWith(
                           fontSize: 14.5,
                           color: palette.ink,
@@ -281,8 +367,30 @@ class InfoDocumentScreen extends StatelessWidget {
       (
         name: 'READ_SMS · RECEIVE_SMS · SEND_SMS · RECEIVE_MMS',
         explanation: isTl
-            ? 'Ginagamit lamang kapag pinayagan mo ang SMS inbox, live SMS listener, o Default SMS App upang maipakita ang mga thread, makapagpadala ng reply, at magbigay ng offline scam alerts.'
-            : 'Used only when you enable the SMS inbox, live SMS listener, or Default SMS App so Salag can display conversations, send replies, and warn you about incoming scam texts offline.',
+            ? 'Ginagamit lamang habang aktibong naka-set ang Guardia bilang iyong Default SMS App (ROLE_SMS) upang maipakita ang mga thread, makapagpadala ng reply, at magbigay ng offline scam alerts. Agad itong humihinto kapag lumipat ka sa ibang SMS app.'
+            : 'Used strictly while Guardia is your active Default SMS App (ROLE_SMS) to display conversations, send replies, and warn you about incoming scam texts offline. Immediately ceases if you switch to another SMS app.',
+      ),
+      (
+        name: isTl
+            ? 'ROLE_CALL_SCREENING (CallBlock · Opsyonal · Walang READ_CALL_LOG)'
+            : 'ROLE_CALL_SCREENING (CallBlock · Optional · Zero READ_CALL_LOG)',
+        explanation: isTl
+            ? 'Opsyonal na Android Call Screening role upang masuri nang 100% offline ang papasok na tawag laban sa iyong Blocklist, Approved List, at Smart Block rules. Hindi humihingi ng READ_CALL_LOG permission at walang call history na ina-upload.'
+            : 'Optional Android Call Screening role used 100% offline to screen incoming calls against your local Blocklist, Approved List, and Smart Block rules. Requests zero READ_CALL_LOG permission and never uploads call history.',
+      ),
+      (
+        name: isTl
+            ? 'VpnService · FOREGROUND_SERVICE_SPECIAL_USE (Web Guard · Opsyonal)'
+            : 'VpnService · FOREGROUND_SERVICE_SPECIAL_USE (Web Guard · Optional)',
+        explanation: isTl
+            ? 'Opsyonal na lokal na on-device Android VpnService DNS sinkhole upang i-filter lamang ang DNS lookups para sa mga website na pinili mong i-block sa Web Guard (custom blocklist, gambling/scam shields, at focus blockers). Walang traffic na dumadaan sa kahit anong remote VPN server, walang browsing history na lumalabas sa phone mo, at puwede mo itong ihinto anumang oras sa Web Guard o sa notification bar.'
+            : 'Optional local on-device Android VpnService DNS sinkhole used strictly to filter DNS lookups for websites you choose to block in Web Guard (custom blocklist, gambling/scam shields, and focus blockers). Zero internet traffic is routed to any remote VPN server, zero browsing history leaves your phone, and you can stop it anytime from Web Guard or the notification bar.',
+      ),
+      (
+        name: isTl ? 'INTERNET (Opsyonal · AI lamang)' : 'INTERNET (Optional · AI only)',
+        explanation: isTl
+            ? 'Ginagamit LAMANG para sa dalawang opsyonal na AI endpoint kapag ikaw mismo ang nag-activate: (1) Hugging Face (huggingface.co) para sa pag-download ng .litertlm on-device AI brain (at opsyonal na user HF read token para sa gated model), at (2) Google Gemini API (generativelanguage.googleapis.com) kapag pinili at pinayagan mo ang BYOK Cloud AI gamit ang sarili mong API key (saklaw ng Google Gemini API Terms). Ang lahat ng core scam, Link X-Ray, SMS, CallBlock, at deepfake scan ay 100% offline.'
+            : 'Used ONLY for two optional user-initiated AI endpoints: (1) Hugging Face (huggingface.co) when downloading an on-device .litertlm brain (plus an optional user HF read token for gated models), and (2) Google Gemini API (generativelanguage.googleapis.com) when explicitly opting into BYOK Cloud AI with your own API key (subject to Google’s Gemini API Terms). Core scam, Link X-Ray, SMS, CallBlock, and deepfake checks remain 100% offline.',
       ),
       (
         name: isTl
@@ -303,8 +411,8 @@ class InfoDocumentScreen extends StatelessWidget {
             ? 'SYSTEM_ALERT_WINDOW (Opsyonal)'
             : 'SYSTEM_ALERT_WINDOW (Optional)',
         explanation: isTl
-            ? 'Pinapayagan ang Salag na magpakita ng maliit at draggable na floating status pill sa ibabaw ng aktibong video call app.'
-            : 'Allows Salag to show the compact draggable floating status pill over your active video call app.',
+            ? 'Pinapayagan ang Guardia na magpakita ng maliit at draggable na floating status pill sa ibabaw ng aktibong video call app.'
+            : 'Allows Guardia to show the compact draggable floating status pill over your active video call app.',
       ),
       (
         name: 'POST_NOTIFICATIONS',
@@ -319,38 +427,25 @@ class InfoDocumentScreen extends StatelessWidget {
       children: [
         StaggeredBlurReveal(
           index: 0,
-          child: _DocMetaHeader(
-            iconName: 'lock',
-            headline: isTl
-                ? 'Nananatili sa phone mo ang iyong data'
-                : 'Your data stays on your phone',
-            meta: isTl
-                ? 'Petsa ng Bisa: Disyembre 2026 · Bersyon 1.0.0'
-                : 'Effective Date: December 2026 · Version 1.0.0',
-          ),
-        ),
-        const SizedBox(height: 16),
-        StaggeredBlurReveal(
-          index: 1,
           child: _EditorialSectionCard(
             iconName: 'wifi-off',
             title: isTl
-                ? 'Walang Kinokolektang Data · Walang Internet Permission'
-                : 'Zero Data Collected · Zero Internet Permission',
+                ? 'Offline-First · Walang Guardia Server'
+                : 'Offline-First · Zero Guardia Servers',
             paragraphs: isTl
                 ? const [
-                    '100% offline gumagana ang Salag. Hayagang tinanggal ang android.permission.INTERNET sa mga release build, kaya teknikal na hindi kayang magpadala ng app ng iyong mga mensahe, video frame, o larawan sa internet.',
-                    'Walang Salag backend server, walang user account, walang ads, walang third-party tracker, at walang analytics telemetry.',
+                    'Offline-first gumagana ang Guardia. Lahat ng core scam check, Link X-Ray, SMS Guard, CallBlock, Web Guard DNS filtering, at Video Call Deepfake scan ay tumatakbo nang 100% lokal sa phone mo.',
+                    'Ginagamit lang ang internet kung ikaw mismo ang magda-download ng on-device AI brain (.litertlm) o pipili ng Cloud AI (Gemini) gamit ang sarili mong API key. Walang Guardia server, walang remote VPN server, walang account, walang ads, at walang telemetry.',
                   ]
                 : const [
-                    'Salag runs 100% offline. android.permission.INTERNET is explicitly removed from release builds, so the app cannot transmit your messages, call frames, or photos anywhere.',
-                    'There are no Salag servers, no accounts, no ads, no third-party trackers, and no analytics.',
+                    'Guardia is strictly offline-first. Core text scam checks, Link X-Ray, SMS Guard, CallBlock, Web Guard on-device DNS filtering, and Video Call Deepfake scans run 100% locally on your device.',
+                    'Internet access is used ONLY when you voluntarily download an on-device LiteRT-LM brain or explicitly opt into Cloud AI (Gemini) with your own API key. There are zero Guardia servers, zero remote VPN servers, no accounts, no ads, and no analytics.',
                   ],
           ),
         ),
         const SizedBox(height: 12),
         StaggeredBlurReveal(
-          index: 2,
+          index: 1,
           child: SurfaceCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -364,8 +459,8 @@ class InfoDocumentScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   isTl
-                      ? 'Hinihingi lang ng Salag ang mga permission para sa feature na pinili mong gamitin:'
-                      : 'Salag only requests permissions needed for features you choose to enable:',
+                      ? 'Hinihingi lang ng Guardia ang mga permission para sa feature na pinili mong gamitin:'
+                      : 'Guardia only requests permissions needed for features you choose to enable:',
                   style: AppTypography.bodySoft.copyWith(
                     fontSize: 14.5,
                     color: palette.inkSoft,
@@ -379,7 +474,8 @@ class InfoDocumentScreen extends StatelessWidget {
                   Text(
                     permissions[i].name,
                     style: AppTypography.monoSmall.copyWith(
-                      color: palette.brandDark,
+                      color:
+                          palette.isDark ? palette.brandLight : palette.brandDark,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -397,7 +493,7 @@ class InfoDocumentScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         StaggeredBlurReveal(
-          index: 3,
+          index: 2,
           child: _EditorialSectionCard(
             iconName: 'trash',
             title: isTl
@@ -405,35 +501,35 @@ class InfoDocumentScreen extends StatelessWidget {
                 : 'On-Device Storage & Deletion',
             paragraphs: isTl
                 ? const [
-                    'Ang scan history, mga setting ng app, at mga pinaliit na local face-scan preview ay nananatili lamang sa app-private storage ng Android.',
-                    'Puwede mong burahin lahat anumang oras gamit ang Clear Scan History sa Settings o sa pag-uninstall ng Salag, na tuluyang magbubura ng lahat ng naka-save na data.',
-                    'Kapag gumawa ka ng Warning Card para i-share sa pamilya, awtomatikong tinatanggal ng Salag ang personal na numero ng telepono at orihinal na text ng mensahe.',
+                    'Ang scan history, AI chat history, mga na-download na .litertlm AI brain, lokal na naka-save na API key/token, mga listahan ng CallBlock at Web Guard (at local blocked log), mga setting ng app, at mga pinaliit na local face-scan preview ay nananatili lamang sa app-private storage ng Android.',
+                    'Puwede mong burahin ang bawat isa anumang oras: gamitin ang Clear Chat sa Scam Check, Clear Log sa Web Guard, Delete Model o Clear Key sa Guardia AI Engine settings, Clear Scan History sa Settings, o Android Clear Storage / Uninstall upang tuluyang mabura ang lahat ng naka-save na data.',
+                    'Kapag gumawa ka ng Warning Card para i-share sa pamilya, awtomatikong tinatanggal ng Guardia ang personal na numero ng telepono at orihinal na text ng mensahe.',
                   ]
                 : const [
-                    'Scan history, app settings, and downscaled local face-scan previews stay strictly inside Android app-private storage.',
-                    'Using Clear Scan History in Settings immediately deletes saved scans and local preview files. Uninstalling Salag permanently removes all remaining app data.',
+                    'Scan history, AI chat history, downloaded .litertlm brains, locally saved API keys/tokens, CallBlock & Web Guard lists (and local blocked logs), app settings, and downscaled local face-scan previews stay strictly inside Android app-private storage.',
+                    'You can clear each anytime: use Clear Chat in Scam Check, Clear Log in Web Guard, Delete Model or Clear Key in Guardia AI Engine settings, Clear Scan History in Settings, or Android Clear Storage / Uninstall to permanently remove all app data.',
                     'Shareable Warning Cards strip personal phone numbers and raw message text so you can warn family without exposing private details.',
                   ],
           ),
         ),
         const SizedBox(height: 12),
         StaggeredBlurReveal(
-          index: 4,
+          index: 3,
           child: _EditorialSectionCard(
             iconName: 'external-link',
             title: isTl ? 'Mga Panlabas na Link' : 'External Links',
             paragraphs: isTl
                 ? const [
-                    'Ang pag-tap sa VirusTotal, website ng mga opisyal na ahensya, GitHub, email, o mga hotline ay magbubukas lamang ng iyong external browser, email app, o phone dialer kapag ikaw mismo ang nag-tap.',
+                    'Ang pag-tap sa Google Play Store updates, VirusTotal, website ng mga opisyal na ahensya, GitHub, email, o mga hotline ay magbubukas lamang ng iyong external app, browser, email app, o phone dialer kapag ikaw mismo ang nag-tap.',
                   ]
                 : const [
-                    'Tapping VirusTotal lookups, agency websites, GitHub, email, or official hotlines opens your phone’s external browser, email app, or dialer only when you tap them.',
+                    'Tapping Google Play Store update checks, VirusTotal lookups, agency websites, GitHub, email, or official hotlines opens your phone’s external Play Store app, browser, email app, or dialer only when you tap them.',
                   ],
           ),
         ),
         const SizedBox(height: 12),
         StaggeredBlurReveal(
-          index: 5,
+          index: 4,
           child: SurfaceCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -445,14 +541,27 @@ class InfoDocumentScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   isTl
-                      ? 'Para sa mga tanong tungkol sa privacy o seguridad ng Salag, makipag-ugnayan kay Raphael Dale Ogbac:'
-                      : 'For privacy or security questions about Salag, contact Raphael Dale Ogbac:',
+                      ? 'Para sa mga tanong tungkol sa privacy o seguridad ng Guardia, makipag-ugnayan kay Raphael Dale Ogbac:'
+                      : 'For privacy or security questions about Guardia, contact Raphael Dale Ogbac:',
                   style: AppTypography.bodySoft.copyWith(
                     fontSize: 14.5,
                     color: palette.inkSoft,
                   ),
                 ),
                 const SizedBox(height: 10),
+                _InlineLinkTile(
+                  iconName: 'globe',
+                  label: 'salag.vercel.app/privacy',
+                  onTap: () => _openOrCopy(
+                    context,
+                    url: 'https://salag.vercel.app/privacy',
+                    copyText: 'https://salag.vercel.app/privacy',
+                    copiedToast: isTl
+                        ? 'Nakopya ang link: salag.vercel.app/privacy'
+                        : 'Copied link: salag.vercel.app/privacy',
+                  ),
+                ),
+                const SizedBox(height: 8),
                 _InlineLinkTile(
                   iconName: 'message-square',
                   label: 'infotech.dale03@gmail.com',
@@ -482,19 +591,6 @@ class InfoDocumentScreen extends StatelessWidget {
       children: [
         StaggeredBlurReveal(
           index: 0,
-          child: _DocMetaHeader(
-            iconName: 'info',
-            headline: isTl
-                ? 'Malinaw at patas na mga tuntunin'
-                : 'Clear, fair open-source terms',
-            meta: isTl
-                ? 'Petsa ng Bisa: Disyembre 2026 · Bersyon 1.0.0 · MIT License'
-                : 'Effective Date: December 2026 · Version 1.0.0 · MIT License',
-          ),
-        ),
-        const SizedBox(height: 16),
-        StaggeredBlurReveal(
-          index: 1,
           child: _EditorialSectionCard(
             iconName: 'book-open',
             title: isTl
@@ -502,16 +598,16 @@ class InfoDocumentScreen extends StatelessWidget {
                 : 'Free & Open-Source Software',
             paragraphs: isTl
                 ? const [
-                    'Ang Salag ay libre at open-source na software sa ilalim ng MIT License. Ibinibigay ito nang libre nang walang ads, subscription, o nakatagong bayarin.',
+                    'Ang Guardia ay libre at open-source na software sa ilalim ng MIT License. Ibinibigay ito nang libre nang walang ads, subscription, o nakatagong bayarin.',
                   ]
                 : const [
-                    'Salag is free and open-source software released under the MIT License. It is provided free of charge with no ads, subscriptions, or paywalls.',
+                    'Guardia is free and open-source software released under the MIT License. It is provided free of charge with no ads, subscriptions, or paywalls.',
                   ],
           ),
         ),
         const SizedBox(height: 12),
         StaggeredBlurReveal(
-          index: 2,
+          index: 1,
           child: _EditorialSectionCard(
             iconName: 'alert-circle',
             title: isTl
@@ -519,18 +615,37 @@ class InfoDocumentScreen extends StatelessWidget {
                 : 'Informational Second Opinion Only',
             paragraphs: isTl
                 ? const [
-                    'Ang offline scam rules, Link X-Ray, at on-device deepfake models ay mga awtomatikong gabay na maaaring magkaroon ng false positive (pag-flag sa lehitimong text o totoong mukha) o false negative (hindi pagkahuli sa bagong modus o deepfake).',
-                    'Huwag kailanman gawing nag-iisang batayan ang Salag para sa mga desisyong pinansyal, paglipat ng pera, o emergency.',
+                    'Ang offline scam rules, Link X-Ray, AI chat, at on-device deepfake models ay mga awtomatikong gabay na maaaring magkaroon ng false positive (pag-flag sa lehitimong text o totoong mukha) o false negative (hindi pagkahuli sa bagong modus o deepfake).',
+                    'Huwag kailanman gawing nag-iisang batayan ang Guardia para sa mga desisyong pinansyal, paglipat ng pera, o emergency.',
                   ]
                 : const [
-                    'Salag’s scam rules, Link X-Ray heuristics, and on-device deepfake models can produce false positives or false negatives.',
-                    'Never rely on Salag as the sole basis for financial transactions, security decisions, or emergencies.',
+                    'Guardia’s scam rules, Link X-Ray heuristics, AI chat, and on-device deepfake models can produce false positives or false negatives.',
+                    'Never rely on Guardia as the sole basis for financial transactions, security decisions, or emergencies.',
                   ],
           ),
         ),
         const SizedBox(height: 12),
         StaggeredBlurReveal(
-          index: 3,
+          index: 2,
+          child: _EditorialSectionCard(
+            iconName: 'cpu-ai',
+            title: isTl
+                ? 'Mga Third-Party AI Model at Carrier SMS Charges'
+                : 'Third-Party AI Models & Carrier SMS Charges',
+            paragraphs: isTl
+                ? const [
+                    'Ang mga opsyonal na on-device AI model (tulad ng Gemma at Apache-2.0 Qwen) at ang opt-in BYOK Cloud Gemini mode ay saklaw ng kani-kanilang model license at ng Google Gemini API Terms.',
+                    'Kapag ginamit ang opsyonal na Default SMS App para magpadala ng outgoing SMS, maaaring magpataw ng karaniwang singil sa SMS ang iyong mobile carrier.',
+                  ]
+                : const [
+                    'Optional downloadable on-device AI models (such as Gemma and Apache-2.0 Qwen) and opt-in BYOK Cloud Gemini usage are subject to their respective model licenses and Google’s Gemini API Terms.',
+                    'Standard mobile carrier SMS charges may apply when sending outgoing SMS messages through the optional Default SMS feature.',
+                  ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        StaggeredBlurReveal(
+          index: 2,
           child: _EditorialSectionCard(
             iconName: 'shield-check',
             title: isTl ? 'Iyong Pananagutan' : 'Your Responsibility',
@@ -547,7 +662,7 @@ class InfoDocumentScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         StaggeredBlurReveal(
-          index: 4,
+          index: 3,
           child: _EditorialSectionCard(
             iconName: 'alert-triangle',
             title: isTl
@@ -555,18 +670,18 @@ class InfoDocumentScreen extends StatelessWidget {
                 : 'No Warranty & Limitation of Liability',
             paragraphs: isTl
                 ? const [
-                    'Alinsunod sa MIT License, ibinibigay ang Salag nang "AS IS", nang walang anumang garantiya, hayagan man o ipinahiwatig.',
+                    'Alinsunod sa MIT License, ibinibigay ang Guardia nang "AS IS", nang walang anumang garantiya, hayagan man o ipinahiwatig.',
                     'Hanggang sa pinapayagan ng batas, hindi mananagot ang gumawa o mga contributor sa anumang pagkawala ng pera, hindi nahuling scam, o pinsalang dulot ng paggamit ng app.',
                   ]
                 : const [
-                    'Salag is provided "AS IS" under the MIT License, without warranty of any kind, express or implied.',
+                    'Guardia is provided "AS IS" under the MIT License, without warranty of any kind, express or implied.',
                     'To the maximum extent permitted by law, the creator and contributors are not liable for any financial loss, missed scam, false alert, or damages arising from using the app.',
                   ],
           ),
         ),
         const SizedBox(height: 12),
         StaggeredBlurReveal(
-          index: 5,
+          index: 4,
           child: SurfaceCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -580,14 +695,27 @@ class InfoDocumentScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   isTl
-                      ? 'Maaaring ma-update ang rules, models, at mga tuntuning ito sa mga susunod na bersyon ng Salag. Para sa tanong, bug report, o source code:'
-                      : 'Rules, models, and these terms may be updated in future Salag releases. For support, scam reports, or source code:',
+                      ? 'Maaaring ma-update ang rules, models, at mga tuntuning ito sa mga susunod na bersyon ng Guardia. Para sa tanong, bug report, o source code:'
+                      : 'Rules, models, and these terms may be updated in future Guardia releases. For support, scam reports, or source code:',
                   style: AppTypography.bodySoft.copyWith(
                     fontSize: 14.5,
                     color: palette.inkSoft,
                   ),
                 ),
                 const SizedBox(height: 10),
+                _InlineLinkTile(
+                  iconName: 'globe',
+                  label: 'salag.vercel.app/privacy',
+                  onTap: () => _openOrCopy(
+                    context,
+                    url: 'https://salag.vercel.app/privacy',
+                    copyText: 'https://salag.vercel.app/privacy',
+                    copiedToast: isTl
+                        ? 'Nakopya ang link: salag.vercel.app/privacy'
+                        : 'Copied link: salag.vercel.app/privacy',
+                  ),
+                ),
+                const SizedBox(height: 8),
                 _InlineLinkTile(
                   iconName: 'message-square',
                   label: 'infotech.dale03@gmail.com',
@@ -602,15 +730,28 @@ class InfoDocumentScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 _InlineLinkTile(
-                  iconName: 'link',
-                  label: 'github.com/b0urbonn/hinto-muna',
+                  iconName: 'globe',
+                  label: 'salag.vercel.app/terms',
                   onTap: () => _openOrCopy(
                     context,
-                    url: 'https://github.com/b0urbonn/hinto-muna',
-                    copyText: 'https://github.com/b0urbonn/hinto-muna',
+                    url: 'https://salag.vercel.app/terms',
+                    copyText: 'https://salag.vercel.app/terms',
                     copiedToast: isTl
-                        ? 'Nakopya ang link: github.com/b0urbonn/hinto-muna'
-                        : 'Copied link: github.com/b0urbonn/hinto-muna',
+                        ? 'Nakopya ang link: salag.vercel.app/terms'
+                        : 'Copied link: salag.vercel.app/terms',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _InlineLinkTile(
+                  iconName: 'link',
+                  label: 'github.com/b0urbonn/salag',
+                  onTap: () => _openOrCopy(
+                    context,
+                    url: 'https://github.com/b0urbonn/salag',
+                    copyText: 'https://github.com/b0urbonn/salag',
+                    copiedToast: isTl
+                        ? 'Nakopya ang link: github.com/b0urbonn/salag'
+                        : 'Copied link: github.com/b0urbonn/salag',
                   ),
                 ),
               ],
@@ -618,133 +759,6 @@ class InfoDocumentScreen extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _InfoTopBar extends StatelessWidget {
-  const _InfoTopBar({
-    required this.title,
-    required this.backLabel,
-    required this.hapticsEnabled,
-  });
-
-  final String title;
-  final String backLabel;
-  final bool hapticsEnabled;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Row(
-            children: [
-              Tooltip(
-                message: backLabel,
-                child: SpringButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  haptic: hapticsEnabled,
-                  borderRadius: AppRadius.borderPill,
-                  semanticLabel: backLabel,
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: palette.line,
-                        width: palette.cardBorderWidth,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: PixelIcon(
-                      'arrow-right',
-                      size: 18,
-                      color: palette.ink,
-                      flipX: true,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.h2.copyWith(
-                    fontSize: 20,
-                    color: palette.ink,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DocMetaHeader extends StatelessWidget {
-  const _DocMetaHeader({
-    required this.iconName,
-    required this.headline,
-    required this.meta,
-  });
-
-  final String iconName;
-  final String headline;
-  final String meta;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return SurfaceCard(
-      color: palette.brandTint,
-      borderColor: palette.brandBorder,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: AppRadius.borderSm,
-              border: Border.all(
-                color: palette.brandBorder,
-                width: palette.cardBorderWidth,
-              ),
-            ),
-            alignment: Alignment.center,
-            child: PixelIcon(iconName, size: 18, color: palette.brand),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  headline,
-                  style: AppTypography.title.copyWith(color: palette.ink),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  meta,
-                  style: AppTypography.meta.copyWith(color: palette.inkSoft),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -769,15 +783,11 @@ class _GuideFeatureCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: palette.brandTint,
-              borderRadius: AppRadius.borderSm,
-            ),
-            alignment: Alignment.center,
-            child: PixelIcon(iconName, size: 18, color: palette.brand),
+          TintedIconBadge(
+            iconName: iconName,
+            size: 36,
+            radius: 10,
+            tone: GuardiaTone.brand,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -787,7 +797,8 @@ class _GuideFeatureCard extends StatelessWidget {
                 Text(
                   stepNumber,
                   style: AppTypography.monoSmall.copyWith(
-                    color: palette.brandDark,
+                    color:
+                        palette.isDark ? palette.brandLight : palette.brandDark,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -862,20 +873,16 @@ class _SectionCardHeader extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: palette.brandTint,
-            borderRadius: const BorderRadius.all(Radius.circular(8.5)),
-          ),
-          alignment: Alignment.center,
-          child: PixelIcon(iconName, size: 15, color: palette.brand),
+        TintedIconBadge(
+          iconName: iconName,
+          size: 32,
+          radius: 9,
+          tone: GuardiaTone.brand,
         ),
         const SizedBox(width: 10),
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.only(top: 3),
+            padding: const EdgeInsets.only(top: 4),
             child: Text(
               title,
               style: AppTypography.title.copyWith(color: palette.ink),
@@ -905,7 +912,7 @@ class _InlineLinkTile extends StatelessWidget {
       button: true,
       label: label,
       child: Material(
-        color: palette.tint,
+        color: palette.surfaceMuted,
         borderRadius: AppRadius.borderSm,
         child: InkWell(
           borderRadius: AppRadius.borderSm,

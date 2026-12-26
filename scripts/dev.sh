@@ -6,9 +6,9 @@ cd "$ROOT_DIR"
 
 export PATH="/opt/homebrew/bin:$PATH"
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}"
-export ANDROID_HOME="${ANDROID_HOME:-/Users/b0urbon/Library/Android/sdk}"
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
-export GRADLE_USER_HOME="${GRADLE_USER_HOME:-/Users/b0urbon/.gradle-local}"
+export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle-local}"
 mkdir -p "$GRADLE_USER_HOME"
 
 cmd="${1:-run}"
@@ -62,13 +62,22 @@ case "$cmd" in
       adb install -r "$APK"
     fi
     ;;
+  bundle)
+    flutter analyze
+    flutter test
+    flutter build appbundle --release
+    AAB="$ROOT_DIR/build/app/outputs/bundle/release/app-release.aab"
+    echo "=== Release App Bundle Built ==="
+    ls -lh "$AAB"
+    ;;
   *)
-    echo "Usage: ./scripts/dev.sh [emu|run|mirror|test|apk]"
+    echo "Usage: ./scripts/dev.sh [emu|run|mirror|test|apk|bundle]"
     echo "  emu    - Boot virtual Android phone (HintoMuna_Phone) + live Flutter Hot Reload"
     echo "  run    - Live Flutter Hot Reload on connected phone"
     echo "  mirror - Open scrcpy phone mirror + live Flutter Hot Reload"
     echo "  test   - Run flutter analyze + flutter test"
-    echo "  apk    - Build arm64 release APK, verify 0 permissions, and install if phone attached"
+    echo "  apk    - Build arm64 release APK, verify permissions, and install if phone attached"
+    echo "  bundle - Build signed Google Play App Bundle (.aab)"
     exit 1
     ;;
 esac

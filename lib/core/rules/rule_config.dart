@@ -66,7 +66,8 @@ class BrandDomainInfo {
   String get primaryDomain =>
       officialDomains.isNotEmpty ? officialDomains.first : '';
 
-  bool get isFinancial => category == 'ewallet' || category == 'bank';
+  bool get isFinancial =>
+      category == 'ewallet' || category == 'bank' || category == 'crypto';
 
   factory BrandDomainInfo.fromJson(String key, Map<String, dynamic> json) {
     List<String> readStrings(String field) {
@@ -105,6 +106,7 @@ class ScamRulesConfig {
     required this.brandDomains,
     required this.shorteners,
     required this.offPlatformRedirectHosts,
+    this.abusedFreeHosts = const {},
     required this.suspiciousTlds,
     required this.rulesById,
     required this.ruleOrder,
@@ -115,6 +117,7 @@ class ScamRulesConfig {
   final Map<String, BrandDomainInfo> brandDomains;
   final Set<String> shorteners;
   final Set<String> offPlatformRedirectHosts;
+  final Set<String> abusedFreeHosts;
   final Set<String> suspiciousTlds;
   final Map<String, RuleDefinition> rulesById;
   final Map<String, int> ruleOrder;
@@ -182,6 +185,7 @@ class ScamRulesConfig {
       offPlatformRedirectHosts: Set.unmodifiable(
         readLowerSet('offplatform_redirect_hosts'),
       ),
+      abusedFreeHosts: Set.unmodifiable(readLowerSet('abused_free_hosts')),
       suspiciousTlds: Set.unmodifiable(normalizedTlds),
       rulesById: Map.unmodifiable(rulesById),
       ruleOrder: Map.unmodifiable(ruleOrder),

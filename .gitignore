@@ -56,3 +56,6 @@ website/.vercel
 
 # Widget Preview related
 .widget_preview/
+
+# Local release handoff bundles (large .aab / .apk deliverables)
+/release/

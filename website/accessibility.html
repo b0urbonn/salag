@@ -3,10 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Accessibility Statement — Salag</title>
-  <meta name="description" content="Accessibility features and WCAG 2.1 AA / EN 301 549 commitment for Salag Android app and website." />
-  <meta name="theme-color" content="#0C7762" />
-  <link rel="icon" type="image/svg+xml" href="/assets/brand/salag_squircle.svg" />
+  <title>Accessibility Statement — Guardia</title>
+  <meta name="description" content="Accessibility features and WCAG 2.1 AA / EN 301 549 commitment for Guardia v1.2.0 Android app and companion website." />
+  <meta name="theme-color" content="#F6F5F2" />
+  <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
+  <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://salag.vercel.app/accessibility" />
+  <meta property="og:title" content="Accessibility Statement — Guardia" />
+  <meta property="og:description" content="WCAG 2.1 AA / EN 301 549 accessibility features in Guardia v1.2.0 including Big-Text Aa+, 200% font scaling, and 4 Carbon themes." />
+  <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
+  <link rel="canonical" href="https://salag.vercel.app/accessibility" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -17,11 +24,12 @@
 
   <header class="site-header">
     <div class="nav-shell">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="32" height="32" /><span>Salag</span></a>
+      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.2</span></a>
       <nav class="nav-links" aria-label="Primary navigation">
         <a class="nav-link" href="/">Home</a>
+        <a class="nav-link" href="/testers">Closed Beta</a>
+        <a class="nav-link" href="/changelog">Changelog</a>
         <a class="nav-link" href="/privacy">Privacy</a>
-        <a class="nav-link" href="/terms">Terms</a>
         <a class="nav-link" href="/support">Support</a>
       </nav>
       <div class="nav-actions">
@@ -36,18 +44,21 @@
   <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
   <aside id="mobile-drawer" class="mobile-drawer" aria-label="Mobile menu" aria-hidden="true">
     <div class="drawer-header">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="28" height="28" /><span>Salag</span></a>
+      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="28" height="28" /><span>Guardia</span></a>
       <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="Close menu">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
       </button>
     </div>
-    <nav class="drawer-nav">
+    <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
+      <a href="/testers">Join Closed Beta (PH)</a>
+      <a href="/changelog">Changelog (v1.2.0)</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/terms">Terms &amp; Conditions</a>
       <a href="/support">Support &amp; Hotlines</a>
       <a href="/accessibility" aria-current="page">Accessibility</a>
       <a href="/delete-data">Data Deletion</a>
+      <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">Source on GitHub &nearr;</a>
     </nav>
     <div class="drawer-footer">Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">Raphael Dale Ogbac</a>.</div>
   </aside>
@@ -57,7 +68,7 @@
       <div class="container-narrow">
         <span class="eyebrow">Accessibility</span>
         <h1>Designed for every generation — including seniors.</h1>
-        <p class="doc-meta">Standard Target: <strong>WCAG 2.1 AA / EN 301 549</strong> · Last Reviewed: <strong>December 24, 2026</strong></p>
+        <p class="doc-meta">App: <strong>Guardia v1.2.0</strong> &middot; Standard Target: <strong>WCAG 2.1 AA / EN 301 549</strong> &middot; Last Reviewed: <strong>December 26, 2026</strong></p>
       </div>
     </section>
 
@@ -65,17 +76,17 @@
       <article class="doc-card">
         <h2>Built-In Android Accessibility Features</h2>
         <ul>
-          <li><strong>Big-Text Mode (<span class="mono">Aa+</span>) &amp; 200% OS Font Scaling:</strong> Tested continuously in automated widget tests up to 200% Android system font scaling without clipping or overflow across Check, Messages, Call Guard, History, Learn, and Settings.</li>
-          <li><strong>High-Contrast Daylight Theme:</strong> Dedicated <em>High Contrast</em> palette featuring crisp dark borders, maximum ink contrast, and non-color-only risk indicators (text labels + icons + numeric scores).</li>
-          <li><strong>TalkBack &amp; Screen Readers:</strong> Interactive controls, icon buttons, risk meters, and navigation tabs expose descriptive semantic labels.</li>
-          <li><strong>Reduced Motion Support:</strong> Respects Android's <em>Remove animations</em> setting and includes an in-app toggle to disable scan animations.</li>
-          <li><strong>Bilingual Plain Language:</strong> Instant live switching between clear English and Taglish so parents and grandparents can read scam explanations effortlessly.</li>
+          <li><strong>Big-Text Mode (<span class="mono">Aa+</span>) &amp; 200% OS Font Scaling:</strong> Continuously verified up to 200% Android system font scaling without clipping or overflow across all 5 Guardia tabs (<span class="mono">Home</span>, <span class="mono">Scam Check</span>, <span class="mono">Deepfake</span>, <span class="mono">SMS</span>, <span class="mono">Calls</span>), History, Learn, and Settings.</li>
+          <li><strong>4 Carbon Minimal Themes (Including High Contrast):</strong> Choose between Light Carbon Minimal, Warm Editorial Ivory, Stealth OLED Dark, and High Contrast Daylight — featuring crisp 1.5px structural borders, maximum ink contrast, and non-color-only risk verdicts (explicit text labels, distinct icons, and numeric scores).</li>
+          <li><strong>TalkBack &amp; Screen Readers:</strong> Interactive controls, 5-tab navigation items, risk meters, CallBlock toggles, and AI chat actions expose descriptive semantic labels.</li>
+          <li><strong>Reduced Motion Support:</strong> Respects Android&rsquo;s <em>Remove animations</em> setting (and <span class="mono">prefers-reduced-motion</span> on this website) alongside an in-app toggle to disable scan motion.</li>
+          <li><strong>Bilingual Plain Language:</strong> Instant live switching between clear English and Taglish so parents and grandparents can understand scam red flags without jargon.</li>
         </ul>
       </article>
 
       <article class="doc-card">
         <h2>Feedback &amp; Improvements</h2>
-        <p>If you encounter any accessibility barrier in Salag or on this website, please email <a href="mailto:infotech.dale03@gmail.com"><strong>infotech.dale03@gmail.com</strong></a> with your device model and description so we can fix it promptly.</p>
+        <p>If you encounter any accessibility barrier in Guardia or on this website, please email <a href="mailto:infotech.dale03@gmail.com"><strong>infotech.dale03@gmail.com</strong></a> with your device model and description so we can fix it promptly.</p>
       </article>
     </section>
   </main>
@@ -83,8 +94,8 @@
   <footer class="site-footer">
     <div class="container">
       <div class="footer-bottom" style="border-top:0;padding-top:0;">
-        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> · <a href="/">Home</a> · <a href="/privacy">Privacy Policy</a> · <a href="/support">Support</a></span>
-        <span class="mono" style="font-size:12px;">WCAG 2.1 AA · ph.pixel6.hinto_muna</span>
+        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> &middot; <a href="mailto:infotech.dale03@gmail.com">infotech.dale03@gmail.com</a> &middot; <a href="https://www.facebook.com/deyllee" target="_blank" rel="noopener noreferrer">Facebook</a> &middot; MIT Open Source</span>
+        <span class="mono" style="font-size:12px;">Package: ph.pixel6.hinto_muna &middot; Zero Cookies</span>
       </div>
     </div>
   </footer>

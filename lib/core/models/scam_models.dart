@@ -250,9 +250,9 @@ class WarningCardPayload {
     }
 
     final headline = switch (result.riskLevel) {
-      RiskLevel.high => 'Salag: May red flags ang text na ito',
-      RiskLevel.medium => 'Salag: May kahina-hinala sa text na ito',
-      RiskLevel.low => 'Salag: Paalala bago mag-click o magbayad',
+      RiskLevel.high => 'Guardia: May red flags ang text na ito',
+      RiskLevel.medium => 'Guardia: May kahina-hinala sa text na ito',
+      RiskLevel.low => 'Guardia: Paalala bago mag-click o magbayad',
     };
 
     final bullets = topLabels.isNotEmpty
@@ -272,7 +272,7 @@ class WarningCardPayload {
       secondaryAction:
           'I-verify muna sa opisyal na app o hotline bago mag-reply o magbayad.',
       footerNotice:
-          'Walang personal data sa card na ito · Checked offline gamit ang Salag',
+          'Walang personal data sa card na ito · Checked offline gamit ang Guardia',
     );
   }
 }
@@ -287,7 +287,6 @@ class SampleScamItem {
     required this.message,
     required this.lessonTaglish,
     required this.iconName,
-    this.isQuickChip = false,
   });
 
   final String id;
@@ -297,7 +296,6 @@ class SampleScamItem {
   final String message;
   final String lessonTaglish;
   final String iconName;
-  final bool isQuickChip;
 }
 
 @immutable
@@ -362,13 +360,13 @@ enum AppThemeId {
   String get subtitleTaglish {
     switch (this) {
       case AppThemeId.sage:
-        return 'Clean sage & safety teal';
+        return 'Matte carbon & warm paper';
       case AppThemeId.manila:
-        return 'Warm paper & terracotta';
+        return 'Warm ivory & espresso ink';
       case AppThemeId.gabi:
-        return 'Sleek midnight dark mode';
+        return 'Stealth pitch-black OLED';
       case AppThemeId.araw:
-        return 'Extra crisp for seniors';
+        return 'High-contrast pure black & white';
     }
   }
 
@@ -390,9 +388,13 @@ class AppSettings {
     this.hapticsEnabled = true,
     this.scanAnimationEnabled = true,
     this.showMascot = true,
+    this.nickname = '',
     this.quizBestStreak = 0,
     this.quizTotalAnswered = 0,
     this.quizTotalCorrect = 0,
+    this.streakDays = 0,
+    this.lastOpenDate = '',
+    this.openDates = const [],
   });
 
   final bool bigTextMode;
@@ -402,9 +404,13 @@ class AppSettings {
   final bool hapticsEnabled;
   final bool scanAnimationEnabled;
   final bool showMascot;
+  final String nickname;
   final int quizBestStreak;
   final int quizTotalAnswered;
   final int quizTotalCorrect;
+  final int streakDays;
+  final String lastOpenDate;
+  final List<String> openDates;
 
   AppSettings copyWith({
     bool? bigTextMode,
@@ -414,9 +420,13 @@ class AppSettings {
     bool? hapticsEnabled,
     bool? scanAnimationEnabled,
     bool? showMascot,
+    String? nickname,
     int? quizBestStreak,
     int? quizTotalAnswered,
     int? quizTotalCorrect,
+    int? streakDays,
+    String? lastOpenDate,
+    List<String>? openDates,
   }) {
     return AppSettings(
       bigTextMode: bigTextMode ?? this.bigTextMode,
@@ -426,9 +436,13 @@ class AppSettings {
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       scanAnimationEnabled: scanAnimationEnabled ?? this.scanAnimationEnabled,
       showMascot: showMascot ?? this.showMascot,
+      nickname: nickname ?? this.nickname,
       quizBestStreak: quizBestStreak ?? this.quizBestStreak,
       quizTotalAnswered: quizTotalAnswered ?? this.quizTotalAnswered,
       quizTotalCorrect: quizTotalCorrect ?? this.quizTotalCorrect,
+      streakDays: streakDays ?? this.streakDays,
+      lastOpenDate: lastOpenDate ?? this.lastOpenDate,
+      openDates: openDates ?? this.openDates,
     );
   }
 
@@ -440,9 +454,13 @@ class AppSettings {
         'hapticsEnabled': hapticsEnabled,
         'scanAnimationEnabled': scanAnimationEnabled,
         'showMascot': showMascot,
+        'nickname': nickname,
         'quizBestStreak': quizBestStreak,
         'quizTotalAnswered': quizTotalAnswered,
         'quizTotalCorrect': quizTotalCorrect,
+        'streakDays': streakDays,
+        'lastOpenDate': lastOpenDate,
+        'openDates': openDates,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -454,9 +472,15 @@ class AppSettings {
       hapticsEnabled: json['hapticsEnabled'] as bool? ?? true,
       scanAnimationEnabled: json['scanAnimationEnabled'] as bool? ?? true,
       showMascot: json['showMascot'] as bool? ?? true,
+      nickname: (json['nickname'] as String?) ?? '',
       quizBestStreak: (json['quizBestStreak'] as num?)?.toInt() ?? 0,
       quizTotalAnswered: (json['quizTotalAnswered'] as num?)?.toInt() ?? 0,
       quizTotalCorrect: (json['quizTotalCorrect'] as num?)?.toInt() ?? 0,
+      streakDays: (json['streakDays'] as num?)?.toInt() ?? 0,
+      lastOpenDate: (json['lastOpenDate'] as String?) ?? '',
+      openDates:
+          (json['openDates'] as List?)?.whereType<String>().toList() ??
+              const [],
     );
   }
 }

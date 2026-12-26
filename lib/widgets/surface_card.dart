@@ -2,9 +2,10 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/app_tokens.dart';
 
-/// Clean elevated surface card. Uses pure canvas-vs-surface contrast + whisper
-/// shadow on Light/Warm themes (no clunky borders everywhere), and crisp
-/// structural borders on Dark and High-Contrast themes.
+/// Clean elevated surface card with crisp Apple/Linear tonal discipline:
+/// pure white/elevated surface over tinted canvas, whisper shadow, and a
+/// subtle `0.75px` hairline on Light/Warm themes (upgraded to crisp `1px`/`1.5px`
+/// structural borders on Dark and High-Contrast themes).
 class SurfaceCard extends StatelessWidget {
   const SurfaceCard({
     super.key,
@@ -16,6 +17,9 @@ class SurfaceCard extends StatelessWidget {
     this.borderWidth,
     this.shadows,
     this.noBorder = false,
+    this.gradient,
+    this.elevated = false,
+    this.accentTopBorder,
   });
 
   final Widget child;
@@ -27,26 +31,65 @@ class SurfaceCard extends StatelessWidget {
   final List<BoxShadow>? shadows;
   final bool noBorder;
 
+  /// Optional gradient fill (e.g. `palette.brandHeroGradient`). Overrides [color].
+  final Gradient? gradient;
+
+  /// Uses [AppPalette.elevatedShadows] instead of whisper [AppPalette.cardShadows]
+  /// when [shadows] is not explicitly supplied.
+  final bool elevated;
+
+  /// Optional semantic accent color. Rendered cleanly as a restrained `1px`
+  /// tinted hairline border (when [borderColor] is unset) rather than a heavy
+  /// top stripe.
+  final Color? accentTopBorder;
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final Color? effectiveBorder = noBorder
-        ? null
-        : (borderColor ?? (palette.showDefaultCardBorder ? palette.line : null));
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+
+    final Color? effectiveBorder;
+    final double effectiveBorderWidth;
+    if (noBorder) {
+      effectiveBorder = null;
+      effectiveBorderWidth = 0;
+    } else if (borderColor != null) {
+      effectiveBorder = borderColor;
+      effectiveBorderWidth = borderWidth ?? palette.cardBorderWidth;
+    } else if (accentTopBorder != null) {
+      effectiveBorder = accentTopBorder!.withValues(
+        alpha: palette.isDark ? 0.34 : 0.24,
+      );
+      effectiveBorderWidth = borderWidth ??
+          (palette.showDefaultCardBorder ? palette.cardBorderWidth : 1.0);
+    } else if (palette.showDefaultCardBorder) {
+      effectiveBorder = palette.line;
+      effectiveBorderWidth = borderWidth ?? palette.cardBorderWidth;
+    } else if (gradient == null) {
+      effectiveBorder = palette.line.withValues(alpha: 0.75);
+      effectiveBorderWidth = borderWidth ?? 0.75;
+    } else {
+      effectiveBorder = null;
+      effectiveBorderWidth = 0;
+    }
+
+    final effectiveShadows = shadows ??
+        (elevated ? palette.elevatedShadows : palette.cardShadows);
 
     return AnimatedContainer(
-      duration: AppDurations.selection,
+      duration: disableAnimations ? Duration.zero : AppDurations.selection,
       curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
-        color: color ?? palette.surface,
+        color: gradient == null ? (color ?? palette.surface) : null,
+        gradient: gradient,
         borderRadius: BorderRadius.circular(radius),
         border: effectiveBorder == null
             ? null
             : Border.all(
                 color: effectiveBorder,
-                width: borderWidth ?? palette.cardBorderWidth,
+                width: effectiveBorderWidth,
               ),
-        boxShadow: shadows ?? palette.cardShadows,
+        boxShadow: effectiveShadows,
       ),
       padding: padding,
       child: child,

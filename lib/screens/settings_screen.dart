@@ -4,40 +4,67 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/data/app_changelog.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/models/call_block_models.dart';
 import '../core/models/scam_models.dart';
+import '../core/models/web_guard_models.dart';
 import '../core/platform/android_bridge.dart';
+import '../core/storage/local_store.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/confirm_modal.dart';
 import '../widgets/floating_pill_nav.dart';
 import '../widgets/pixel_icon.dart';
+import '../widgets/prominent_disclosure_dialog.dart';
+import '../widgets/guardia_ui_kit.dart';
+import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
+import 'changelog_screen.dart';
 import 'directory_hotlines_screen.dart';
 import 'info_document_screen.dart';
 
-/// Dedicated Settings Screen (`Tab 4: Settings`) organized into 5 clean
-/// Apple-style inset-grouped sections: Protection, Appearance, Preferences,
-/// Data & Guide, and Help, Legal & About.
+/// Dedicated Settings Screen (`Tab 4: Settings`) opening with a sleek compact
+/// [GuardiaHeroCanopy] brand header followed by 5 Apple-style inset-grouped
+/// sections: Protection, Appearance (with 4 micro-UI theme swatches),
+/// Preferences, Data & Guide, and Help, Legal & About.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.settings,
     required this.history,
     this.callGuardHistory = const [],
+    this.rulesVersion,
     required this.onUpdateSettings,
     required this.onClearHistory,
     required this.onReplayOnboarding,
     required this.androidBridge,
+    this.store,
+    this.aiEngineLabel = 'Offline',
+    this.onOpenChat,
+    this.onOpenLearn,
+    this.onOpenWebGuard,
+    this.webGuardActive,
+    this.webGuardBlockedCount = 0,
+    this.showBackButton = false,
   });
 
   final AppSettings settings;
   final List<AnalysisResult> history;
   final List<CallGuardHistoryEntry> callGuardHistory;
+  final String? rulesVersion;
   final ValueChanged<AppSettings> onUpdateSettings;
   final VoidCallback onClearHistory;
   final VoidCallback onReplayOnboarding;
   final AndroidBridge androidBridge;
+  final LocalStore? store;
+  final String aiEngineLabel;
+  final VoidCallback? onOpenChat;
+  final VoidCallback? onOpenLearn;
+  final VoidCallback? onOpenWebGuard;
+  final bool? webGuardActive;
+  final int webGuardBlockedCount;
+  final bool showBackButton;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -45,11 +72,13 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen>
     with WidgetsBindingObserver {
-  static const String _appVersion = 'v1.0.0';
-  static const String _rulesVersion = 'v1.0.0';
+  String get _effectiveRulesVersion =>
+      widget.rulesVersion ?? AppReleaseInfo.bundledRulesVersion;
 
   SmsGuardStatus _smsStatus = const SmsGuardStatus();
   CallGuardStatus _callGuardStatus = const CallGuardStatus();
+  CallScreeningStatus _callScreeningStatus = const CallScreeningStatus();
+  WebGuardStatus _webGuardStatus = const WebGuardStatus();
 
   @override
   void initState() {
@@ -80,27 +109,81 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _loadStatuses() async {
+    unawaited(_loadWebGuardStatus());
     final results = await Future.wait<Object>([
       widget.androidBridge.getSmsStatus(),
       widget.androidBridge.getCallGuardStatus(),
+      widget.androidBridge.getCallScreeningStatus(),
     ]);
     if (!mounted) return;
     setState(() {
       _smsStatus = results[0] as SmsGuardStatus;
       _callGuardStatus = results[1] as CallGuardStatus;
+      _callScreeningStatus = results[2] as CallScreeningStatus;
     });
+  }
+
+  Future<void> _loadWebGuardStatus() async {
+    final wgStatus = await widget.androidBridge.getWebGuardStatus();
+    if (!mounted) return;
+    setState(() => _webGuardStatus = wgStatus);
+  }
+
+  Future<void> _requestCallScreeningRole() async {
+    _hapticLight();
+    final updated = await widget.androidBridge.requestCallScreeningRole();
+    if (!mounted) return;
+    setState(() => _callScreeningStatus = updated);
+    if (updated.isDefaultScreening) {
+      final store = widget.store;
+      if (store != null) {
+        final results = await Future.wait<Object>([
+          store.loadCallBlockSettings(),
+          store.loadCallBlocklist(),
+          store.loadApprovedCallers(),
+        ]);
+        if (!mounted) return;
+        await widget.androidBridge.syncCallBlockConfig(
+          settings: results[0] as CallBlockSettings,
+          blocklist:
+              List<CallRuleNumber>.of(results[1] as List<CallRuleNumber>),
+          approved:
+              List<CallRuleNumber>.of(results[2] as List<CallRuleNumber>),
+        );
+      }
+    }
   }
 
   Future<void> _requestSmsPermissions() async {
     _hapticLight();
+    if (!_smsStatus.isDefaultSms) {
+      await _requestDefaultSmsRole();
+      return;
+    }
     final updated = await widget.androidBridge.requestSmsPermissions();
     if (mounted) setState(() => _smsStatus = updated);
   }
 
   Future<void> _requestDefaultSmsRole() async {
     _hapticLight();
-    final updated = await widget.androidBridge.requestDefaultSmsRole();
-    if (mounted) setState(() => _smsStatus = updated);
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    if (!_smsStatus.isDefaultSms) {
+      final consented = await showProminentDisclosureDialog(
+        context: context,
+        isTaglish: isTl,
+      );
+      if (!consented || !mounted) return;
+    }
+    var updated = await widget.androidBridge.requestDefaultSmsRole();
+    if (!mounted) return;
+    if (updated.isDefaultSms &&
+        (!updated.hasSmsPermissions ||
+            !updated.hasNotificationPermission ||
+            !updated.hasContactsPermission)) {
+      updated = await widget.androidBridge.requestSmsPermissions();
+      if (!mounted) return;
+    }
+    setState(() => _smsStatus = updated);
   }
 
   Future<void> _toggleAutoAlert(bool next) async {
@@ -167,9 +250,52 @@ class _SettingsScreenState extends State<SettingsScreen>
     widget.onUpdateSettings(widget.settings.copyWith(hapticsEnabled: next));
   }
 
-  void _toggleMascot(bool next) {
-    _hapticSelection();
-    widget.onUpdateSettings(widget.settings.copyWith(showMascot: next));
+  Future<void> _promptNickname() async {
+    _hapticLight();
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    final controller =
+        TextEditingController(text: widget.settings.nickname);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        final dialogPalette = dialogContext.palette;
+        return AlertDialog(
+          backgroundColor: dialogPalette.surface,
+          title: Text(
+            isTl ? 'Palayaw' : 'Nickname',
+            style: AppTypography.title.copyWith(color: dialogPalette.ink),
+          ),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLength: 24,
+            textCapitalization: TextCapitalization.words,
+            decoration: InputDecoration(
+              hintText: isTl ? 'hal. Juan' : 'e.g. Juan',
+              isDense: true,
+            ),
+            onSubmitted: (value) =>
+                Navigator.of(dialogContext).pop(value),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(isTl ? 'Kanselahin' : 'Cancel'),
+            ),
+            FilledButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(controller.text),
+              child: Text(isTl ? 'I-save' : 'Save'),
+            ),
+          ],
+        );
+      },
+    );
+    controller.dispose();
+    if (result == null || !mounted) return;
+    final trimmed = result.trim();
+    if (trimmed == widget.settings.nickname.trim()) return;
+    widget.onUpdateSettings(widget.settings.copyWith(nickname: trimmed));
   }
 
   void _openDirectoryHotlines() {
@@ -182,6 +308,40 @@ class _SettingsScreenState extends State<SettingsScreen>
           return DirectoryHotlinesScreen(
             settings: widget.settings,
             androidBridge: widget.androidBridge,
+          );
+        },
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (MediaQuery.disableAnimationsOf(context)) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.03),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _openChangelog() {
+    _hapticSelection();
+    Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        transitionDuration: AppDurations.pageTransition,
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return ChangelogScreen(
+            settings: widget.settings,
+            androidBridge: widget.androidBridge,
+            rulesVersion: _effectiveRulesVersion,
           );
         },
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -293,22 +453,124 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
   }
 
+  void _showContactSheet(bool isTl) {
+    _hapticSelection();
+    const email = 'infotech.dale03@gmail.com';
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.palette.surface,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final palette = sheetContext.palette;
+        Widget action(String iconName, String label, String subject) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Material(
+              color: palette.tint,
+              borderRadius: AppRadius.borderLg,
+              child: InkWell(
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _openExternalLink(
+                    'mailto:$email?subject=${Uri.encodeComponent(subject)}',
+                    fallbackCopyText: email,
+                    fallbackToast: isTl
+                        ? 'Nakopya ang email: $email'
+                        : 'Copied email: $email',
+                  );
+                },
+                borderRadius: AppRadius.borderLg,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    children: [
+                      PixelIcon(iconName, size: 18, color: palette.ink),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: AppTypography.label.copyWith(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette.ink,
+                          ),
+                        ),
+                      ),
+                      PixelIcon(
+                        'chevron-right',
+                        size: 15,
+                        color: palette.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  isTl ? 'Makipag-ugnayan' : 'Get in touch',
+                  style: AppTypography.title.copyWith(color: palette.ink),
+                ),
+                const SizedBox(height: 12),
+                action(
+                  'alert-triangle',
+                  isTl ? 'I-report ang Bug' : 'Report a Bug',
+                  'Guardia Bug Report',
+                ),
+                action(
+                  'sparkles',
+                  isTl ? 'Humiling ng Feature' : 'Request a Feature',
+                  'Guardia Feature Request',
+                ),
+                action(
+                  'message-square',
+                  isTl ? 'Mag-message' : 'Send a Message',
+                  'Guardia',
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _statusPill(
     AppPalette palette, {
     required String label,
     required bool active,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
       decoration: BoxDecoration(
-        color: active ? palette.brandTint : palette.tint,
+        color: active ? palette.brandTint : palette.surfaceMuted,
         borderRadius: AppRadius.borderPill,
+        border: active && palette.showDefaultCardBorder
+            ? Border.all(
+                color: palette.brandBorder,
+                width: palette.cardBorderWidth,
+              )
+            : null,
       ),
       child: Text(
         label,
         style: AppTypography.label.copyWith(
           fontSize: 12,
-          color: active ? palette.brandDark : palette.ink,
+          color: active
+              ? (palette.isDark ? palette.brandLight : palette.brandDark)
+              : palette.ink,
         ),
       ),
     );
@@ -325,525 +587,719 @@ class _SettingsScreenState extends State<SettingsScreen>
         ? (hasHistory ? '$historyCount naka-save' : 'Wala')
         : (hasHistory ? '$historyCount saved' : 'Empty');
 
-    return SafeArea(
-      bottom: false,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          14,
-          16,
-          FloatingPillNav.bottomClearance(context),
-        ),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Header
-                StaggeredBlurReveal(
-                  index: 0,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
-                      strings.settingsTitle,
-                      style: AppTypography.h1.copyWith(color: palette.ink),
+    final Widget scrollContent = SingleChildScrollView(
+      padding: EdgeInsets.only(
+        bottom: widget.showBackButton
+            ? 36
+            : FloatingPillNav.bottomClearance(context),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Compact Brand Canopy Header (with circular glass back button when pushed)
+          GuardiaHeroCanopy(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 26),
+            bottomRadius: 24,
+            radarCenter: const Alignment(0.88, -0.25),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        if (widget.showBackButton) ...[
+                          Tooltip(
+                            message: strings.back,
+                            child: SpringButton(
+                              onPressed: () => Navigator.of(context).maybePop(),
+                              haptic: widget.settings.hapticsEnabled,
+                              borderRadius: AppRadius.borderPill,
+                              semanticLabel: strings.back,
+                              child: Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: GuardiaHeroCanopy.glassFill,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: GuardiaHeroCanopy.glassBorder,
+                                    width: 0.75,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: const PixelIcon(
+                                  'arrow-right',
+                                  size: 18,
+                                  color: GuardiaHeroCanopy.ink,
+                                  flipX: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                        ] else ...[
+                          const GuardiaBrandMark(),
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          child: Text(
+                            strings.settingsTitle,
+                            style: AppTypography.h1.copyWith(
+                              color: GuardiaHeroCanopy.ink,
+                            ),
+                          ),
+                        ),
+                        if (widget.showBackButton) ...[
+                          const SizedBox(width: 8),
+                          const GuardiaBrandMark(size: 28),
+                        ],
+                      ],
                     ),
-                  ),
-                ),
-                const SizedBox(height: 22),
-
-                // 1. PROTECTION (SMS & CALL GUARD)
-                StaggeredBlurReveal(
-                  index: 1,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const _SectionEyebrow('PROTECTION'),
-                      SurfaceCard(
-                        padding: EdgeInsets.zero,
-                        child: ClipRRect(
-                          borderRadius: AppRadius.borderLg,
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: Column(
-                              children: [
-                                _SettingsActionRow(
-                                  iconName: 'message-square',
-                                  iconColor: palette.brand,
-                                  iconBgColor: palette.brandTint,
-                                  title: 'Default SMS App',
-                                  subtitle: _smsStatus.isDefaultSms
-                                      ? (isTl
-                                          ? 'Salag ang default SMS app mo'
-                                          : 'Salag handles your incoming SMS')
-                                      : (isTl
-                                          ? 'Opsyonal: gawing default SMS app'
-                                          : 'Optional: replace your default Messages app'),
-                                  trailing: _statusPill(
-                                    palette,
-                                    label: _smsStatus.isDefaultSms
-                                        ? 'Active'
-                                        : 'Set',
-                                    active: _smsStatus.isDefaultSms,
-                                  ),
-                                  stackTrailingOnLargeText: true,
-                                  onTap: _requestDefaultSmsRole,
-                                ),
-                                const _InsetDivider(),
-                                _SettingsActionRow(
-                                  iconName: 'shield-check',
-                                  iconColor: palette.brand,
-                                  iconBgColor: palette.brandTint,
-                                  title: isTl ? 'SMS Access' : 'SMS Access',
-                                  subtitle: _smsStatus.hasSmsPermissions
-                                      ? (isTl
-                                          ? 'Naka-on — sumusuri ng text sa device'
-                                          : 'Active — scanning incoming texts on device')
-                                      : (isTl
-                                          ? 'Payagan para sa offline na babala sa SMS'
-                                          : 'Allow offline alerts for incoming texts'),
-                                  trailing: _statusPill(
-                                    palette,
-                                    label: _smsStatus.hasSmsPermissions
-                                        ? 'Granted'
-                                        : 'Enable',
-                                    active: _smsStatus.hasSmsPermissions,
-                                  ),
-                                  stackTrailingOnLargeText: true,
-                                  onTap: _requestSmsPermissions,
-                                ),
-                                const _InsetDivider(),
-                                _SettingsSwitchRow(
-                                  iconName: 'alert-triangle',
-                                  title: isTl
-                                      ? 'Babala sa Scam SMS'
-                                      : 'Instant Scam Alerts',
-                                  subtitle: isTl
-                                      ? 'Mag-notify agad kapag may pumasok na scam text'
-                                      : 'Notify immediately when a risky SMS arrives',
-                                  value: _smsStatus.autoAlertEnabled,
-                                  onChanged: _toggleAutoAlert,
-                                ),
-                                const _InsetDivider(),
-                                _SettingsActionRow(
-                                  iconName: 'video',
-                                  iconColor: palette.brand,
-                                  iconBgColor: palette.brandTint,
-                                  title: isTl
-                                      ? 'Floating Pill sa Video Call'
-                                      : 'Video Call Floating Pill',
-                                  subtitle: _callGuardStatus
-                                          .hasOverlayPermission
-                                      ? (isTl
-                                          ? 'Puwedeng lumutang sa ibabaw ng call apps'
-                                          : 'Live status pill can float over call apps')
-                                      : (isTl
-                                          ? 'Payagan ang status pill habang nasa video call'
-                                          : 'Allow compact status pill over video calls'),
-                                  trailing: _statusPill(
-                                    palette,
-                                    label: _callGuardStatus.hasOverlayPermission
-                                        ? 'Enabled'
-                                        : 'Allow',
-                                    active:
-                                        _callGuardStatus.hasOverlayPermission,
-                                  ),
-                                  stackTrailingOnLargeText: true,
-                                  onTap: _requestOverlayPermission,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Offline-first · Rules $_effectiveRulesVersion · AI: ${widget.aiEngineLabel} · ${AppReleaseInfo.appVersionLabel}',
+                      style: AppTypography.meta.copyWith(
+                        fontSize: 12.5,
+                        color: GuardiaHeroCanopy.inkMuted,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 22),
-
-                // 2. APPEARANCE (Theme + Language + Large Text in ONE card)
-                StaggeredBlurReveal(
-                  index: 2,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _SectionEyebrow(strings.sectionAppearance),
-                      SurfaceCard(
-                        padding: EdgeInsets.zero,
-                        child: ClipRRect(
-                          borderRadius: AppRadius.borderLg,
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _ThemePickerStrip(
-                                  selectedThemeId: widget.settings.themeId,
-                                  onSelectTheme: _selectTheme,
-                                ),
-                                Divider(
-                                  height: 1,
-                                  thickness: 1,
-                                  indent: 14,
-                                  endIndent: 14,
-                                  color: palette.line,
-                                ),
-                                _InlineLanguageRow(
-                                  title: isTl ? 'Wika' : 'Language',
-                                  selected: widget.settings.language,
-                                  onSelected: _selectLanguage,
-                                ),
-                                const _InsetDivider(),
-                                _SettingsSwitchRow(
-                                  iconName: 'type',
-                                  title: isTl
-                                      ? 'Malaking Letra (Aa+)'
-                                      : 'Large Text Mode',
-                                  subtitle: strings.largeTextSubtitle,
-                                  value: widget.settings.bigTextMode,
-                                  onChanged: _toggleBigText,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 22),
-
-                // 3. PREFERENCES
-                StaggeredBlurReveal(
-                  index: 3,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const _SectionEyebrow('PREFERENCES'),
-                      SurfaceCard(
-                        padding: EdgeInsets.zero,
-                        child: ClipRRect(
-                          borderRadius: AppRadius.borderLg,
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _SettingsSwitchRow(
-                                  iconName: 'zap',
-                                  title: strings.scanAnimTitle,
-                                  subtitle: strings.scanAnimSubtitle,
-                                  value: widget.settings.scanAnimationEnabled,
-                                  onChanged: _toggleScanAnimation,
-                                ),
-                                const _InsetDivider(),
-                                _SettingsSwitchRow(
-                                  iconName: 'volume-2',
-                                  title: strings.hapticsTitle,
-                                  subtitle: strings.hapticsSubtitle,
-                                  value: widget.settings.hapticsEnabled,
-                                  onChanged: _toggleHaptics,
-                                ),
-                                const _InsetDivider(),
-                                _SettingsSwitchRow(
-                                  iconName: 'shield',
-                                  title: strings.mascotTitle,
-                                  subtitle: strings.mascotSubtitle,
-                                  value: widget.settings.showMascot,
-                                  onChanged: _toggleMascot,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 22),
-
-                // 4. DATA & GUIDE
-                StaggeredBlurReveal(
-                  index: 4,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const _SectionEyebrow('DATA & GUIDE'),
-                      SurfaceCard(
-                        padding: EdgeInsets.zero,
-                        child: ClipRRect(
-                          borderRadius: AppRadius.borderLg,
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _SettingsActionRow(
-                                  iconName: 'trash',
-                                  iconColor: hasHistory
-                                      ? palette.riskHigh
-                                      : palette.disabledInk,
-                                  iconBgColor: hasHistory
-                                      ? palette.riskHighTint
-                                      : palette.tint,
-                                  title: strings.clearHistoryRow,
-                                  titleColor: hasHistory
-                                      ? palette.riskHigh
-                                      : palette.disabledInk,
-                                  trailing: Text(
-                                    historyCountLabel,
-                                    style: AppTypography.meta.copyWith(
-                                      color: hasHistory
-                                          ? palette.muted
-                                          : palette.disabledInk,
-                                    ),
-                                  ),
-                                  stackTrailingOnLargeText: true,
-                                  enabled: hasHistory,
-                                  onTap: hasHistory
-                                      ? () => _confirmClearHistory(strings)
-                                      : null,
-                                ),
-                                const _InsetDivider(),
-                                _SettingsActionRow(
-                                  iconName: 'refresh-cw',
-                                  iconColor: palette.inkSoft,
-                                  iconBgColor: palette.tint,
-                                  title: isTl
-                                      ? 'Ulitin ang Welcome Guide'
-                                      : 'Replay Welcome Guide',
-                                  trailing: PixelIcon(
-                                    'chevron-right',
-                                    size: 16,
-                                    color: palette.muted,
-                                  ),
-                                  onTap: () {
-                                    _hapticSelection();
-                                    widget.onReplayOnboarding();
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 22),
-
-                // 5. HELP, LEGAL & ABOUT
-                StaggeredBlurReveal(
-                  index: 5,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const _SectionEyebrow('HELP, LEGAL & ABOUT'),
-                      SurfaceCard(
-                        padding: EdgeInsets.zero,
-                        child: ClipRRect(
-                          borderRadius: AppRadius.borderLg,
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _SettingsActionRow(
-                                  iconName: 'phone-call',
-                                  iconColor: palette.brand,
-                                  iconBgColor: palette.brandTint,
-                                  title: isTl
-                                      ? 'Opisyal na Direktoryo at Hotlines'
-                                      : 'Directory & Hotlines',
-                                  subtitle: isTl
-                                      ? '16 verified PH domains, CICC 1326, PNP-ACG, GCash'
-                                      : '16 verified PH domains, CICC 1326, PNP-ACG, GCash',
-                                  trailing: PixelIcon(
-                                    'chevron-right',
-                                    size: 16,
-                                    color: palette.muted,
-                                  ),
-                                  onTap: _openDirectoryHotlines,
-                                ),
-                                const _InsetDivider(),
-                                _SettingsActionRow(
-                                  iconName: 'book-open',
-                                  iconColor: palette.brand,
-                                  iconBgColor: palette.brandTint,
-                                  title: isTl
-                                      ? 'Paano Gumagana ang Salag'
-                                      : 'How Salag Works',
-                                  subtitle: isTl
-                                      ? 'Text check, SMS inbox, at Call Guard'
-                                      : 'Text checks, SMS inbox, and Call Guard',
-                                  trailing: PixelIcon(
-                                    'chevron-right',
-                                    size: 16,
-                                    color: palette.muted,
-                                  ),
-                                  onTap: () =>
-                                      _openInfoDocument(InfoDocType.howItWorks),
-                                ),
-                                const _InsetDivider(),
-                                _SettingsActionRow(
-                                  iconName: 'lock',
-                                  iconColor: palette.brand,
-                                  iconBgColor: palette.brandTint,
-                                  title: isTl
-                                      ? 'Patakaran sa Privacy'
-                                      : 'Privacy Policy',
-                                  subtitle: isTl
-                                      ? '100% offline · walang internet permission'
-                                      : '100% offline · zero internet permission',
-                                  trailing: PixelIcon(
-                                    'chevron-right',
-                                    size: 16,
-                                    color: palette.muted,
-                                  ),
-                                  onTap: () => _openInfoDocument(
-                                    InfoDocType.privacyPolicy,
-                                  ),
-                                ),
-                                const _InsetDivider(),
-                                _SettingsActionRow(
-                                  iconName: 'info',
-                                  iconColor: palette.inkSoft,
-                                  iconBgColor: palette.tint,
-                                  title: isTl
-                                      ? 'Mga Tuntunin at Kondisyon'
-                                      : 'Terms & Conditions',
-                                  subtitle: isTl
-                                      ? 'MIT License · second opinion disclaimer'
-                                      : 'MIT License · second opinion disclaimer',
-                                  trailing: PixelIcon(
-                                    'chevron-right',
-                                    size: 16,
-                                    color: palette.muted,
-                                  ),
-                                  onTap: () => _openInfoDocument(
-                                    InfoDocType.termsAndConditions,
-                                  ),
-                                ),
-                                const _InsetDivider(),
-                                _SettingsActionRow(
-                                  leadingWidget: _IconBadgeFrame(
-                                    backgroundColor: palette.brandTint,
-                                    child: SalagLogo(
-                                      size: 17,
-                                      color: palette.brand,
-                                    ),
-                                  ),
-                                  title: 'Salag',
-                                  subtitle:
-                                      'Rules $_rulesVersion · MIT Open Source',
-                                  trailing: Text(
-                                    _appVersion,
-                                    style: AppTypography.mono.copyWith(
-                                      color: palette.muted,
-                                    ),
-                                  ),
-                                  stackTrailingOnLargeText: true,
-                                ),
-                                const _InsetDivider(),
-                                _SettingsActionRow(
-                                  iconName: 'link',
-                                  iconColor: palette.inkSoft,
-                                  iconBgColor: palette.tint,
-                                  title: isTl
-                                      ? 'Open Source sa GitHub'
-                                      : 'Open Source on GitHub',
-                                  subtitle: 'github.com/b0urbonn/hinto-muna',
-                                  trailing: PixelIcon(
-                                    'external-link',
-                                    size: 15,
-                                    color: palette.muted,
-                                  ),
-                                  onTap: () => _openExternalLink(
-                                    'https://github.com/b0urbonn/hinto-muna',
-                                    fallbackCopyText:
-                                        'https://github.com/b0urbonn/hinto-muna',
-                                    fallbackToast: isTl
-                                        ? 'Nakopya ang link: github.com/b0urbonn/hinto-muna'
-                                        : 'Copied link: github.com/b0urbonn/hinto-muna',
-                                  ),
-                                ),
-                                const _InsetDivider(),
-                                _SettingsActionRow(
-                                  iconName: 'globe',
-                                  iconColor: palette.inkSoft,
-                                  iconBgColor: palette.tint,
-                                  title: isTl
-                                      ? 'Gawa ni Raphael Dale Ogbac'
-                                      : 'Created by Raphael Dale Ogbac',
-                                  subtitle: 'b0urbonn.github.io',
-                                  trailing: PixelIcon(
-                                    'external-link',
-                                    size: 15,
-                                    color: palette.muted,
-                                  ),
-                                  onTap: () => _openExternalLink(
-                                    'https://b0urbonn.github.io',
-                                    fallbackCopyText:
-                                        'https://b0urbonn.github.io',
-                                    fallbackToast: isTl
-                                        ? 'Nakopya ang link: b0urbonn.github.io'
-                                        : 'Copied link: b0urbonn.github.io',
-                                  ),
-                                ),
-                                const _InsetDivider(),
-                                _SettingsActionRow(
-                                  iconName: 'message-square',
-                                  iconColor: palette.inkSoft,
-                                  iconBgColor: palette.tint,
-                                  title: isTl
-                                      ? 'Makipag-ugnayan at Mag-report'
-                                      : 'Contact & Report a Scam',
-                                  subtitle: 'infotech.dale03@gmail.com',
-                                  trailing: PixelIcon(
-                                    'external-link',
-                                    size: 15,
-                                    color: palette.muted,
-                                  ),
-                                  onTap: () => _openExternalLink(
-                                    'mailto:infotech.dale03@gmail.com',
-                                    fallbackCopyText:
-                                        'infotech.dale03@gmail.com',
-                                    fallbackToast: isTl
-                                        ? 'Nakopya ang email: infotech.dale03@gmail.com'
-                                        : 'Copied email: infotech.dale03@gmail.com',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
+
+          // 5 Clean Apple-Style Inset-Grouped Sections
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // 1. PROTECTION (SMS & CALL GUARD)
+                    StaggeredBlurReveal(
+                      index: 0,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const EditorialSectionHeader(
+                            title: 'PROTECTION',
+                            leadingIcon: 'shield-check',
+                            padding:
+                                EdgeInsets.only(left: 6, right: 6, bottom: 8),
+                          ),
+                          SurfaceCard(
+                            padding: EdgeInsets.zero,
+                            child: ClipRRect(
+                              borderRadius: AppRadius.borderLg,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: Column(
+                                  children: [
+                                    _SettingsActionRow(
+                                      iconName: 'message-square',
+                                      iconTone: GuardiaTone.brand,
+                                      title: 'Default SMS App',
+                                      subtitle: _smsStatus.isDefaultSms
+                                          ? (isTl
+                                              ? 'Guardia ang default SMS app mo'
+                                              : 'Guardia handles your incoming SMS')
+                                          : (isTl
+                                              ? 'Opsyonal: gawing default SMS app'
+                                              : 'Optional: replace your default Messages app'),
+                                      trailing: _statusPill(
+                                        palette,
+                                        label: _smsStatus.isDefaultSms
+                                            ? (isTl ? 'Aktibo' : 'Active')
+                                            : (isTl ? 'Itakda' : 'Set'),
+                                        active: _smsStatus.isDefaultSms,
+                                      ),
+                                      stackTrailingOnLargeText: true,
+                                      onTap: _requestDefaultSmsRole,
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingsActionRow(
+                                      iconName: 'shield-check',
+                                      iconTone: GuardiaTone.brand,
+                                      title: isTl
+                                          ? 'SMS at Contacts Access'
+                                          : 'SMS & Contacts Access',
+                                      subtitle: _smsStatus.hasSmsPermissions
+                                          ? (isTl
+                                              ? 'Aktibo bilang Default SMS — sinusuri nang lokal'
+                                              : 'Active via Default SMS — scanning on device')
+                                          : (isTl
+                                              ? 'Kailangan muna ang Default SMS App role'
+                                              : 'Requires Default SMS App role first'),
+                                      trailing: _statusPill(
+                                        palette,
+                                        label: _smsStatus.hasSmsPermissions
+                                            ? (isTl ? 'Pinayagan' : 'Granted')
+                                            : (isTl ? 'I-enable' : 'Enable'),
+                                        active: _smsStatus.hasSmsPermissions,
+                                      ),
+                                      stackTrailingOnLargeText: true,
+                                      onTap: _requestSmsPermissions,
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingsSwitchRow(
+                                      iconName: 'alert-triangle',
+                                      title: isTl
+                                          ? 'Babala sa Scam SMS'
+                                          : 'Instant Scam Alerts',
+                                      subtitle: isTl
+                                          ? 'Mag-notify agad kapag may pumasok na scam text'
+                                          : 'Notify immediately when a risky SMS arrives',
+                                      value: _smsStatus.autoAlertEnabled,
+                                      onChanged: _toggleAutoAlert,
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingsActionRow(
+                                      iconName: 'phone-off',
+                                      iconTone: GuardiaTone.danger,
+                                      title: isTl
+                                          ? 'Call Screening'
+                                          : 'Call Screening',
+                                      subtitle: _callScreeningStatus
+                                              .isDefaultScreening
+                                          ? (isTl
+                                              ? 'Aktibo — awtomatikong sine-screen ang mga tawag'
+                                              : 'Active — incoming calls are screened automatically')
+                                          : (isTl
+                                              ? 'Gawing Caller ID & Spam app para awtomatikong mag-block'
+                                              : 'Set as Caller ID & Spam app to auto-block calls'),
+                                      trailing: _statusPill(
+                                        palette,
+                                        label: _callScreeningStatus
+                                                .isDefaultScreening
+                                            ? (isTl ? 'Aktibo' : 'Active')
+                                            : (isTl ? 'I-enable' : 'Enable'),
+                                        active: _callScreeningStatus
+                                            .isDefaultScreening,
+                                      ),
+                                      stackTrailingOnLargeText: true,
+                                      onTap: _requestCallScreeningRole,
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingsActionRow(
+                                      iconName: 'video',
+                                      iconTone: GuardiaTone.brand,
+                                      title: isTl
+                                          ? 'Floating Pill sa Video Call'
+                                          : 'Video Call Floating Pill',
+                                      subtitle: _callGuardStatus
+                                              .hasOverlayPermission
+                                          ? (isTl
+                                              ? 'Puwedeng lumutang sa ibabaw ng call apps'
+                                              : 'Live status pill can float over call apps')
+                                          : (isTl
+                                              ? 'Payagan ang status pill habang nasa video call'
+                                              : 'Allow compact status pill over video calls'),
+                                      trailing: _statusPill(
+                                        palette,
+                                        label: _callGuardStatus
+                                                .hasOverlayPermission
+                                            ? (isTl ? 'Naka-enable' : 'Enabled')
+                                            : (isTl ? 'Payagan' : 'Allow'),
+                                        active: _callGuardStatus
+                                            .hasOverlayPermission,
+                                      ),
+                                      stackTrailingOnLargeText: true,
+                                      onTap: _requestOverlayPermission,
+                                    ),
+                                    if (widget.onOpenWebGuard != null) ...[
+                                      const _InsetDivider(),
+                                      _SettingsActionRow(
+                                        iconName: 'globe',
+                                        iconTone: (widget.webGuardActive ??
+                                                _webGuardStatus.isRunning)
+                                            ? GuardiaTone.success
+                                            : GuardiaTone.brand,
+                                        title: isTl
+                                            ? 'Web Guard (Website Blocker)'
+                                            : 'Web Guard (Website Blocker)',
+                                        subtitle: (widget.webGuardActive ??
+                                                _webGuardStatus.isRunning)
+                                            ? (() {
+                                                final count =
+                                                    widget.webGuardBlockedCount >
+                                                            0
+                                                        ? widget
+                                                            .webGuardBlockedCount
+                                                        : _webGuardStatus
+                                                            .blockedCount;
+                                                return count > 0
+                                                    ? (isTl
+                                                        ? 'Aktibo · $count na-block sa device'
+                                                        : 'Active · $count blocked on-device')
+                                                    : (isTl
+                                                        ? 'Aktibo · Lokal na DNS filter sa device'
+                                                        : 'Active · On-device DNS filter');
+                                              })()
+                                            : (isTl
+                                                ? 'I-block ang nakaka-distract, sugal, at scam sites offline'
+                                                : 'Block distracting, gambling & scam websites on-device'),
+                                        trailing: _statusPill(
+                                          palette,
+                                          label: (widget.webGuardActive ??
+                                                  _webGuardStatus.isRunning)
+                                              ? (isTl ? 'Aktibo' : 'Active')
+                                              : (isTl ? 'Naka-off' : 'Off'),
+                                          active: widget.webGuardActive ??
+                                              _webGuardStatus.isRunning,
+                                        ),
+                                        stackTrailingOnLargeText: true,
+                                        onTap: widget.onOpenWebGuard!,
+                                      ),
+                                    ],
+                                    if (widget.onOpenChat != null) ...[
+                                      const _InsetDivider(),
+                                      _SettingsActionRow(
+                                        iconName: 'cpu-ai',
+                                        iconTone: GuardiaTone.brand,
+                                        title: isTl
+                                            ? 'Guardia AI Engine'
+                                            : 'Guardia AI Engine',
+                                        subtitle: isTl
+                                            ? 'Offline, On-Device (.litertlm), o Cloud Gemini'
+                                            : 'Offline rules, On-Device brains, or Cloud Gemini',
+                                        trailing: _statusPill(
+                                          palette,
+                                          label: widget.aiEngineLabel,
+                                          active: true,
+                                        ),
+                                        stackTrailingOnLargeText: true,
+                                        onTap: widget.onOpenChat!,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+
+                    // 2. APPEARANCE (4 Micro-UI Theme Swatches + Language + Large Text)
+                    StaggeredBlurReveal(
+                      index: 1,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          EditorialSectionHeader(
+                            title: strings.sectionAppearance,
+                            leadingIcon: 'palette',
+                            padding: const EdgeInsets.only(
+                              left: 6,
+                              right: 6,
+                              bottom: 8,
+                            ),
+                          ),
+                          SurfaceCard(
+                            padding: EdgeInsets.zero,
+                            child: ClipRRect(
+                              borderRadius: AppRadius.borderLg,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _ThemePickerStrip(
+                                      selectedThemeId: widget.settings.themeId,
+                                      onSelectTheme: _selectTheme,
+                                    ),
+                                    Divider(
+                                      height: 1,
+                                      thickness: 1,
+                                      indent: 14,
+                                      endIndent: 14,
+                                      color: palette.line,
+                                    ),
+                                    _InlineLanguageRow(
+                                      title: isTl ? 'Wika' : 'Language',
+                                      selected: widget.settings.language,
+                                      hapticsEnabled:
+                                          widget.settings.hapticsEnabled,
+                                      onSelected: _selectLanguage,
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingsSwitchRow(
+                                      iconName: 'type',
+                                      title: isTl
+                                          ? 'Malaking Letra (Aa+)'
+                                          : 'Large Text Mode',
+                                      subtitle: strings.largeTextSubtitle,
+                                      value: widget.settings.bigTextMode,
+                                      onChanged: _toggleBigText,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+
+                    // 3. PREFERENCES
+                    StaggeredBlurReveal(
+                      index: 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const EditorialSectionHeader(
+                            title: 'PREFERENCES',
+                            leadingIcon: 'sliders',
+                            padding:
+                                EdgeInsets.only(left: 6, right: 6, bottom: 8),
+                          ),
+                          SurfaceCard(
+                            padding: EdgeInsets.zero,
+                            child: ClipRRect(
+                              borderRadius: AppRadius.borderLg,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _SettingsActionRow(
+                                      leadingWidget: _NicknameAvatar(
+                                        nickname: widget.settings.nickname,
+                                      ),
+                                      title: isTl ? 'Palayaw' : 'Nickname',
+                                      subtitle: widget.settings.nickname
+                                              .trim()
+                                              .isEmpty
+                                          ? (isTl
+                                              ? 'Opsyonal — ipapakita sa Home greeting'
+                                              : 'Optional — shown in your Home greeting')
+                                          : '"${widget.settings.nickname.trim()}"',
+                                      trailing: PixelIcon(
+                                        'chevron-right',
+                                        size: 16,
+                                        color: palette.muted,
+                                      ),
+                                      onTap: _promptNickname,
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingsSwitchRow(
+                                      iconName: 'zap',
+                                      title: strings.scanAnimTitle,
+                                      subtitle: strings.scanAnimSubtitle,
+                                      value:
+                                          widget.settings.scanAnimationEnabled,
+                                      onChanged: _toggleScanAnimation,
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingsSwitchRow(
+                                      iconName: 'volume-2',
+                                      title: strings.hapticsTitle,
+                                      subtitle: strings.hapticsSubtitle,
+                                      value: widget.settings.hapticsEnabled,
+                                      onChanged: _toggleHaptics,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+
+                    // 4. DATA & GUIDE
+                    StaggeredBlurReveal(
+                      index: 3,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const EditorialSectionHeader(
+                            title: 'DATA & GUIDE',
+                            leadingIcon: 'clock',
+                            padding:
+                                EdgeInsets.only(left: 6, right: 6, bottom: 8),
+                          ),
+                          SurfaceCard(
+                            padding: EdgeInsets.zero,
+                            child: ClipRRect(
+                              borderRadius: AppRadius.borderLg,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    _SettingsActionRow(
+                                      iconName: 'trash',
+                                      iconTone: hasHistory
+                                          ? GuardiaTone.danger
+                                          : GuardiaTone.neutral,
+                                      iconColor: hasHistory
+                                          ? palette.riskHigh
+                                          : palette.disabledInk,
+                                      iconBgColor: hasHistory
+                                          ? palette.riskHighTint
+                                          : palette.surfaceMuted,
+                                      title: strings.clearHistoryRow,
+                                      titleColor: hasHistory
+                                          ? palette.riskHigh
+                                          : palette.disabledInk,
+                                      trailing: Text(
+                                        historyCountLabel,
+                                        style: AppTypography.meta.copyWith(
+                                          color: hasHistory
+                                              ? palette.muted
+                                              : palette.disabledInk,
+                                        ),
+                                      ),
+                                      stackTrailingOnLargeText: true,
+                                      enabled: hasHistory,
+                                      onTap: hasHistory
+                                          ? () => _confirmClearHistory(strings)
+                                          : null,
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingsActionRow(
+                                      iconName: 'refresh-cw',
+                                      iconTone: GuardiaTone.neutral,
+                                      title: isTl
+                                          ? 'Ulitin ang Welcome Guide'
+                                          : 'Replay Welcome Guide',
+                                      trailing: PixelIcon(
+                                        'chevron-right',
+                                        size: 16,
+                                        color: palette.muted,
+                                      ),
+                                      onTap: () {
+                                        _hapticSelection();
+                                        widget.onReplayOnboarding();
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+
+                    // 5. HELP, LEGAL & ABOUT
+                    StaggeredBlurReveal(
+                      index: 4,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const EditorialSectionHeader(
+                            title: 'HELP, LEGAL & ABOUT',
+                            leadingIcon: 'info',
+                            padding:
+                                EdgeInsets.only(left: 6, right: 6, bottom: 8),
+                          ),
+                          SurfaceCard(
+                            padding: EdgeInsets.zero,
+                            child: ClipRRect(
+                              borderRadius: AppRadius.borderLg,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (widget.onOpenLearn != null) ...[
+                                      _SettingsActionRow(
+                                        iconName: 'book-open',
+                                        iconTone: GuardiaTone.brand,
+                                        title: isTl
+                                            ? 'Scam Playbooks at Spotter Quiz'
+                                            : 'Learn & Scam Spotter',
+                                        subtitle: isTl
+                                            ? 'Mga modus sa Pilipinas at 60s scam drill'
+                                            : 'Common PH scam playbooks & 60s Spotter drill',
+                                        trailing: PixelIcon(
+                                          'chevron-right',
+                                          size: 16,
+                                          color: palette.muted,
+                                        ),
+                                        onTap: widget.onOpenLearn!,
+                                      ),
+                                      const _InsetDivider(),
+                                    ],
+                                    _SettingsActionRow(
+                                      iconName: 'phone-call',
+                                      iconTone: GuardiaTone.brand,
+                                      title: isTl
+                                          ? 'Opisyal na Direktoryo at Hotlines'
+                                          : 'Directory & Hotlines',
+                                      subtitle: isTl
+                                          ? '16 verified PH domains, CICC 1326, PNP-ACG, GCash'
+                                          : '16 verified PH domains, CICC 1326, PNP-ACG, GCash',
+                                      trailing: PixelIcon(
+                                        'chevron-right',
+                                        size: 16,
+                                        color: palette.muted,
+                                      ),
+                                      onTap: _openDirectoryHotlines,
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingsActionRow(
+                                      iconName: 'book-open',
+                                      iconTone: GuardiaTone.brand,
+                                      title: isTl
+                                          ? 'Paano Gumagana ang Guardia'
+                                          : 'How Guardia Works',
+                                      subtitle: isTl
+                                          ? 'Text check, SMS inbox, Call Guard, at AI chat'
+                                          : 'Text checks, SMS inbox, Call Guard, and AI chat',
+                                      trailing: PixelIcon(
+                                        'chevron-right',
+                                        size: 16,
+                                        color: palette.muted,
+                                      ),
+                                      onTap: () => _openInfoDocument(
+                                        InfoDocType.howItWorks,
+                                      ),
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingsActionRow(
+                                      iconName: 'lock',
+                                      iconTone: GuardiaTone.brand,
+                                      title: isTl
+                                          ? 'Patakaran sa Privacy'
+                                          : 'Privacy Policy',
+                                      subtitle: isTl
+                                          ? 'Offline-first · walang Guardia server'
+                                          : 'Offline-first · zero Guardia servers',
+                                      trailing: PixelIcon(
+                                        'chevron-right',
+                                        size: 16,
+                                        color: palette.muted,
+                                      ),
+                                      onTap: () => _openInfoDocument(
+                                        InfoDocType.privacyPolicy,
+                                      ),
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingsActionRow(
+                                      iconName: 'info',
+                                      iconTone: GuardiaTone.neutral,
+                                      title: isTl
+                                          ? 'Mga Tuntunin at Kondisyon'
+                                          : 'Terms & Conditions',
+                                      subtitle: isTl
+                                          ? 'MIT License · second opinion disclaimer'
+                                          : 'MIT License · second opinion disclaimer',
+                                      trailing: PixelIcon(
+                                        'chevron-right',
+                                        size: 16,
+                                        color: palette.muted,
+                                      ),
+                                      onTap: () => _openInfoDocument(
+                                        InfoDocType.termsAndConditions,
+                                      ),
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingsActionRow(
+                                      iconName: 'layers',
+                                      iconTone: GuardiaTone.brand,
+                                      title: isTl
+                                          ? 'Mga Update (Changelog)'
+                                          : 'Changelog',
+                                      subtitle: isTl
+                                          ? 'Tingnan kung ano ang bago sa ${AppReleaseInfo.appVersionLabel}'
+                                          : 'See what’s new in ${AppReleaseInfo.appVersionLabel}',
+                                      trailing: PixelIcon(
+                                        'chevron-right',
+                                        size: 16,
+                                        color: palette.muted,
+                                      ),
+                                      onTap: _openChangelog,
+                                    ),
+                                    const _InsetDivider(),
+                                    _SettingsActionRow(
+                                      iconName: 'message-square',
+                                      iconTone: GuardiaTone.neutral,
+                                      title: isTl
+                                          ? 'Bug Report, Feature Request at Contact'
+                                          : 'Bug Report, Feature Request & Contact',
+                                      subtitle: 'infotech.dale03@gmail.com',
+                                      trailing: PixelIcon(
+                                        'chevron-right',
+                                        size: 16,
+                                        color: palette.muted,
+                                      ),
+                                      onTap: () => _showContactSheet(isTl),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 26),
+          // Footer brand + credit
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Column(
+                children: [
+                  const GuardiaBrandMark(size: 44),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Guardia',
+                    style: AppTypography.title.copyWith(color: palette.ink),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    isTl
+                        ? 'Ginawa ni Dale Ogbac para sa mga Pilipino.'
+                        : 'Built by Dale Ogbac for the Filipinos.',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.meta.copyWith(
+                      fontSize: 12,
+                      color: palette.muted,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
-  }
-}
 
-class _SectionEyebrow extends StatelessWidget {
-  const _SectionEyebrow(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Padding(
-      padding: const EdgeInsets.only(left: 14, right: 14, bottom: 8),
-      child: Text(
-        text,
-        style: AppTypography.eyebrow.copyWith(color: palette.muted),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: palette.surface,
+        systemNavigationBarIconBrightness:
+            palette.isDark ? Brightness.light : Brightness.dark,
+      ),
+      child: Scaffold(
+        backgroundColor: palette.canvas,
+        body: scrollContent,
       ),
     );
   }
@@ -857,32 +1313,8 @@ class _InsetDivider extends StatelessWidget {
     return Divider(
       height: 1,
       thickness: 1,
-      indent: 56,
+      indent: 52,
       color: context.palette.line,
-    );
-  }
-}
-
-class _IconBadgeFrame extends StatelessWidget {
-  const _IconBadgeFrame({
-    required this.backgroundColor,
-    required this.child,
-  });
-
-  final Color backgroundColor;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 30,
-      height: 30,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: const BorderRadius.all(Radius.circular(8.5)),
-      ),
-      alignment: Alignment.center,
-      child: child,
     );
   }
 }
@@ -891,11 +1323,13 @@ class _InlineLanguageRow extends StatelessWidget {
   const _InlineLanguageRow({
     required this.title,
     required this.selected,
+    required this.hapticsEnabled,
     required this.onSelected,
   });
 
   final String title;
   final AppLanguage selected;
+  final bool hapticsEnabled;
   final ValueChanged<AppLanguage> onSelected;
 
   @override
@@ -906,26 +1340,40 @@ class _InlineLanguageRow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final stackControl = constraints.maxWidth < 310 || textScale >= 1.35;
-        final control = _LanguageSegmentedControl(
+        final control = GuardiaSegmentedControl<AppLanguage>(
           selected: selected,
-          onSelected: onSelected,
-          compact: !stackControl,
+          hapticsEnabled: hapticsEnabled,
+          darkActivePill: false,
+          onChanged: onSelected,
+          segments: [
+            GuardiaSegment(
+              value: AppLanguage.english,
+              label: AppLanguage.english.label,
+            ),
+            GuardiaSegment(
+              value: AppLanguage.taglish,
+              label: AppLanguage.taglish.label,
+            ),
+          ],
         );
 
         return Padding(
-          padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           child: stackControl
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
                       children: [
-                        _IconBadgeFrame(
-                          backgroundColor: palette.brandTint,
-                          child: PixelIcon(
-                            'globe',
-                            size: 16,
-                            color: palette.brand,
+                        SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: Center(
+                            child: PixelIcon(
+                              'globe',
+                              size: 19,
+                              color: palette.inkSoft,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -946,12 +1394,15 @@ class _InlineLanguageRow extends StatelessWidget {
                 )
               : Row(
                   children: [
-                    _IconBadgeFrame(
-                      backgroundColor: palette.brandTint,
-                      child: PixelIcon(
-                        'globe',
-                        size: 16,
-                        color: palette.brand,
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Center(
+                        child: PixelIcon(
+                          'globe',
+                          size: 19,
+                          color: palette.inkSoft,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -965,7 +1416,7 @@ class _InlineLanguageRow extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    SizedBox(width: 176, child: control),
+                    SizedBox(width: 186, child: control),
                   ],
                 ),
         );
@@ -992,7 +1443,7 @@ class _ThemePickerStrip extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final useTwoByTwo = constraints.maxWidth < 260 || textScale >= 1.45;
+          final useTwoByTwo = constraints.maxWidth < 280 || textScale >= 1.45;
           if (useTwoByTwo) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1063,6 +1514,9 @@ class _ThemePickerStrip extends StatelessWidget {
   }
 }
 
+/// Visual Theme Swatch Card with a miniature micro-UI mockup (tiny canvas,
+/// elevated card block, tiny brand CTA pill, and miniature dock) + animated
+/// checkmark badge when selected.
 class _ThemeTile extends StatelessWidget {
   const _ThemeTile({
     required this.themeId,
@@ -1080,7 +1534,6 @@ class _ThemeTile extends StatelessWidget {
     final swatch = AppPalette.ofId(themeId);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final duration = disableAnimations ? Duration.zero : AppDurations.selection;
-    final checkFg = palette.isDark ? palette.canvas : palette.surface;
 
     return Semantics(
       button: true,
@@ -1100,43 +1553,58 @@ class _ThemeTile extends StatelessWidget {
                   AnimatedContainer(
                     duration: duration,
                     curve: Curves.easeOutCubic,
-                    height: 60,
+                    height: 74,
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
                       color: swatch.canvas,
-                      borderRadius: const BorderRadius.all(Radius.circular(12)),
+                      borderRadius: const BorderRadius.all(Radius.circular(13)),
                       border: Border.all(
                         color: isSelected
                             ? palette.brand
-                            : palette.lineStrong.withValues(alpha: 0.75),
-                        width: isSelected ? 2.0 : 1.0,
+                            : palette.lineStrong.withValues(alpha: 0.78),
+                        width: isSelected ? 2.0 : 0.9,
                       ),
+                      boxShadow: isSelected
+                          ? [
+                              BoxShadow(
+                                color: palette.brand.withValues(alpha: 0.14),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ]
+                          : const [],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        // Mini top bar
                         Row(
                           children: [
                             Container(
-                              width: 18,
-                              height: 4.5,
+                              width: 14,
+                              height: 4,
                               decoration: BoxDecoration(
-                                color: swatch.brand,
+                                color: swatch.ink.withValues(alpha: 0.72),
                                 borderRadius: AppRadius.borderPill,
                               ),
                             ),
                             const Spacer(),
                             Container(
-                              width: 5,
-                              height: 5,
+                              width: 10,
+                              height: 4,
                               decoration: BoxDecoration(
-                                color: swatch.muted.withValues(alpha: 0.45),
-                                shape: BoxShape.circle,
+                                color: swatch.brandTint,
+                                borderRadius: AppRadius.borderPill,
+                                border: Border.all(
+                                  color: swatch.brand.withValues(alpha: 0.45),
+                                  width: 0.6,
+                                ),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 5),
+                        // Mini surface card with tiny copy lines + tiny brand CTA pill
                         Expanded(
                           child: Container(
                             padding: const EdgeInsets.symmetric(
@@ -1146,43 +1614,93 @@ class _ThemeTile extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: swatch.surface,
                               borderRadius: const BorderRadius.all(
-                                Radius.circular(6),
+                                Radius.circular(7),
                               ),
                               border: swatch.showDefaultCardBorder
                                   ? Border.all(
                                       color: swatch.line,
-                                      width: 0.8,
+                                      width: 0.9,
                                     )
                                   : null,
+                              boxShadow: swatch.isDark
+                                  ? const []
+                                  : const [
+                                      BoxShadow(
+                                        color: Color(0x0B0F1512),
+                                        blurRadius: 3,
+                                        offset: Offset(0, 1),
+                                      ),
+                                    ],
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                FractionallySizedBox(
-                                  widthFactor: 0.75,
-                                  child: Container(
-                                    height: 4,
-                                    decoration: BoxDecoration(
-                                      color: swatch.ink.withValues(alpha: 0.82),
-                                      borderRadius: AppRadius.borderPill,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                FractionallySizedBox(
-                                  widthFactor: 0.5,
-                                  child: Container(
-                                    height: 3.5,
-                                    decoration: BoxDecoration(
-                                      color: swatch.brand.withValues(
-                                        alpha: 0.65,
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    FractionallySizedBox(
+                                      widthFactor: 0.72,
+                                      child: Container(
+                                        height: 3.8,
+                                        decoration: BoxDecoration(
+                                          color: swatch.ink
+                                              .withValues(alpha: 0.85),
+                                          borderRadius: AppRadius.borderPill,
+                                        ),
                                       ),
-                                      borderRadius: AppRadius.borderPill,
+                                    ),
+                                    const SizedBox(height: 3.5),
+                                    FractionallySizedBox(
+                                      widthFactor: 0.48,
+                                      child: Container(
+                                        height: 3,
+                                        decoration: BoxDecoration(
+                                          color: swatch.muted
+                                              .withValues(alpha: 0.55),
+                                          borderRadius: AppRadius.borderPill,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                // Tiny brand CTA pill inside the mini card
+                                Container(
+                                  height: 9,
+                                  width: double.infinity,
+                                  decoration: BoxDecoration(
+                                    color: swatch.brand,
+                                    borderRadius: AppRadius.borderPill,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: FractionallySizedBox(
+                                    widthFactor: 0.42,
+                                    child: Container(
+                                      height: 2.5,
+                                      decoration: BoxDecoration(
+                                        color: swatch.onBrand
+                                            .withValues(alpha: 0.9),
+                                        borderRadius: AppRadius.borderPill,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        // Mini floating nav pill indicator
+                        Align(
+                          alignment: Alignment.center,
+                          child: FractionallySizedBox(
+                            widthFactor: 0.62,
+                            child: Container(
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: swatch.ctaFill.withValues(alpha: 0.22),
+                                borderRadius: AppRadius.borderPill,
+                              ),
                             ),
                           ),
                         ),
@@ -1201,8 +1719,8 @@ class _ThemeTile extends StatelessWidget {
                           opacity: isSelected ? 1.0 : 0.0,
                           duration: duration,
                           child: Container(
-                            width: 19,
-                            height: 19,
+                            width: 20,
+                            height: 20,
                             decoration: BoxDecoration(
                               color: palette.brand,
                               shape: BoxShape.circle,
@@ -1214,8 +1732,8 @@ class _ThemeTile extends StatelessWidget {
                             alignment: Alignment.center,
                             child: PixelIcon(
                               'check',
-                              size: 10,
-                              color: checkFg,
+                              size: 10.5,
+                              color: palette.onBrand,
                             ),
                           ),
                         ),
@@ -1237,159 +1755,6 @@ class _ThemeTile extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LanguageSegmentedControl extends StatelessWidget {
-  const _LanguageSegmentedControl({
-    required this.selected,
-    required this.onSelected,
-    this.compact = false,
-  });
-
-  final AppLanguage selected;
-  final ValueChanged<AppLanguage> onSelected;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    final duration = disableAnimations ? Duration.zero : AppDurations.selection;
-    final isEnglish = selected == AppLanguage.english;
-    final isContrast = palette.id == AppThemeId.araw;
-
-    final trackColor = palette.isDark ? palette.canvas : palette.tint;
-    final thumbColor = isContrast
-        ? palette.brand
-        : (palette.isDark ? palette.tintStrong : palette.surface);
-    final activeTextColor = isContrast ? palette.surface : palette.ink;
-
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: trackColor,
-        borderRadius: AppRadius.borderSm,
-      ),
-      child: IntrinsicHeight(
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: AnimatedAlign(
-                alignment:
-                    isEnglish ? Alignment.centerLeft : Alignment.centerRight,
-                duration: duration,
-                curve: Curves.easeOutCubic,
-                child: FractionallySizedBox(
-                  widthFactor: 0.5,
-                  heightFactor: 1.0,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: thumbColor,
-                      borderRadius: const BorderRadius.all(Radius.circular(9)),
-                      border: palette.isDark
-                          ? Border.all(color: palette.lineStrong, width: 1)
-                          : null,
-                      boxShadow: palette.isDark || isContrast
-                          ? const []
-                          : const [
-                              BoxShadow(
-                                color: Color(0x14111614),
-                                blurRadius: 8,
-                                offset: Offset(0, 2),
-                              ),
-                              BoxShadow(
-                                color: Color(0x0A111614),
-                                blurRadius: 1,
-                                offset: Offset(0, 1),
-                              ),
-                            ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: _SegmentOption(
-                    label: AppLanguage.english.label,
-                    selected: isEnglish,
-                    activeColor: activeTextColor,
-                    compact: compact,
-                    onTap: () => onSelected(AppLanguage.english),
-                  ),
-                ),
-                Expanded(
-                  child: _SegmentOption(
-                    label: AppLanguage.taglish.label,
-                    selected: !isEnglish,
-                    activeColor: activeTextColor,
-                    compact: compact,
-                    onTap: () => onSelected(AppLanguage.taglish),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SegmentOption extends StatelessWidget {
-  const _SegmentOption({
-    required this.label,
-    required this.selected,
-    required this.activeColor,
-    required this.onTap,
-    this.compact = false,
-  });
-
-  final String label;
-  final bool selected;
-  final Color activeColor;
-  final VoidCallback onTap;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: const BorderRadius.all(Radius.circular(9)),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: compact ? 36 : 44),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 8 : 10,
-                vertical: compact ? 7 : 10,
-              ),
-              child: Center(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: AppTypography.label.copyWith(
-                    fontSize: compact ? 13 : 14.5,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? activeColor : palette.muted,
-                  ),
-                ),
-              ),
-            ),
           ),
         ),
       ),
@@ -1424,12 +1789,19 @@ class _SettingsSwitchRow extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
+            padding: const EdgeInsets.fromLTRB(16, 11, 14, 11),
             child: Row(
               children: [
-                _IconBadgeFrame(
-                  backgroundColor: palette.brandTint,
-                  child: PixelIcon(iconName, size: 16, color: palette.brand),
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: Center(
+                    child: PixelIcon(
+                      iconName,
+                      size: 19,
+                      color: value ? palette.brand : palette.inkSoft,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1471,9 +1843,46 @@ class _SettingsSwitchRow extends StatelessWidget {
   }
 }
 
+class _NicknameAvatar extends StatelessWidget {
+  const _NicknameAvatar({required this.nickname});
+
+  final String nickname;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final trimmed = nickname.trim();
+    final initial = trimmed.isEmpty ? '?' : trimmed.characters.first;
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: palette.brandTint,
+        shape: BoxShape.circle,
+        border: palette.showDefaultCardBorder
+            ? Border.all(
+                color: palette.brandBorder,
+                width: palette.cardBorderWidth,
+              )
+            : null,
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        initial.toUpperCase(),
+        style: AppTypography.label.copyWith(
+          fontSize: 14,
+          fontWeight: FontWeight.w800,
+          color: palette.isDark ? palette.brandLight : palette.brandDark,
+        ),
+      ),
+    );
+  }
+}
+
 class _SettingsActionRow extends StatelessWidget {
   const _SettingsActionRow({
     this.iconName,
+    this.iconTone = GuardiaTone.neutral,
     this.iconColor,
     this.iconBgColor,
     this.leadingWidget,
@@ -1487,6 +1896,7 @@ class _SettingsActionRow extends StatelessWidget {
   }) : assert(iconName != null || leadingWidget != null);
 
   final String? iconName;
+  final GuardiaTone iconTone;
   final Color? iconColor;
   final Color? iconBgColor;
   final Widget? leadingWidget;
@@ -1498,6 +1908,17 @@ class _SettingsActionRow extends StatelessWidget {
   final bool enabled;
   final bool stackTrailingOnLargeText;
 
+  Color _resolvedIconColor(AppPalette palette) {
+    if (iconColor != null) return iconColor!;
+    return switch (iconTone) {
+      GuardiaTone.brand => palette.brand,
+      GuardiaTone.danger => palette.riskHigh,
+      GuardiaTone.warning => palette.riskMedium,
+      GuardiaTone.success => palette.riskLow,
+      GuardiaTone.neutral => palette.inkSoft,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
@@ -1506,19 +1927,22 @@ class _SettingsActionRow extends StatelessWidget {
         stackTrailingOnLargeText && trailing != null && textScale >= 1.5;
 
     final leading = leadingWidget ??
-        _IconBadgeFrame(
-          backgroundColor: iconBgColor ?? palette.tint,
-          child: PixelIcon(
-            iconName!,
-            size: 16,
-            color: iconColor ?? palette.inkSoft,
+        SizedBox(
+          width: 24,
+          height: 24,
+          child: Center(
+            child: PixelIcon(
+              iconName!,
+              size: 19,
+              color: _resolvedIconColor(palette),
+            ),
           ),
         );
 
     final rowContent = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 54),
+      constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
+        padding: const EdgeInsets.fromLTRB(16, 11, 16, 11),
         child: Row(
           children: [
             leading,

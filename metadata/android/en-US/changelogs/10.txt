@@ -1,0 +1,6 @@
+Salag v1.1.0 Update:
+- Messages multi-select, Select All, bulk Delete & bulk Mark Read (inbox + chat threads)
+- Safe 1-tap Copy OTP chip on verified-clean OTP texts (never shown on flagged scams)
+- Offline malicious .apk sideloading scam detection (Rules v1.1.0)
+- Unified History multi-select & bulk delete + in-app Changelog & Play Store update check in Settings
+- Faster background SMS loading, unified +63/09xx threads, Call Guard pill deep-link & dialer fixes

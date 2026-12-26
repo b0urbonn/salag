@@ -19,9 +19,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 /**
- * Real-time offline incoming SMS listener supporting BOTH:
- * 1) Full Default SMS App delivery (`SMS_DELIVER`, writes to Android Telephony Inbox)
- * 2) Side-by-side live SMS monitoring (`SMS_RECEIVED`) when another app is default.
+ * Real-time offline incoming SMS receiver strictly for Default SMS App (`ROLE_SMS`)
+ * delivery (`SMS_DELIVER`). Immediately ceases SMS processing if Guardia is not the
+ * active Default SMS Handler, complying with Google Play SMS permissions policy.
  */
 class SmsReceiver : BroadcastReceiver() {
     companion object {
@@ -55,7 +55,7 @@ class SmsReceiver : BroadcastReceiver() {
                 "SMS Messages",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Incoming SMS notifications when Salag is set as your default SMS app."
+                description = "Incoming SMS notifications when Guardia is set as your default SMS app."
             }
 
             manager.createNotificationChannel(alertChannel)
@@ -107,19 +107,14 @@ class SmsReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        if (action != Telephony.Sms.Intents.SMS_DELIVER_ACTION &&
-            action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION
-        ) {
+        if (action != Telephony.Sms.Intents.SMS_DELIVER_ACTION) {
             return
         }
 
+        // Google Play Default SMS Handler compliance: immediately cease SMS access
+        // whenever Guardia is no longer the active Default SMS App.
         val isDefaultSms = isDefaultSmsApp(context)
-        // When Salag IS the default SMS app, Android delivers BOTH SMS_DELIVER
-        // and SMS_RECEIVED. Process strictly SMS_DELIVER to avoid duplicate inserts/alerts.
-        if (isDefaultSms && action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION) {
-            return
-        }
-        if (!isDefaultSms && action == Telephony.Sms.Intents.SMS_DELIVER_ACTION) {
+        if (!isDefaultSms) {
             return
         }
 
@@ -255,7 +250,7 @@ class SmsReceiver : BroadcastReceiver() {
         val summary = if (result.topReasons.isNotEmpty()) {
             "${result.topReasons.joinToString(" · ")} — Tap to inspect offline."
         } else {
-            "Salag flagged this message offline. Tap to inspect."
+            "Guardia flagged this message offline. Tap to inspect."
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_SCAM_ALERTS)

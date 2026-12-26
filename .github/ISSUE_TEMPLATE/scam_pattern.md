@@ -1,6 +1,6 @@
 ---
 name: Report a New PH Scam Pattern
-about: Submit an anonymized Philippine SMS or chat scam pattern to improve Hinto Muna's offline ruleset.
+about: Submit an anonymized Philippine SMS or chat scam pattern to improve Guardia's offline ruleset.
 title: "[Scam Pattern] "
 labels: scam-pattern
 assignees: ''
@@ -41,7 +41,7 @@ Mark all that apply:
 
 ## Current vs. Expected Flags
 
-- Current Hinto Muna result (score / risk level / triggered flags):
+- Current Guardia result (score / risk level / triggered flags):
 - Expected flags or risk level:
 
 ## Additional Context

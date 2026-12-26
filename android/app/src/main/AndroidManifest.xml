@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Offline SMS protection & optional Default SMS App permissions.
-         NOTE: Zero INTERNET permission — all scanning stays 100% on-device. -->
+    <!-- Offline-first protection & optional Default SMS App permissions.
+         Core SMS, link, and video-call deepfake scanning run 100% offline.
+         INTERNET is used ONLY when the user explicitly downloads an on-device
+         LiteRT-LM brain or opts into Cloud AI (Gemini) with their own API key. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
@@ -11,6 +14,8 @@
     <!-- On-device Video Call Deepfake Guard (MediaProjection screen scan + optional floating pill) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- Strictly for local on-device Web Guard DNS-only website/scam filtering (no remote VPN) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <uses-feature
@@ -18,10 +23,11 @@
         android:required="false" />
 
     <application
-        android:label="Salag"
+        android:label="Guardia"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:allowBackup="false">
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
 
         <activity
             android:name=".MainActivity"
@@ -48,6 +54,13 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
 
+            <!-- Share-sheet intake for suspicious screenshots/photos into Guardia AI Chat -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+
             <!-- Required by Android ROLE_SMS (Default SMS App) & sms:/smsto: deep links -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -62,15 +75,14 @@
             </intent-filter>
         </activity>
 
-        <!-- Incoming SMS receiver: handles BOTH Default SMS (SMS_DELIVER) and
-             side-by-side live monitoring (SMS_RECEIVED) 100% offline. -->
+        <!-- Incoming SMS receiver: strictly processes SMS_DELIVER while Guardia
+             is the active Default SMS App (ROLE_SMS), 100% offline. -->
         <receiver
             android:name=".SmsReceiver"
             android:exported="true"
             android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter android:priority="999">
+            <intent-filter>
                 <action android:name="android.provider.Telephony.SMS_DELIVER" />
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
         </receiver>
 
@@ -106,6 +118,30 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
+        <!-- Offline Android Call Screening service (ROLE_CALL_SCREENING, API 29+) -->
+        <service
+            android:name=".GuardiaCallScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
+        <!-- Local on-device DNS-only Web Guard VpnService (zero remote VPN traffic routing) -->
+        <service
+            android:name=".GuardiaWebGuardVpnService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local on-device DNS-only website and scam/gambling domain blocker with zero remote VPN traffic routing." />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -133,6 +169,10 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="market" />
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />

@@ -1,7 +1,7 @@
 name: hinto_muna
-description: "Salag — Deflect scams before they land. Offline Philippine SMS scam checker and live video-call deepfake guard."
+description: "Guardia — Offline-first PH scam shield, SMS & video-call deepfake guard, and private AI assistant."
 publish_to: 'none'
-version: 1.0.0+9
+version: 1.2.0+12
 
 environment:
   sdk: ^3.11.0

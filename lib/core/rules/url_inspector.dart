@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 
 import 'rule_config.dart';
@@ -15,6 +17,10 @@ class InspectedUrl {
     required this.hasSuspiciousTld,
     required this.isPunycode,
     required this.hasPhishingDomainKeyword,
+    this.hasAtSymbolSpoof = false,
+    this.isAbusedFreeHost = false,
+    this.isGibberishDomain = false,
+    this.isGamblingDomain = false,
     this.impersonatedBrandKey,
   });
 
@@ -27,6 +33,10 @@ class InspectedUrl {
   final bool hasSuspiciousTld;
   final bool isPunycode;
   final bool hasPhishingDomainKeyword;
+  final bool hasAtSymbolSpoof;
+  final bool isAbusedFreeHost;
+  final bool isGibberishDomain;
+  final bool isGamblingDomain;
   final String? impersonatedBrandKey;
 
   bool get isBrandLookalike => !isOfficial && impersonatedBrandKey != null;
@@ -35,7 +45,11 @@ class InspectedUrl {
       !isOfficial &&
       !isShortener &&
       !isOffPlatformRedirect &&
-      (isIpAddress || hasSuspiciousTld || isBrandLookalike || isPunycode);
+      (isIpAddress ||
+          hasSuspiciousTld ||
+          isBrandLookalike ||
+          isPunycode ||
+          hasAtSymbolSpoof);
 
   bool get isNonOfficialExternalLink =>
       !isOfficial && !isOffPlatformRedirect;
@@ -178,7 +192,130 @@ class UrlInspector {
     'billing',
     'violation',
     'notice',
+    'copyright',
+    'appeal',
+    'trademark',
+    'icloud',
+    'findmy',
+    'appleid',
+    'invoice',
+    'customs',
+    'airdrop',
+    'walletconnect',
+    'seedphrase',
+    'recovery',
+    'disconnect',
+    'disconnection',
+    'simreg',
+    'ncap',
+    'subpoena',
+    'points',
+    'redeem',
+    'rfid',
+    'easytrip',
+    'autosweep',
+    'etravel',
+    'passport',
+    'mmda',
+    'toll',
+    'scatter',
+    'jili',
+    'casino',
+    'cashin',
+    'loan',
+    'utang',
+    'pagcor',
   };
+
+  /// Non-TLD labels skipped by the offline DGA/gibberish detector.
+  static const Set<String> _dgaSkippedLabels = {
+    'www',
+    'm',
+    'app',
+    'api',
+    'cdn',
+    'mail',
+    'web',
+    'pay',
+    'gov',
+    'ph',
+    'com',
+  };
+
+  /// Gambling / illegal online casino host tokens matched as substrings across
+  /// normalized non-TLD labels.
+  static const Set<String> _gamblingHostTokens = {
+    'jili',
+    'jiliko',
+    'jilibet',
+    'scatter',
+    'phwin',
+    'philwin',
+    'bet88',
+    'bet777',
+    'bet99',
+    'win777',
+    'win888',
+    'win999',
+    'lucky777',
+    'lucky888',
+    'slot777',
+    'casino',
+    'sabong',
+    'esabong',
+    'talpak',
+    'superace',
+    'vip777',
+    'vip888',
+    'bingo777',
+    'bingoplus',
+    'colorgame',
+    'okbet',
+    'spin777',
+    '747live',
+    'phdream',
+    'phlwin',
+    '888bet',
+    '999win',
+    '777pub',
+    '777jili',
+    'jili777',
+    'jili88',
+    'jili99',
+    'phbet',
+    'pinasbet',
+    'panaloko',
+    'pesobet',
+    'gcashbet',
+    'swerte77',
+    'swerte88',
+    'swerte99',
+  };
+
+  /// Shorter/ambiguous gambling host tokens requiring exact label or hyphen-part match
+  /// (prevents false positives like `appwindow.com` or `timeslots.com`).
+  static const Set<String> _gamblingBoundaryHostTokens = {
+    'pwin',
+    'slots',
+    'pogo',
+  };
+
+  static final RegExp _gamblingPrefixDigitsPattern = RegExp(
+    r'\b(?:ph|pinas|peso|lucky|win|bet|vip|slot|jili|spin|mega|super|rich|king|ace)(\d{2,4})\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _gamblingDigitsSuffixPattern = RegExp(
+    r'\b\d{2,4}(?:ph|win|bet|jili|slot|vip|casino|sabong)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _gamblingGluedDigitsSuffixPattern = RegExp(
+    r'(?:^|[^0-9])\d{2,4}(?:ph|win|bet|jili|slot|vip|casino|sabong)$',
+    caseSensitive: false,
+  );
+
+  static final RegExp _hexOnlyPattern = RegExp(r'^[0-9a-f]+$');
 
   /// Tokens that are 3-4 characters and could accidentally appear inside
   /// unrelated English/Tagalog words unless checked at label boundaries.
@@ -198,6 +335,21 @@ class UrlInspector {
     'dito',
     'ltms',
     'maya',
+    'cimb',
+    'aub',
+    'nbi',
+    'ntc',
+    'dhl',
+    'ups',
+    'usps',
+    'okx',
+    'wise',
+    'meta',
+    'temu',
+    'amzn',
+    'mmda',
+    'dfa',
+    'etravel',
   };
 
   /// Safe prefix/suffix fragments commonly glued directly onto short brand tokens
@@ -240,6 +392,22 @@ class UrlInspector {
     'info',
     'ayuda',
     'parcel',
+    'points',
+    'redeem',
+    'appeal',
+    'copyright',
+    'customs',
+    'billing',
+    'airdrop',
+    'recovery',
+    'security',
+    'rfid',
+    'toll',
+    'passport',
+    'clearance',
+    'violation',
+    'ticket',
+    'fine',
   };
 
   List<InspectedUrl> extractAndInspect(String text) {
@@ -334,11 +502,17 @@ class UrlInspector {
     final host = _extractHost(raw);
     if (host == null || host.isEmpty) return null;
 
+    final hasAtSpoof = _hasAtSymbolAuthoritySpoof(raw);
     final isIp = _isValidIpv4(host);
-    final isOfficial = !isIp && _matchesHostSet(host, _config.officialDomains);
+    final isOfficial =
+        !isIp && !hasAtSpoof && _matchesHostSet(host, _config.officialDomains);
     final isShortener = !isIp && _matchesHostSet(host, _config.shorteners);
     final isOffPlatformRedirect =
         !isIp && _matchesHostSet(host, _config.offPlatformRedirectHosts);
+    final isAbusedFreeHost =
+        !isIp &&
+        !isOfficial &&
+        _matchesHostSet(host, _config.abusedFreeHosts);
     final hasSuspiciousTld =
         !isIp &&
         !isOfficial &&
@@ -347,12 +521,27 @@ class UrlInspector {
 
     final impersonatedBrandKey =
         (!isIp && !isOfficial && !isShortener && !isOffPlatformRedirect)
-        ? _detectImpersonatedBrand(host)
+        ? (_detectImpersonatedBrand(host) ??
+            (hasAtSpoof ? _detectImpersonatedBrand(_extractUserInfoPart(raw)) : null))
         : null;
 
     final hasPhishingKeyword =
         (!isIp && !isOfficial && !isShortener && !isOffPlatformRedirect) &&
         _hasPhishingHostKeyword(host);
+
+    final isGibberishDomain =
+        !isIp &&
+        !isOfficial &&
+        !isShortener &&
+        !isOffPlatformRedirect &&
+        looksLikeGibberishHost(host);
+
+    final isGamblingDomain =
+        !isIp &&
+        !isOfficial &&
+        !isShortener &&
+        !isOffPlatformRedirect &&
+        looksLikeGamblingHost(host);
 
     return InspectedUrl(
       raw: raw,
@@ -364,8 +553,195 @@ class UrlInspector {
       hasSuspiciousTld: hasSuspiciousTld,
       isPunycode: isPunycode,
       hasPhishingDomainKeyword: hasPhishingKeyword,
+      hasAtSymbolSpoof: hasAtSpoof,
+      isAbusedFreeHost: isAbusedFreeHost,
+      isGibberishDomain: isGibberishDomain,
+      isGamblingDomain: isGamblingDomain,
       impersonatedBrandKey: impersonatedBrandKey,
     );
+  }
+
+  /// Offline DGA / gibberish burner hostname detector inspecting ONLY non-TLD
+  /// hostname labels (never URL paths). Shared with `LinkXray`.
+  static bool looksLikeGibberishHost(String host) {
+    final normalizedHost = host.trim().toLowerCase();
+    if (normalizedHost.isEmpty) return false;
+    final labels = _extractNonTldLabels(normalizedHost);
+    for (final label in labels) {
+      if (_dgaSkippedLabels.contains(label)) continue;
+      if (label.startsWith('xn--')) continue;
+      if (_looksLikeGibberishLabel(label)) return true;
+    }
+    return false;
+  }
+
+  static bool _looksLikeGibberishLabel(String label) {
+    final clean = label.replaceAll('-', '');
+    if (clean.length < 6) return false;
+
+    var transitions = 0;
+    var prevType = 0; // 1 = letter, 2 = digit
+    var digitCount = 0;
+    var vowelCount = 0;
+    final alphaBuf = StringBuffer();
+
+    for (var i = 0; i < clean.length; i++) {
+      final code = clean.codeUnitAt(i);
+      final isLetter = code >= 97 && code <= 122;
+      final isDigit = code >= 48 && code <= 57;
+      if (isLetter) {
+        alphaBuf.writeCharCode(code);
+        if (_isVowelCode(code)) vowelCount++;
+        if (prevType == 2) transitions++;
+        prevType = 1;
+      } else if (isDigit) {
+        digitCount++;
+        if (prevType == 1) transitions++;
+        prevType = 2;
+      } else {
+        prevType = 0;
+      }
+    }
+
+    // Check 1: Alternating letter<->digit gibberish (e.g. h92hk2hek, x7k9p2, a3b8c2d).
+    if (clean.length >= 6 && transitions >= 3) {
+      return true;
+    }
+
+    final alpha = alphaBuf.toString();
+
+    // Check 2: Zero-vowel consonant dump (e.g. xkqzprvw, bdrfghjk).
+    if (alpha.length >= 6 && vowelCount == 0) {
+      return true;
+    }
+
+    // Compute max consecutive consonants within hyphen/digit-separated chunks so
+    // legitimate hyphenated domains (e.g. bdo-points-ph, gc4sh-support) do not
+    // merge consonants across word boundaries.
+    var maxConsonants = 0;
+    var currentConsonants = 0;
+    for (var i = 0; i < label.length; i++) {
+      final code = label.codeUnitAt(i);
+      final isLetter = code >= 97 && code <= 122;
+      if (isLetter && !_isVowelCode(code)) {
+        currentConsonants++;
+        if (currentConsonants > maxConsonants) {
+          maxConsonants = currentConsonants;
+        }
+      } else {
+        currentConsonants = 0;
+      }
+    }
+
+    final entropy = _shannonEntropy(clean);
+    final vowelRatio = alpha.isEmpty ? 0.0 : vowelCount / alpha.length;
+
+    // Check 3: Extreme consonant cluster + entropy (e.g. krtmpvxa).
+    if ((maxConsonants >= 5 && entropy >= 3.2) ||
+        (maxConsonants >= 6 && entropy >= 2.95 && vowelRatio < 0.20)) {
+      return true;
+    }
+
+    // Check 4: High entropy + low vowel ratio + mixed digits (e.g. hk9xqz2pl).
+    if (clean.length >= 8 &&
+        digitCount >= 1 &&
+        alpha.length >= 3 &&
+        entropy >= 3.65 &&
+        vowelRatio < 0.22) {
+      return true;
+    }
+
+    // Check 5: Random hex / burner token label (e.g. a9f3c8e2d1.somehost.com).
+    if (clean.length >= 10 &&
+        digitCount >= 1 &&
+        alpha.isNotEmpty &&
+        transitions >= 2 &&
+        _hexOnlyPattern.hasMatch(clean)) {
+      return true;
+    }
+
+    return false;
+  }
+
+  static bool _isVowelCode(int code) {
+    return code == 97 || // a
+        code == 101 || // e
+        code == 105 || // i
+        code == 111 || // o
+        code == 117 || // u
+        code == 121; // y
+  }
+
+  static double _shannonEntropy(String input) {
+    if (input.isEmpty) return 0.0;
+    final counts = <int, int>{};
+    for (var i = 0; i < input.length; i++) {
+      final code = input.codeUnitAt(i);
+      counts[code] = (counts[code] ?? 0) + 1;
+    }
+    final len = input.length.toDouble();
+    var entropy = 0.0;
+    for (final count in counts.values) {
+      final p = count / len;
+      entropy -= p * (math.log(p) / math.ln2);
+    }
+    return entropy;
+  }
+
+  /// Offline PH online gambling / casino / scatter burner hostname detector.
+  /// Shared with `LinkXray`.
+  static bool looksLikeGamblingHost(String host) {
+    final normalizedHost = host.trim().toLowerCase();
+    if (normalizedHost.isEmpty) return false;
+    final labels = _extractNonTldLabels(normalizedHost);
+    for (final label in labels) {
+      final compact = label.replaceAll('-', '');
+      final parts = label.split('-').where((p) => p.isNotEmpty).toList();
+
+      for (final token in _gamblingHostTokens) {
+        if (compact.contains(token)) return true;
+      }
+
+      for (final part in parts) {
+        if (_gamblingBoundaryHostTokens.contains(part)) return true;
+        if (part.endsWith('slots') && part != 'timeslots') return true;
+      }
+
+      for (final candidate in <String>{label, ...parts}) {
+        final prefixMatch = _gamblingPrefixDigitsPattern.firstMatch(candidate);
+        if (prefixMatch != null) {
+          final full = prefixMatch.group(0)!.toLowerCase();
+          final digits = prefixMatch.group(1)!;
+          final isWindowsVersion = full == 'win10' || full == 'win11';
+          final isCalendarYear =
+              digits.length == 4 &&
+              (digits.startsWith('202') || digits.startsWith('203'));
+          if (!isWindowsVersion && !isCalendarYear) {
+            return true;
+          }
+        }
+        if (_gamblingDigitsSuffixPattern.hasMatch(candidate) ||
+            _gamblingGluedDigitsSuffixPattern.hasMatch(candidate)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  bool _hasAtSymbolAuthoritySpoof(String raw) {
+    final withoutScheme =
+        raw.trim().replaceFirst(RegExp(r'^https?:\/\/', caseSensitive: false), '');
+    final authority = withoutScheme.split(RegExp(r'[\/?#]')).first;
+    return authority.contains('@');
+  }
+
+  String _extractUserInfoPart(String raw) {
+    final withoutScheme =
+        raw.trim().replaceFirst(RegExp(r'^https?:\/\/', caseSensitive: false), '');
+    final authority = withoutScheme.split(RegExp(r'[\/?#]')).first;
+    if (!authority.contains('@')) return '';
+    return authority.split('@').first.toLowerCase();
   }
 
   bool _isPrecededByEmailAt(String text, int start) {
@@ -549,7 +925,9 @@ class UrlInspector {
     return false;
   }
 
-  List<String> _nonTldLabels(String host) {
+  List<String> _nonTldLabels(String host) => _extractNonTldLabels(host);
+
+  static List<String> _extractNonTldLabels(String host) {
     final labels = host.split('.').where((l) => l.isNotEmpty).toList();
     if (labels.length <= 1) return labels;
     // Strip leading www.

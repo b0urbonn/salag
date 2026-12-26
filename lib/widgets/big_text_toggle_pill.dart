@@ -19,6 +19,9 @@ class BigTextTogglePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final Color activeInk =
+        palette.isDark ? palette.brandLight : palette.brandDark;
+
     return Tooltip(
       message: enabled
           ? 'Malaking Letra: Naka-on'
@@ -38,22 +41,45 @@ class BigTextTogglePill extends StatelessWidget {
                     disableAnimations ? Duration.zero : AppDurations.selection,
                 curve: Curves.easeOutCubic,
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 7.5),
                 decoration: BoxDecoration(
                   color: enabled ? palette.brandTint : palette.surface,
                   borderRadius: AppRadius.borderPill,
                   border: Border.all(
-                    color: enabled ? palette.brand : palette.lineStrong,
+                    color: enabled
+                        ? palette.brand
+                        : (palette.showDefaultCardBorder
+                            ? palette.lineStrong
+                            : palette.line),
                     width: enabled ? 1.5 : palette.cardBorderWidth,
                   ),
+                  boxShadow: enabled ? const [] : palette.cardShadows,
                 ),
-                child: Text(
-                  'Aa+',
-                  style: AppTypography.label.copyWith(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: enabled ? palette.brandDark : palette.ink,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (enabled) ...[
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: palette.brand,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                    ],
+                    Text(
+                      'Aa+',
+                      style: AppTypography.label.copyWith(
+                        fontSize: 13.5,
+                        height: 1.15,
+                        letterSpacing: -0.2,
+                        fontWeight: FontWeight.w700,
+                        color: enabled ? activeInk : palette.ink,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

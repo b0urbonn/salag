@@ -1,0 +1,5 @@
+Guardia v1.2.0 (formerly Salag):
+- NEW Web Guard: local DNS-only URL blocker (custom domains, Gambling, Scam DGA & Focus packs, 30s Focus Lock — zero VPN server)
+- Rules v2.1.0 (24 rules, 110 official domains, 75 brands), Markdown Scam Check, Report Scam & Flag AI
+- CallBlock v2 (zero READ_CALL_LOG): wildcards, scam country codes & PH lookup
+- Expanded: 10 Emergency Rescue kits, 20 PH Playbooks, 43 Official Directory & 34 Spotter drills

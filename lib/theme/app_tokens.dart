@@ -3,43 +3,43 @@ import 'package:flutter/material.dart';
 
 import '../core/models/scam_models.dart';
 
-/// Core default color tokens (Clean Light Sage default).
+/// Core default color tokens (Guardia Carbon Minimal Black & White).
 abstract final class AppColors {
-  static const Color canvas = Color(0xFFF4F6F5);
+  static const Color canvas = Color(0xFFF6F5F2);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color tint = Color(0xFFECEFED);
-  static const Color tintStrong = Color(0xFFE0E6E3);
-  static const Color line = Color(0xFFE6EBE8);
-  static const Color lineStrong = Color(0xFFCFD8D3);
+  static const Color tint = Color(0xFFECEBE6);
+  static const Color tintStrong = Color(0xFFE0DFD9);
+  static const Color line = Color(0xFFE5E4DE);
+  static const Color lineStrong = Color(0xFFCECCC5);
 
-  static const Color ink = Color(0xFF111614);
-  static const Color inkSoft = Color(0xFF2D3833);
-  static const Color muted = Color(0xFF5F6C65);
+  static const Color ink = Color(0xFF121316);
+  static const Color inkSoft = Color(0xFF2E3036);
+  static const Color muted = Color(0xFF666870);
 
-  static const Color brand = Color(0xFF0C7762);
-  static const Color brandDark = Color(0xFF085B4B);
-  static const Color brandTint = Color(0xFFE4F4F0);
-  static const Color brandBorder = Color(0xFFC1E4DB);
+  static const Color brand = Color(0xFF121316);
+  static const Color brandDark = Color(0xFF08090B);
+  static const Color brandTint = Color(0xFFECEBE7);
+  static const Color brandBorder = Color(0xFFD4D2CB);
 
-  static const Color disabledFill = Color(0xFFE2E6E4);
-  static const Color disabledInk = Color(0xFF8C9791);
+  static const Color disabledFill = Color(0xFFE5E4DF);
+  static const Color disabledInk = Color(0xFF8C8E96);
 
-  static const Color riskHigh = Color(0xFFD12F2F);
-  static const Color riskHighTint = Color(0xFFFEEEEE);
-  static const Color riskHighBorder = Color(0xFFF7C9C9);
+  static const Color riskHigh = Color(0xFFDC2626);
+  static const Color riskHighTint = Color(0xFFFEF2F2);
+  static const Color riskHighBorder = Color(0xFFFECACA);
 
-  static const Color riskMedium = Color(0xFFB45B09);
+  static const Color riskMedium = Color(0xFFC2610A);
   static const Color riskMediumTint = Color(0xFFFEF5E6);
   static const Color riskMediumBorder = Color(0xFFF6DBAE);
 
-  static const Color riskLow = Color(0xFF0C7762);
-  static const Color riskLowTint = Color(0xFFE4F4F0);
-  static const Color riskLowBorder = Color(0xFFC1E4DB);
+  static const Color riskLow = Color(0xFF0F8A5F);
+  static const Color riskLowTint = Color(0xFFE6F6F0);
+  static const Color riskLowBorder = Color(0xFFBBE5D5);
 }
 
-/// Live 4-theme palette (Light, Warm, Dark, High-Contrast).
-/// Uses clean borderless elevation (canvas vs surface contrast) on normal themes
-/// and stronger structural hairlines on High Contrast.
+/// Live 4-theme palette (Sage Light, Manila Warm, Gabi OLED Dark, Araw High-Contrast).
+/// Uses clean borderless tonal separation (tinted canvas vs crisp surface + whisper shadow)
+/// on Light/Warm themes, and crisp structural hairlines on Dark and High-Contrast themes.
 @immutable
 class AppPalette extends ThemeExtension<AppPalette> {
   const AppPalette({
@@ -108,162 +108,220 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final double cardBorderWidth;
   final bool showDefaultCardBorder;
 
+  /// High-contrast foreground color intended for text/icons on [brand] fills
+  /// (white on Light Carbon/Warm/Contrast, pitch black on Dark OLED silver-white).
+  Color get onBrand => isDark ? const Color(0xFF09090B) : Colors.white;
+
+  /// Subtle recessed/muted surface tint for inset containers and pills.
+  Color get surfaceMuted => tint;
+
+  /// Delicate top-edge specular sheen for elevated surfaces and floating docks.
+  Color get specularTop => isDark
+      ? Colors.white.withValues(alpha: 0.06)
+      : Colors.white.withValues(alpha: 0.72);
+
+  /// Refined editorial monochrome gradient within the active brand hue.
+  /// Guarantees WCAG AA+ contrast for [onBrand] foreground ink across all 4 themes.
+  LinearGradient get brandHeroGradient => isDark
+      ? LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          stops: const [0.0, 0.52, 1.0],
+          colors: [
+            Color.lerp(brand, brandLight, 0.22)!,
+            brand,
+            Color.lerp(brand, canvas, 0.14)!,
+          ],
+        )
+      : LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          stops: const [0.0, 0.56, 1.0],
+          colors: [
+            brand,
+            Color.lerp(brand, brandDark, 0.44)!,
+            brandDark,
+          ],
+        );
+
   List<BoxShadow> get cardShadows => isDark
       ? const [
           BoxShadow(
-            color: Color(0x33000000),
-            blurRadius: 12,
-            offset: Offset(0, 3),
+            color: Color(0x29000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
           ),
         ]
       : AppShadows.card;
 
+  /// Soft crisp elevation shadow for focal cards, sheets, and modals.
+  List<BoxShadow> get elevatedShadows => isDark
+      ? const [
+          BoxShadow(
+            color: Color(0x3D000000),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+          BoxShadow(
+            color: Color(0x1F000000),
+            blurRadius: 3,
+            offset: Offset(0, 1),
+          ),
+        ]
+      : AppShadows.elevated;
+
   List<BoxShadow> get floatingShadows => isDark
       ? const [
           BoxShadow(
-            color: Color(0x66000000),
-            blurRadius: 24,
-            offset: Offset(0, 8),
+            color: Color(0x59000000),
+            blurRadius: 20,
+            offset: Offset(0, 6),
+          ),
+          BoxShadow(
+            color: Color(0x26000000),
+            blurRadius: 4,
+            offset: Offset(0, 2),
           ),
         ]
       : AppShadows.floating;
 
-  /// 1. Light (Clean Alabaster Sage + Deep Safety Teal — borderless whisper cards)
+  /// 1. Light (Carbon Minimal: Matte Carbon #121316 + Warm Paper White cards;
+  ///    color reserved strictly for Green Safe / Amber Caution / Red Scam)
   static const AppPalette sage = AppPalette(
     id: AppThemeId.sage,
     isDark: false,
-    canvas: Color(0xFFF4F6F5),
+    canvas: Color(0xFFF6F5F2),
     surface: Color(0xFFFFFFFF),
-    tint: Color(0xFFECEFED),
-    tintStrong: Color(0xFFE0E6E3),
-    line: Color(0xFFE6EBE8),
-    lineStrong: Color(0xFFCFD8D3),
-    ink: Color(0xFF111614),
-    inkSoft: Color(0xFF2D3833),
-    muted: Color(0xFF5F6C65),
-    brand: Color(0xFF0C7762),
-    brandDark: Color(0xFF085B4B),
-    brandLight: Color(0xFF209E85),
-    brandTint: Color(0xFFE4F4F0),
-    brandBorder: Color(0xFFC1E4DB),
-    ctaFill: Color(0xFF111614),
+    tint: Color(0xFFECEBE6),
+    tintStrong: Color(0xFFE0DFD9),
+    line: Color(0xFFE5E4DE),
+    lineStrong: Color(0xFFCECCC5),
+    ink: Color(0xFF121316),
+    inkSoft: Color(0xFF2E3036),
+    muted: Color(0xFF666870),
+    brand: Color(0xFF121316),
+    brandDark: Color(0xFF08090B),
+    brandLight: Color(0xFF34363E),
+    brandTint: Color(0xFFECEBE7),
+    brandBorder: Color(0xFFD4D2CB),
+    ctaFill: Color(0xFF121316),
     ctaInk: Color(0xFFFFFFFF),
-    disabledFill: Color(0xFFE2E6E4),
-    disabledInk: Color(0xFF8C9791),
-    riskHigh: Color(0xFFD12F2F),
-    riskHighTint: Color(0xFFFEEEEE),
-    riskHighBorder: Color(0xFFF7C9C9),
-    riskMedium: Color(0xFFB45B09),
+    disabledFill: Color(0xFFE5E4DF),
+    disabledInk: Color(0xFF8C8E96),
+    riskHigh: Color(0xFFDC2626),
+    riskHighTint: Color(0xFFFEF2F2),
+    riskHighBorder: Color(0xFFFECACA),
+    riskMedium: Color(0xFFC2610A),
     riskMediumTint: Color(0xFFFEF5E6),
     riskMediumBorder: Color(0xFFF6DBAE),
-    riskLow: Color(0xFF0C7762),
-    riskLowTint: Color(0xFFE4F4F0),
-    riskLowBorder: Color(0xFFC1E4DB),
+    riskLow: Color(0xFF0F8A5F),
+    riskLowTint: Color(0xFFE6F6F0),
+    riskLowBorder: Color(0xFFBBE5D5),
     cardBorderWidth: 1.0,
     showDefaultCardBorder: false,
   );
 
-  /// 2. Warm (Editorial Cream Paper + Terracotta)
+  /// 2. Warm (Editorial Ivory Paper + Espresso Charcoal #231F1D)
   static const AppPalette manila = AppPalette(
     id: AppThemeId.manila,
     isDark: false,
     canvas: Color(0xFFFAF7F2),
     surface: Color(0xFFFFFFFF),
-    tint: Color(0xFFF2ECE3),
-    tintStrong: Color(0xFFE7DFD3),
-    line: Color(0xFFEBE4D9),
-    lineStrong: Color(0xFFD8CEBF),
-    ink: Color(0xFF181411),
-    inkSoft: Color(0xFF39312B),
-    muted: Color(0xFF6E6359),
-    brand: Color(0xFFCA5329),
-    brandDark: Color(0xFFA03D1B),
-    brandLight: Color(0xFFE4774F),
-    brandTint: Color(0xFFFDF0E9),
-    brandBorder: Color(0xFFF6D0BF),
-    ctaFill: Color(0xFF181411),
+    tint: Color(0xFFF1ECE4),
+    tintStrong: Color(0xFFE5DDD1),
+    line: Color(0xFFEAE3D8),
+    lineStrong: Color(0xFFD4C9BA),
+    ink: Color(0xFF1C1917),
+    inkSoft: Color(0xFF3A3430),
+    muted: Color(0xFF6D655E),
+    brand: Color(0xFF231F1D),
+    brandDark: Color(0xFF14110F),
+    brandLight: Color(0xFF47403C),
+    brandTint: Color(0xFFF0EAE2),
+    brandBorder: Color(0xFFD7CCC0),
+    ctaFill: Color(0xFF1C1917),
     ctaInk: Color(0xFFFFFFFF),
-    disabledFill: Color(0xFFE7DFD4),
-    disabledInk: Color(0xFF8F8378),
-    riskHigh: Color(0xFFC82A2A),
-    riskHighTint: Color(0xFFFEEEEE),
-    riskHighBorder: Color(0xFFF6C6C6),
-    riskMedium: Color(0xFFAC5E00),
+    disabledFill: Color(0xFFE8E1D7),
+    disabledInk: Color(0xFF8E857C),
+    riskHigh: Color(0xFFDC2626),
+    riskHighTint: Color(0xFFFEF2F2),
+    riskHighBorder: Color(0xFFFECACA),
+    riskMedium: Color(0xFFA85800),
     riskMediumTint: Color(0xFFFEF5E4),
-    riskMediumBorder: Color(0xFFF4DAA2),
-    riskLow: Color(0xFF167C54),
-    riskLowTint: Color(0xFFE6F6EE),
-    riskLowBorder: Color(0xFFBBE5D0),
+    riskMediumBorder: Color(0xFFF3D79E),
+    riskLow: Color(0xFF147A52),
+    riskLowTint: Color(0xFFE5F6ED),
+    riskLowBorder: Color(0xFFB9E4CE),
     cardBorderWidth: 1.0,
     showDefaultCardBorder: false,
   );
 
-  /// 3. Dark (Obsidian Pine OLED Dark + Crisp Emerald-Teal)
+  /// 3. Dark (Stealth Pitch-Black OLED + Smoked Graphite + Pure Monochrome Ink)
   static const AppPalette gabi = AppPalette(
     id: AppThemeId.gabi,
     isDark: true,
-    canvas: Color(0xFF0B0F0E),
-    surface: Color(0xFF141B19),
-    tint: Color(0xFF1C2623),
-    tintStrong: Color(0xFF25322E),
-    line: Color(0xFF23302C),
-    lineStrong: Color(0xFF33453F),
-    ink: Color(0xFFF3F6F5),
-    inkSoft: Color(0xFFD2DDD8),
-    muted: Color(0xFF8FA29A),
-    brand: Color(0xFF2CC89E),
-    brandDark: Color(0xFF63E3C0),
-    brandLight: Color(0xFF7BEBD0),
-    brandTint: Color(0xFF132E27),
-    brandBorder: Color(0xFF215245),
-    ctaFill: Color(0xFFF3F6F5),
-    ctaInk: Color(0xFF0B0F0E),
-    disabledFill: Color(0xFF1F2A27),
-    disabledInk: Color(0xFF657770),
-    riskHigh: Color(0xFFF87171),
-    riskHighTint: Color(0xFF2F1719),
-    riskHighBorder: Color(0xFF65292E),
+    canvas: Color(0xFF09090B),
+    surface: Color(0xFF131316),
+    tint: Color(0xFF1C1C21),
+    tintStrong: Color(0xFF27272E),
+    line: Color(0xFF24242B),
+    lineStrong: Color(0xFF3A3A44),
+    ink: Color(0xFFFAFAFA),
+    inkSoft: Color(0xFFD8D8DF),
+    muted: Color(0xFF94949F),
+    brand: Color(0xFFF4F4F6),
+    brandDark: Color(0xFFFFFFFF),
+    brandLight: Color(0xFFFFFFFF),
+    brandTint: Color(0xFF1F1F26),
+    brandBorder: Color(0xFF3B3B47),
+    ctaFill: Color(0xFFFAFAFA),
+    ctaInk: Color(0xFF09090B),
+    disabledFill: Color(0xFF1E1E24),
+    disabledInk: Color(0xFF6B6B76),
+    riskHigh: Color(0xFFFF5C67),
+    riskHighTint: Color(0xFF301418),
+    riskHighBorder: Color(0xFF6E2630),
     riskMedium: Color(0xFFFBBF24),
-    riskMediumTint: Color(0xFF2E2312),
-    riskMediumBorder: Color(0xFF634A1C),
+    riskMediumTint: Color(0xFF2D2211),
+    riskMediumBorder: Color(0xFF664B1C),
     riskLow: Color(0xFF34D399),
-    riskLowTint: Color(0xFF112C24),
-    riskLowBorder: Color(0xFF215445),
+    riskLowTint: Color(0xFF102B23),
+    riskLowBorder: Color(0xFF225647),
     cardBorderWidth: 1.0,
     showDefaultCardBorder: true,
   );
 
-  /// 4. High Contrast (Daylight Senior Accessibility — crisp dark borders)
+  /// 4. High Contrast (Stark White + Pure Jet Black + 1.5px Structural Borders)
   static const AppPalette araw = AppPalette(
     id: AppThemeId.araw,
     isDark: false,
-    canvas: Color(0xFFF7F9F8),
+    canvas: Color(0xFFF7F7F6),
     surface: Color(0xFFFFFFFF),
-    tint: Color(0xFFE7EFEA),
-    tintStrong: Color(0xFFD3DFD8),
-    line: Color(0xFF8FA398),
-    lineStrong: Color(0xFF3D5046),
+    tint: Color(0xFFECECEB),
+    tintStrong: Color(0xFFDADAD8),
+    line: Color(0xFF7D7D85),
+    lineStrong: Color(0xFF16161A),
     ink: Color(0xFF000000),
-    inkSoft: Color(0xFF121815),
-    muted: Color(0xFF314038),
-    brand: Color(0xFF055645),
-    brandDark: Color(0xFF033C30),
-    brandLight: Color(0xFF0E8068),
-    brandTint: Color(0xFFD6F0EA),
-    brandBorder: Color(0xFF5FAD9C),
+    inkSoft: Color(0xFF121215),
+    muted: Color(0xFF33333A),
+    brand: Color(0xFF000000),
+    brandDark: Color(0xFF000000),
+    brandLight: Color(0xFF222228),
+    brandTint: Color(0xFFE9E9EC),
+    brandBorder: Color(0xFF55555E),
     ctaFill: Color(0xFF000000),
     ctaInk: Color(0xFFFFFFFF),
-    disabledFill: Color(0xFFD4DCD7),
-    disabledInk: Color(0xFF4B5851),
-    riskHigh: Color(0xFFA81515),
-    riskHighTint: Color(0xFFFEE5E5),
-    riskHighBorder: Color(0xFFDE7878),
-    riskMedium: Color(0xFF8B4300),
+    disabledFill: Color(0xFFD6D6DC),
+    disabledInk: Color(0xFF4B4B54),
+    riskHigh: Color(0xFFB3121E),
+    riskHighTint: Color(0xFFFCE6E8),
+    riskHighBorder: Color(0xFFD97C84),
+    riskMedium: Color(0xFF874000),
     riskMediumTint: Color(0xFFFEF0D6),
-    riskMediumBorder: Color(0xFFD8984C),
-    riskLow: Color(0xFF055645),
-    riskLowTint: Color(0xFFD6F0EA),
-    riskLowBorder: Color(0xFF5FAD9C),
+    riskMediumBorder: Color(0xFFD59344),
+    riskLow: Color(0xFF066343),
+    riskLowTint: Color(0xFFD8F3E9),
+    riskLowBorder: Color(0xFF4CA385),
     cardBorderWidth: 1.5,
     showDefaultCardBorder: true,
   );
@@ -456,26 +514,39 @@ abstract final class AppRadius {
 abstract final class AppShadows {
   static const List<BoxShadow> card = [
     BoxShadow(
-      color: Color(0x09111614),
-      blurRadius: 14,
-      offset: Offset(0, 3),
+      color: Color(0x07111614),
+      blurRadius: 8,
+      offset: Offset(0, 2),
     ),
     BoxShadow(
-      color: Color(0x05111614),
+      color: Color(0x04111614),
       blurRadius: 2,
+      offset: Offset(0, 1),
+    ),
+  ];
+
+  static const List<BoxShadow> elevated = [
+    BoxShadow(
+      color: Color(0x0E111614),
+      blurRadius: 16,
+      offset: Offset(0, 4),
+    ),
+    BoxShadow(
+      color: Color(0x06111614),
+      blurRadius: 3,
       offset: Offset(0, 1),
     ),
   ];
 
   static const List<BoxShadow> floating = [
     BoxShadow(
-      color: Color(0x16111614),
-      blurRadius: 24,
-      offset: Offset(0, 8),
+      color: Color(0x12111614),
+      blurRadius: 20,
+      offset: Offset(0, 6),
     ),
     BoxShadow(
-      color: Color(0x08111614),
-      blurRadius: 6,
+      color: Color(0x06111614),
+      blurRadius: 4,
       offset: Offset(0, 2),
     ),
   ];
@@ -500,8 +571,8 @@ abstract final class AppTypography {
     fontFamily: displayFamily,
     fontSize: 32,
     fontWeight: FontWeight.w800,
-    letterSpacing: -0.9,
-    height: 1.06,
+    letterSpacing: -1.0,
+    height: 1.05,
     color: AppColors.ink,
   );
 
@@ -509,8 +580,8 @@ abstract final class AppTypography {
     fontFamily: displayFamily,
     fontSize: 26,
     fontWeight: FontWeight.w800,
-    letterSpacing: -0.65,
-    height: 1.12,
+    letterSpacing: -0.75,
+    height: 1.1,
     color: AppColors.ink,
   );
 
@@ -519,7 +590,7 @@ abstract final class AppTypography {
     fontSize: 19,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.45,
-    height: 1.22,
+    height: 1.2,
     color: AppColors.ink,
   );
 
@@ -528,7 +599,7 @@ abstract final class AppTypography {
     fontSize: 16.5,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.35,
-    height: 1.28,
+    height: 1.26,
     color: AppColors.ink,
   );
 
@@ -560,7 +631,7 @@ abstract final class AppTypography {
     fontFamily: bodyFamily,
     fontSize: 15.5,
     fontWeight: FontWeight.w600,
-    letterSpacing: -0.1,
+    letterSpacing: -0.15,
     height: 1.2,
     color: AppColors.surface,
   );
@@ -585,7 +656,7 @@ abstract final class AppTypography {
     fontFamily: bodyFamily,
     fontSize: 11,
     fontWeight: FontWeight.w700,
-    letterSpacing: 1.0,
+    letterSpacing: 1.1,
     height: 1.25,
     color: AppColors.muted,
   );
@@ -603,7 +674,7 @@ abstract final class AppTypography {
     fontFamily: monoFamily,
     fontSize: 11.5,
     fontWeight: FontWeight.w600,
-    letterSpacing: 0.5,
+    letterSpacing: 0.45,
     height: 1.3,
     color: AppColors.muted,
     fontFeatures: [FontFeature.tabularFigures()],
@@ -613,7 +684,7 @@ abstract final class AppTypography {
     fontFamily: monoFamily,
     fontSize: 22,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.4,
+    letterSpacing: -0.5,
     height: 1.15,
     color: AppColors.ink,
     fontFeatures: [FontFeature.tabularFigures()],

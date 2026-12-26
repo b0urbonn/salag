@@ -8,19 +8,18 @@ import '../core/models/scam_models.dart';
 import '../core/platform/android_bridge.dart';
 import '../core/rules/link_xray.dart';
 import '../theme/app_tokens.dart';
-import '../widgets/bantay_mascot.dart';
 import '../widgets/big_text_toggle_pill.dart';
 import '../widgets/link_xray_card.dart';
 import '../widgets/pixel_icon.dart';
+import '../widgets/guardia_ui_kit.dart';
 import '../widgets/segmented_risk_meter.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
-import '../widgets/warning_card_preview.dart';
 
-/// Clean modern Verdict Screen with semantic hero card, reactive Bantay mascot,
-/// 10-segment risk meter, live sender-impersonation toggle, red flags,
-/// numbered steps, and zero-PII Family GC Warning Card sharing.
+/// Flagship Verdict Screen featuring a bold two-tone [GuardiaVerdictHeader]
+/// card joined seamlessly to clean white/surface guidance, inline suspicious
+/// phrase & URL highlighting, Link X-Ray, red flags, and numbered action steps.
 class ResultScreen extends StatefulWidget {
   const ResultScreen({
     super.key,
@@ -32,6 +31,7 @@ class ResultScreen extends StatefulWidget {
     required this.androidBridge,
     required this.onCheckAnother,
     this.onOpenEmergencyRescue,
+    this.onAskAiToExplain,
   });
 
   final AnalysisResult initialResult;
@@ -46,6 +46,7 @@ class ResultScreen extends StatefulWidget {
   final VoidCallback onCheckAnother;
   final void Function({String? scenarioId, String? suspiciousDomain})?
       onOpenEmergencyRescue;
+  final ValueChanged<AnalysisResult>? onAskAiToExplain;
 
   @override
   State<ResultScreen> createState() => _ResultScreenState();
@@ -54,9 +55,8 @@ class ResultScreen extends StatefulWidget {
 class _ResultScreenState extends State<ResultScreen> {
   late AnalysisResult _result;
   bool _textExpanded = false;
-  bool _isSharing = false;
   bool _isReanalyzing = false;
-  String? _copiedQuickReplyKey;
+  bool _isSharingCard = false;
 
   @override
   void initState() {
@@ -70,15 +70,8 @@ class _ResultScreenState extends State<ResultScreen> {
     if (widget.initialResult.id != oldWidget.initialResult.id) {
       _result = widget.initialResult;
       _textExpanded = false;
-      _copiedQuickReplyKey = null;
     }
   }
-
-  BantayMood get _bantayMood => switch (_result.riskLevel) {
-        RiskLevel.high => BantayMood.danger,
-        RiskLevel.medium => BantayMood.caution,
-        RiskLevel.low => BantayMood.calm,
-      };
 
   Future<void> _handleImpersonationToggle(bool confirmed) async {
     if (_isReanalyzing) return;
@@ -92,7 +85,6 @@ class _ResultScreenState extends State<ResultScreen> {
       setState(() {
         _result = updated;
         _isReanalyzing = false;
-        _copiedQuickReplyKey = null;
       });
     } catch (_) {
       if (!mounted) return;
@@ -100,58 +92,60 @@ class _ResultScreenState extends State<ResultScreen> {
     }
   }
 
-  Future<void> _handleShareWarningCard(AppStrings strings) async {
-    if (_isSharing) return;
-    setState(() => _isSharing = true);
+  Future<void> _shareWarningCard() async {
+    if (_isSharingCard) return;
+    if (widget.settings.hapticsEnabled) {
+      HapticFeedback.lightImpact();
+    }
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    setState(() => _isSharingCard = true);
     try {
       final payload = WarningCardPayload.fromResult(_result);
-      final bytes = await widget.warningCardRenderer.renderPng(payload);
-      if (bytes.isEmpty) {
-        if (!mounted) return;
-        _showSnackBar(
-          strings.isTaglish
-              ? 'Hindi makapag-share sa device na ito. Subukan sa Android phone.'
-              : 'Sharing is unavailable on this device. Try on an Android phone.',
-        );
-        return;
-      }
-
-      final caption =
-          '${payload.headline} — ${payload.primaryWarning} (Checked with Salag)';
+      final pngBytes = await widget.warningCardRenderer.renderPng(payload);
+      final caption = isTl
+          ? 'Babala mula sa Guardia (Walang personal data): ${payload.primaryWarning}'
+          : 'Guardia Warning Card (Zero personal data): ${payload.primaryWarning}';
       final shared = await widget.androidBridge.shareWarningCardPng(
-        pngBytes: bytes,
+        pngBytes: pngBytes,
         captionText: caption,
       );
       if (!mounted) return;
       if (!shared) {
-        _showSnackBar(
-          strings.isTaglish
-              ? 'Hindi nabuksan ang Share sheet sa device na ito.'
-              : 'Could not open the share sheet on this device.',
-        );
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                isTl
+                    ? 'Hindi mabuksan ang Android share sheet ngayon.'
+                    : 'Could not open the share sheet right now.',
+              ),
+            ),
+          );
       }
     } catch (_) {
       if (!mounted) return;
-      _showSnackBar(
-        strings.isTaglish
-            ? 'Nagkaproblema habang ginagawa ang Warning Card. Subukan ulit.'
-            : 'Something went wrong creating the warning card. Please try again.',
-      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              isTl
+                  ? 'Hindi nagawa ang Warning Card. Subukan ulit.'
+                  : 'Could not create the Warning Card. Please try again.',
+            ),
+          ),
+        );
     } finally {
       if (mounted) {
-        setState(() => _isSharing = false);
+        setState(() => _isSharingCard = false);
       }
     }
   }
 
-  void _showSnackBar(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
   String _recommendedRescueScenarioId() {
     final ruleIds = _result.flags.map((f) => f.ruleId).toSet();
+    if (ruleIds.contains('malicious_apk_link')) return 'installed_apk';
     if (ruleIds.contains('otp_request')) return 'shared_otp';
     final hasLinkFlag = _result.detectedUrls.isNotEmpty ||
         ruleIds.contains('fake_domain') ||
@@ -166,46 +160,6 @@ class _ResultScreenState extends State<ResultScreen> {
     if (_result.detectedUrls.isEmpty) return null;
     final host = LinkXray.inspect(_result.detectedUrls.first).defangedHost;
     return host.isEmpty ? null : host;
-  }
-
-  String _buildFamilyGcAlertText(
-    WarningCardPayload payload,
-    AppStrings strings,
-  ) {
-    final bullets =
-        payload.redFlagBullets.take(3).map((b) => '• $b').join('\n');
-    if (strings.isTaglish) {
-      return 'PAALALA SA PAMILYA (Salag):\n'
-          'May kumakalat na kahina-hinalang text (${payload.riskBadgeLabel}).\n'
-          '$bullets\n'
-          '${payload.primaryWarning}\n'
-          'I-verify muna sa official app o hotline bago mag-click o magpadala ng pera.';
-    }
-    return 'FAMILY SAFETY ALERT (Salag):\n'
-        'Watch out for a suspicious text going around (${strings.riskTitle(payload.riskLevel)}).\n'
-        '$bullets\n'
-        'Do not tap links, share OTPs, or send money without verifying directly on the official app or calling first.';
-  }
-
-  String _buildVerifyIdentityReply(AppStrings strings) {
-    if (strings.isTaglish) {
-      return 'Bago ako magpadala — ano yung secret family question natin? Tawagan mo muna ako sa lumang number mo para sigurado akong ikaw talaga.';
-    }
-    return "Before I send anything — what's our secret family question / call me on your old number first.";
-  }
-
-  Future<void> _copyQuickReply({
-    required String key,
-    required String text,
-    required String toastMessage,
-  }) async {
-    if (widget.settings.hapticsEnabled) {
-      HapticFeedback.lightImpact();
-    }
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    setState(() => _copiedQuickReplyKey = key);
-    _showSnackBar(toastMessage);
   }
 
   List<String> _effectiveActionSteps(AppStrings strings) {
@@ -228,13 +182,30 @@ class _ResultScreenState extends State<ResultScreen> {
     final riskPalette = RiskPalette.of(_result.riskLevel, appPalette);
     final strings = AppStrings.of(widget.settings.language);
     final haptics = widget.settings.hapticsEnabled;
-    final warningPayload = WarningCardPayload.fromResult(_result);
     final isTruncated = _result.originalText.trim().length > 120;
-    final onBrandInk =
-        appPalette.isDark ? appPalette.canvas : appPalette.surface;
+    final displayedMessage =
+        _textExpanded ? _result.originalText.trim() : _result.previewSnippet;
+    final highlightResult = _result.riskLevel != RiskLevel.low
+        ? _MessageHighlighter.highlight(
+            text: displayedMessage,
+            detectedUrls: _result.detectedUrls,
+            flags: _result.flags,
+            palette: appPalette,
+            riskPalette: riskPalette,
+          )
+        : null;
     final steps = _effectiveActionSteps(strings);
+    final summaryFlags = _result.flags.take(3).toList(growable: false);
 
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness:
+            appPalette.isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness:
+            appPalette.isDark ? Brightness.dark : Brightness.light,
+      ),
+      child: Scaffold(
       backgroundColor: appPalette.canvas,
       body: SafeArea(
         child: Column(
@@ -332,113 +303,131 @@ class _ResultScreenState extends State<ResultScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // 1. Modern Verdict Hero Card
+                        // 1. Bold Two-Tone Verdict Card
                         StaggeredBlurReveal(
                           index: 0,
                           child: SurfaceCard(
-                            color: riskPalette.tint,
-                            noBorder: !appPalette.showDefaultCardBorder,
-                            borderColor: appPalette.showDefaultCardBorder
-                                ? riskPalette.border
-                                : null,
+                            padding: EdgeInsets.zero,
                             radius: AppRadius.xl,
-                            padding: const EdgeInsets.all(20),
-                            shadows: const [],
+                            elevated: true,
                             child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
+                                GuardiaVerdictHeader(
+                                  color: riskPalette.accent,
+                                  eyebrow:
+                                      strings.riskEyebrow(_result.riskLevel),
+                                  title: strings.riskTitle(_result.riskLevel),
+                                  scoreLabel: '${_result.score} / 100',
+                                  iconName: riskPalette.iconName,
+                                  topRadius: AppRadius.xl,
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.all(18),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      SegmentedRiskMeter(
+                                        score: _result.score,
+                                        riskLevel: _result.riskLevel,
+                                      ),
+                                      const SizedBox(height: 14),
+                                      Text(
+                                        strings.riskSummary(_result.riskLevel),
+                                        style: AppTypography.bodySoft.copyWith(
+                                          color: appPalette.ink,
+                                        ),
+                                      ),
+
+                                      // Compact Detected Signal Summary Chips
+                                      if (summaryFlags.isNotEmpty) ...[
+                                        const SizedBox(height: 12),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 6,
+                                          children: summaryFlags
+                                              .map(
+                                                (flag) => Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 9,
+                                                    vertical: 5,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: riskPalette.tint,
+                                                    borderRadius:
+                                                        AppRadius.borderPill,
+                                                  ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      PixelIcon(
+                                                        flag.iconName,
+                                                        size: 12,
+                                                        color:
+                                                            riskPalette.accent,
+                                                      ),
+                                                      const SizedBox(width: 5),
+                                                      Flexible(
+                                                        child: Text(
+                                                          flag.title,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: AppTypography
+                                                              .meta
+                                                              .copyWith(
+                                                            fontSize: 12,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            color:
+                                                                appPalette.ink,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              )
+                                              .toList(growable: false),
+                                        ),
+                                      ],
+                                      const SizedBox(height: 14),
+                                      Divider(
+                                        height: 1,
+                                        color: appPalette.line,
+                                      ),
+                                      const SizedBox(height: 11),
+                                      Row(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              PixelIcon(
-                                                riskPalette.iconName,
-                                                size: 15,
-                                                color: riskPalette.accent,
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Flexible(
-                                                child: Text(
-                                                  strings.riskEyebrow(
-                                                    _result.riskLevel,
-                                                  ),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: AppTypography.eyebrow
-                                                      .copyWith(
-                                                    color: riskPalette.accent,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
+                                          Padding(
+                                            padding:
+                                                const EdgeInsets.only(top: 2),
+                                            child: PixelIcon(
+                                              'info',
+                                              size: 14,
+                                              color: appPalette.muted,
+                                            ),
                                           ),
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            strings.riskTitle(_result.riskLevel),
-                                            style: AppTypography.h1.copyWith(
-                                              color: appPalette.ink,
+                                          const SizedBox(width: 7),
+                                          Expanded(
+                                            child: Text(
+                                              strings.secondOpinionNotice,
+                                              style:
+                                                  AppTypography.meta.copyWith(
+                                                fontSize: 12.5,
+                                                color: appPalette.muted,
+                                              ),
                                             ),
                                           ),
                                         ],
                                       ),
-                                    ),
-                                    if (widget.settings.showMascot) ...[
-                                      const SizedBox(width: 12),
-                                      BantayMascot(
-                                        mood: _bantayMood,
-                                        size: 80,
-                                        interactive: true,
-                                        hapticsEnabled: haptics,
-                                        semanticLabel: strings.riskTitle(
-                                          _result.riskLevel,
-                                        ),
-                                      ),
                                     ],
-                                  ],
-                                ),
-                                const SizedBox(height: 16),
-                                SegmentedRiskMeter(
-                                  score: _result.score,
-                                  riskLevel: _result.riskLevel,
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  strings.riskSummary(_result.riskLevel),
-                                  style: AppTypography.bodySoft.copyWith(
-                                    color: appPalette.ink,
                                   ),
-                                ),
-                                const SizedBox(height: 12),
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 2),
-                                      child: PixelIcon(
-                                        'info',
-                                        size: 15,
-                                        color: riskPalette.accent,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 7),
-                                    Expanded(
-                                      child: Text(
-                                        strings.secondOpinionNotice,
-                                        style: AppTypography.meta.copyWith(
-                                          fontSize: 12.5,
-                                          color: appPalette.inkSoft,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
                                 ),
                               ],
                             ),
@@ -446,7 +435,7 @@ class _ResultScreenState extends State<ResultScreen> {
                         ),
                         const SizedBox(height: 14),
 
-                        // 2. Checked Message Card + Live Suspicious Sender Toggle
+                        // 2. Checked Message Card with Inline Suspicious Phrase & URL Highlighter
                         StaggeredBlurReveal(
                           index: 1,
                           child: SurfaceCard(
@@ -458,11 +447,9 @@ class _ResultScreenState extends State<ResultScreen> {
                                 Row(
                                   children: [
                                     Expanded(
-                                      child: Text(
-                                        strings.checkedTextLabel.toUpperCase(),
-                                        style: AppTypography.eyebrow.copyWith(
-                                          color: appPalette.muted,
-                                        ),
+                                      child: EditorialSectionHeader(
+                                        title: strings.checkedTextLabel,
+                                        leadingIcon: 'message-square',
                                       ),
                                     ),
                                     if (_result.source == 'share')
@@ -479,7 +466,9 @@ class _ResultScreenState extends State<ResultScreen> {
                                           strings.fromShareChip,
                                           style: AppTypography.meta.copyWith(
                                             fontSize: 12,
-                                            color: appPalette.brandDark,
+                                            color: appPalette.isDark
+                                                ? appPalette.brandLight
+                                                : appPalette.brandDark,
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
@@ -501,21 +490,63 @@ class _ResultScreenState extends State<ResultScreen> {
                                     decoration: BoxDecoration(
                                       color: appPalette.canvas,
                                       borderRadius: AppRadius.borderMd,
+                                      border: appPalette.showDefaultCardBorder
+                                          ? Border.all(
+                                              color: appPalette.line,
+                                              width: appPalette.cardBorderWidth,
+                                            )
+                                          : null,
                                     ),
                                     child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          _textExpanded
-                                              ? _result.originalText.trim()
-                                              : _result.previewSnippet,
-                                          style:
-                                              AppTypography.bodySoft.copyWith(
-                                            fontSize: 14.5,
-                                            color: appPalette.ink,
+                                        if (highlightResult != null &&
+                                            highlightResult.hasHighlights)
+                                          Text.rich(
+                                            highlightResult.span,
+                                          )
+                                        else
+                                          Text(
+                                            displayedMessage,
+                                            style:
+                                                AppTypography.bodySoft.copyWith(
+                                              fontSize: 14.5,
+                                              color: appPalette.ink,
+                                            ),
                                           ),
-                                        ),
+                                        if (highlightResult != null &&
+                                            highlightResult.hasHighlights) ...[
+                                          const SizedBox(height: 10),
+                                          Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.center,
+                                            children: [
+                                              Container(
+                                                width: 8,
+                                                height: 8,
+                                                decoration: BoxDecoration(
+                                                  color: riskPalette.accent,
+                                                  borderRadius:
+                                                      BorderRadius.circular(3),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 7),
+                                              Expanded(
+                                                child: Text(
+                                                  strings.isTaglish
+                                                      ? 'Ang mga naka-highlight ay nag-trigger ng offline red flags.'
+                                                      : 'Highlighted terms triggered offline red flags.',
+                                                  style: AppTypography.meta
+                                                      .copyWith(
+                                                    fontSize: 11.5,
+                                                    color: appPalette.muted,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
                                         if (isTruncated) ...[
                                           const SizedBox(height: 8),
                                           Text(
@@ -618,7 +649,7 @@ class _ResultScreenState extends State<ResultScreen> {
                           ),
                         ],
 
-                        // 2c. Inline Panic Rescue Banner (High / Medium risk)
+                        // 2c. Contextual Emergency Panic Rescue Card (Medium / High risk)
                         if (_result.riskLevel != RiskLevel.low &&
                             widget.onOpenEmergencyRescue != null) ...[
                           const SizedBox(height: 14),
@@ -641,39 +672,12 @@ class _ResultScreenState extends State<ResultScreen> {
                         // 3. Red Flags Found
                         StaggeredBlurReveal(
                           index: 2,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  strings.redFlagsHeading,
-                                  style: AppTypography.h2.copyWith(
-                                    color: appPalette.ink,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _result.flags.isEmpty
-                                      ? appPalette.brandTint
-                                      : riskPalette.tint,
-                                  borderRadius: AppRadius.borderPill,
-                                ),
-                                child: Text(
-                                  '${_result.flags.length}',
-                                  style: AppTypography.monoSmall.copyWith(
-                                    color: _result.flags.isEmpty
-                                        ? appPalette.brand
-                                        : riskPalette.accent,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          child: EditorialSectionHeader(
+                            title: strings.redFlagsHeading,
+                            count: _result.flags.length,
+                            leadingIcon: _result.flags.isEmpty
+                                ? 'shield-check'
+                                : 'shield-alert',
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -687,19 +691,12 @@ class _ResultScreenState extends State<ResultScreen> {
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Container(
-                                    width: 44,
-                                    height: 44,
-                                    decoration: BoxDecoration(
-                                      color: appPalette.brandTint,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: PixelIcon(
-                                      'shield-check',
-                                      size: 20,
-                                      color: appPalette.brand,
-                                    ),
+                                  const TintedIconBadge(
+                                    iconName: 'shield-check',
+                                    size: 42,
+                                    iconSize: 20,
+                                    circular: true,
+                                    tone: GuardiaTone.success,
                                   ),
                                   const SizedBox(width: 14),
                                   Expanded(
@@ -746,17 +743,16 @@ class _ResultScreenState extends State<ResultScreen> {
 
                         const SizedBox(height: 16),
 
-                        // 4. What To Do Next (clean single SurfaceCard)
+                        // 4. What To Do Next (clean numbered list card)
                         StaggeredBlurReveal(
                           index: 4,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(
-                                strings.whatToDoHeading,
-                                style: AppTypography.h2.copyWith(
-                                  color: appPalette.ink,
-                                ),
+                              EditorialSectionHeader(
+                                title: strings.whatToDoHeading,
+                                count: steps.length,
+                                leadingIcon: 'list-checks',
                               ),
                               const SizedBox(height: 12),
                               SurfaceCard(
@@ -792,7 +788,7 @@ class _ResultScreenState extends State<ResultScreen> {
                                                 '${i + 1}',
                                                 style: AppTypography.monoSmall
                                                     .copyWith(
-                                                  color: onBrandInk,
+                                                  color: appPalette.onBrand,
                                                   fontWeight: FontWeight.w700,
                                                 ),
                                               ),
@@ -824,72 +820,45 @@ class _ResultScreenState extends State<ResultScreen> {
                         ),
                         const SizedBox(height: 22),
 
-                        // 4b. 1-Tap Smart Reply Strip
+                        // 5. Next Actions
                         StaggeredBlurReveal(
                           index: 5,
-                          child: _QuickRepliesCard(
-                            isTaglish: strings.isTaglish,
-                            hapticsEnabled: haptics,
-                            showVerifyIdentity:
-                                _result.riskLevel != RiskLevel.low ||
-                                    _result.flags.any(
-                                      (f) => f.ruleId == 'new_number_money',
-                                    ),
-                            copiedKey: _copiedQuickReplyKey,
-                            onCopyFamilyAlert: () => _copyQuickReply(
-                              key: 'family_alert',
-                              text: _buildFamilyGcAlertText(
-                                warningPayload,
-                                strings,
-                              ),
-                              toastMessage: strings.isTaglish
-                                  ? 'Nakopya ang Family GC alert — i-paste sa Messenger o Viber.'
-                                  : 'Copied Family GC alert — ready to paste in Messenger or Viber.',
-                            ),
-                            onCopyVerifyReply: () => _copyQuickReply(
-                              key: 'verify_identity',
-                              text: _buildVerifyIdentityReply(strings),
-                              toastMessage: strings.isTaglish
-                                  ? 'Nakopya ang "Verify Identity" reply.'
-                                  : 'Copied "Verify Identity" reply.',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-
-                        // 5. Warn Your Family GC (Zero-PII Warning Card Loop)
-                        StaggeredBlurReveal(
-                          index: 6,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(
-                                strings.shareCardHeading,
-                                style: AppTypography.h2.copyWith(
-                                  color: appPalette.ink,
+                              if (widget.onAskAiToExplain != null) ...[
+                                PrimaryButton(
+                                  label: strings.isTaglish
+                                      ? 'Ipa-explain sa Guardia AI'
+                                      : 'Ask Guardia AI to Explain',
+                                  leadingIcon: 'cpu-ai',
+                                  minHeight: 54,
+                                  onPressed: () {
+                                    widget.onAskAiToExplain!(_result);
+                                  },
                                 ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                strings.shareCardSub,
-                                style: AppTypography.meta.copyWith(
-                                  color: appPalette.muted,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              WarningCardPreview(payload: warningPayload),
-                              const SizedBox(height: 16),
-                              PrimaryButton(
-                                label: _isSharing
+                                const SizedBox(height: 10),
+                              ],
+                              SecondaryButton(
+                                label: _isSharingCard
                                     ? strings.sharingCardButton
                                     : strings.shareCardButton,
                                 leadingIcon: 'share-2',
-                                minHeight: 54,
-                                isLoading: _isSharing,
-                                onPressed: () =>
-                                    _handleShareWarningCard(strings),
+                                minHeight: 50,
+                                isLoading: _isSharingCard,
+                                onPressed:
+                                    _isSharingCard ? null : _shareWarningCard,
                               ),
-                              const SizedBox(height: 10),
+                              const SizedBox(height: 6),
+                              Text(
+                                strings.shareCardSub,
+                                textAlign: TextAlign.center,
+                                style: AppTypography.meta.copyWith(
+                                  fontSize: 12,
+                                  color: appPalette.muted,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
                               SecondaryButton(
                                 label: strings.checkAnotherButton,
                                 minHeight: 50,
@@ -910,6 +879,177 @@ class _ResultScreenState extends State<ResultScreen> {
           ],
         ),
       ),
+      ),
+    );
+  }
+}
+
+/// Pure-Dart inline phrase & URL highlighter for the Checked Message card.
+class _HighlightResult {
+  const _HighlightResult({
+    required this.span,
+    required this.hasHighlights,
+  });
+
+  final TextSpan span;
+  final bool hasHighlights;
+}
+
+class _HighlightMatch {
+  const _HighlightMatch({
+    required this.start,
+    required this.end,
+    required this.isUrl,
+  });
+
+  final int start;
+  final int end;
+  final bool isUrl;
+}
+
+abstract final class _MessageHighlighter {
+  static final RegExp _urlPattern = RegExp(
+    r'(?:https?:\/\/\S+|www\.\S+|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|ph|net|org|xyz|top|click|site|online|info|ly|me|cc|tk|ml|ga|cf|gq|live|vip|shop|app|io|co|gov\.ph|com\.ph)\b(?:\/\S*)?)',
+    caseSensitive: false,
+  );
+
+  static final RegExp _triggerTokenPattern = RegExp(
+    r'(?:₱\s?[\d,]+(?:\.\d+)?|\bP\s?\d[\d,]*(?:\.\d+)?|\b(?:OTP|MPIN|M-PIN|PIN|suspended|suspend|masu-suspend|verify\s+now|verify|urgent|immediately|24\s*hours?|within\s+\d+\s*(?:hours?|hrs?|mins?)|GCash|Maya|BDO|BPI|click\s+now|click|fee|redelivery|ayuda|raffle|payout|recharge|locked|blocked|bayad|pahiram)\b|\S+\.apk\b)',
+    caseSensitive: false,
+  );
+
+  static _HighlightResult highlight({
+    required String text,
+    required List<String> detectedUrls,
+    required List<TriggeredFlag> flags,
+    required AppPalette palette,
+    required RiskPalette riskPalette,
+  }) {
+    final baseStyle = AppTypography.bodySoft.copyWith(
+      fontSize: 14.5,
+      height: 1.52,
+      color: palette.ink,
+    );
+
+    if (text.isEmpty) {
+      return _HighlightResult(
+        span: TextSpan(text: text, style: baseStyle),
+        hasHighlights: false,
+      );
+    }
+
+    final candidates = <_HighlightMatch>[];
+    final lowerText = text.toLowerCase();
+
+    void addLiteralMatches(String rawNeedle, {required bool isUrl}) {
+      final needle = rawNeedle.trim();
+      if (needle.length < 3 || needle.length > 80) return;
+      final lowerNeedle = needle.toLowerCase();
+      var offset = 0;
+      while (offset < lowerText.length) {
+        final idx = lowerText.indexOf(lowerNeedle, offset);
+        if (idx == -1) break;
+        candidates.add(
+          _HighlightMatch(
+            start: idx,
+            end: idx + lowerNeedle.length,
+            isUrl: isUrl,
+          ),
+        );
+        offset = idx + lowerNeedle.length;
+      }
+    }
+
+    // 1. Detected URLs (highest priority)
+    for (final url in detectedUrls) {
+      addLiteralMatches(url, isUrl: true);
+    }
+    for (final match in _urlPattern.allMatches(text)) {
+      candidates.add(
+        _HighlightMatch(start: match.start, end: match.end, isUrl: true),
+      );
+    }
+
+    // 2. Exact rule matched snippets (when clean & concise)
+    for (final flag in flags) {
+      final snippet = flag.matchedSnippet?.trim();
+      if (snippet != null && snippet.length >= 3 && snippet.length <= 56) {
+        addLiteralMatches(snippet, isUrl: false);
+      }
+    }
+
+    // 3. Common high-risk trigger tokens
+    for (final match in _triggerTokenPattern.allMatches(text)) {
+      candidates.add(
+        _HighlightMatch(start: match.start, end: match.end, isUrl: false),
+      );
+    }
+
+    if (candidates.isEmpty) {
+      return _HighlightResult(
+        span: TextSpan(text: text, style: baseStyle),
+        hasHighlights: false,
+      );
+    }
+
+    candidates.sort((a, b) {
+      final byStart = a.start.compareTo(b.start);
+      if (byStart != 0) return byStart;
+      if (a.isUrl != b.isUrl) return a.isUrl ? -1 : 1;
+      return (b.end - b.start).compareTo(a.end - a.start);
+    });
+
+    final accepted = <_HighlightMatch>[];
+    var cursor = 0;
+    for (final c in candidates) {
+      if (c.start >= cursor && c.end > c.start) {
+        accepted.add(c);
+        cursor = c.end;
+      }
+    }
+
+    if (accepted.isEmpty) {
+      return _HighlightResult(
+        span: TextSpan(text: text, style: baseStyle),
+        hasHighlights: false,
+      );
+    }
+
+    final urlStyle = baseStyle.copyWith(
+      fontFamily: AppTypography.monoFamily,
+      fontSize: 13.5,
+      fontWeight: FontWeight.w700,
+      color: palette.riskHigh,
+      backgroundColor: palette.riskHighTint,
+    );
+
+    final tokenStyle = baseStyle.copyWith(
+      fontWeight: FontWeight.w700,
+      color: riskPalette.accent,
+      backgroundColor: riskPalette.tint,
+    );
+
+    final children = <InlineSpan>[];
+    var pos = 0;
+    for (final m in accepted) {
+      if (m.start > pos) {
+        children.add(TextSpan(text: text.substring(pos, m.start)));
+      }
+      children.add(
+        TextSpan(
+          text: text.substring(m.start, m.end),
+          style: m.isUrl ? urlStyle : tokenStyle,
+        ),
+      );
+      pos = m.end;
+    }
+    if (pos < text.length) {
+      children.add(TextSpan(text: text.substring(pos)));
+    }
+
+    return _HighlightResult(
+      span: TextSpan(style: baseStyle, children: children),
+      hasHighlights: true,
     );
   }
 }
@@ -926,11 +1066,27 @@ class _RedFlagCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final (accent, tint) = flag.weight >= 35
-        ? (palette.riskHigh, palette.riskHighTint)
-        : flag.weight >= 20
-            ? (palette.riskMedium, palette.riskMediumTint)
-            : (palette.brand, palette.brandTint);
+    final (GuardiaTone tone, Color accent, Color tint, Color border) =
+        flag.weight >= 35
+            ? (
+                GuardiaTone.danger,
+                palette.riskHigh,
+                palette.riskHighTint,
+                palette.riskHighBorder,
+              )
+            : flag.weight >= 20
+                ? (
+                    GuardiaTone.warning,
+                    palette.riskMedium,
+                    palette.riskMediumTint,
+                    palette.riskMediumBorder,
+                  )
+                : (
+                    GuardiaTone.brand,
+                    palette.brand,
+                    palette.brandTint,
+                    palette.brandBorder,
+                  );
 
     final snippet = flag.matchedSnippet?.trim();
 
@@ -943,15 +1099,11 @@ class _RedFlagCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: tint,
-                  borderRadius: AppRadius.borderSm,
-                ),
-                alignment: Alignment.center,
-                child: PixelIcon(flag.iconName, size: 19, color: accent),
+              TintedIconBadge(
+                iconName: flag.iconName,
+                size: 38,
+                iconSize: 18,
+                tone: tone,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -970,6 +1122,12 @@ class _RedFlagCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: tint,
                   borderRadius: AppRadius.borderPill,
+                  border: palette.showDefaultCardBorder
+                      ? Border.all(
+                          color: border,
+                          width: palette.cardBorderWidth,
+                        )
+                      : null,
                 ),
                 child: Text(
                   '+${flag.weight}',
@@ -1041,11 +1199,6 @@ class _InlinePanicRescueBanner extends StatelessWidget {
     final buttonInk = palette.isDark ? palette.canvas : palette.surface;
 
     return SurfaceCard(
-      color: palette.riskHighTint,
-      noBorder: !palette.showDefaultCardBorder,
-      borderColor:
-          palette.showDefaultCardBorder ? palette.riskHighBorder : null,
-      shadows: const [],
       radius: AppRadius.lg,
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -1054,19 +1207,11 @@ class _InlinePanicRescueBanner extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: PixelIcon(
-                  'shield-alert',
-                  size: 18,
-                  color: palette.riskHigh,
-                ),
+              const TintedIconBadge(
+                iconName: 'shield-alert',
+                size: 38,
+                iconSize: 18,
+                tone: GuardiaTone.danger,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1078,7 +1223,7 @@ class _InlinePanicRescueBanner extends StatelessWidget {
                           ? 'Na-click mo na ba o nakapagpadala?'
                           : 'Already clicked, shared OTP, or sent money?',
                       style: AppTypography.title.copyWith(
-                        fontSize: 15.5,
+                        fontSize: 15,
                         color: palette.ink,
                       ),
                     ),
@@ -1089,7 +1234,7 @@ class _InlinePanicRescueBanner extends StatelessWidget {
                           : 'Follow a step-by-step emergency checklist and hotline report kit.',
                       style: AppTypography.meta.copyWith(
                         fontSize: 12.5,
-                        color: palette.inkSoft,
+                        color: palette.muted,
                       ),
                     ),
                   ],
@@ -1113,7 +1258,7 @@ class _InlinePanicRescueBanner extends StatelessWidget {
               ),
               alignment: Alignment.center,
               child: Text(
-                isTaglish ? 'Buksan ang Rescue Kit →' : 'Open Rescue Kit →',
+                isTaglish ? 'Buksan ang Rescue Kit' : 'Open Rescue Kit',
                 textAlign: TextAlign.center,
                 style: AppTypography.label.copyWith(
                   fontSize: 14,
@@ -1123,156 +1268,6 @@ class _InlinePanicRescueBanner extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _QuickRepliesCard extends StatelessWidget {
-  const _QuickRepliesCard({
-    required this.isTaglish,
-    required this.hapticsEnabled,
-    required this.showVerifyIdentity,
-    required this.copiedKey,
-    required this.onCopyFamilyAlert,
-    required this.onCopyVerifyReply,
-  });
-
-  final bool isTaglish;
-  final bool hapticsEnabled;
-  final bool showVerifyIdentity;
-  final String? copiedKey;
-  final VoidCallback onCopyFamilyAlert;
-  final VoidCallback onCopyVerifyReply;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-
-    return SurfaceCard(
-      padding: const EdgeInsets.all(16),
-      radius: AppRadius.lg,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              PixelIcon('message-square', size: 14, color: palette.brand),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  isTaglish ? 'Mabilisang Reply' : 'Quick Replies',
-                  style: AppTypography.eyebrow.copyWith(
-                    color: palette.muted,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            isTaglish
-                ? 'Isang tap para kopyahin at i-paste sa Messenger o Viber.'
-                : 'Copy a ready-to-paste warning for Messenger or Viber.',
-            style: AppTypography.meta.copyWith(
-              fontSize: 12.5,
-              color: palette.muted,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _QuickReplyPill(
-                iconName:
-                    copiedKey == 'family_alert' ? 'check' : 'clipboard-copy',
-                label: isTaglish
-                    ? 'Kopyahin: Family GC Alert'
-                    : 'Copy Family GC Alert',
-                primaryTint: true,
-                copied: copiedKey == 'family_alert',
-                hapticsEnabled: hapticsEnabled,
-                onTap: onCopyFamilyAlert,
-              ),
-              if (showVerifyIdentity)
-                _QuickReplyPill(
-                  iconName: copiedKey == 'verify_identity'
-                      ? 'check'
-                      : 'clipboard-copy',
-                  label: isTaglish
-                      ? 'Kopyahin: "Verify Identity" Reply'
-                      : 'Copy "Verify Identity" Reply',
-                  primaryTint: false,
-                  copied: copiedKey == 'verify_identity',
-                  hapticsEnabled: hapticsEnabled,
-                  onTap: onCopyVerifyReply,
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _QuickReplyPill extends StatelessWidget {
-  const _QuickReplyPill({
-    required this.iconName,
-    required this.label,
-    required this.primaryTint,
-    required this.copied,
-    required this.hapticsEnabled,
-    required this.onTap,
-  });
-
-  final String iconName;
-  final String label;
-  final bool primaryTint;
-  final bool copied;
-  final bool hapticsEnabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final bg = (primaryTint || copied) ? palette.brandTint : palette.tint;
-    final fg = (primaryTint || copied) ? palette.brandDark : palette.ink;
-
-    return SpringButton(
-      onPressed: onTap,
-      haptic: hapticsEnabled,
-      borderRadius: AppRadius.borderPill,
-      semanticLabel: label,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 42),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: AppRadius.borderPill,
-          border: palette.showDefaultCardBorder
-              ? Border.all(
-                  color: primaryTint ? palette.brandBorder : palette.lineStrong,
-                  width: palette.cardBorderWidth,
-                )
-              : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PixelIcon(iconName, size: 14, color: fg),
-            const SizedBox(width: 7),
-            Flexible(
-              child: Text(
-                label,
-                style: AppTypography.label.copyWith(
-                  fontSize: 13,
-                  color: fg,
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

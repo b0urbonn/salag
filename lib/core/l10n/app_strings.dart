@@ -12,23 +12,24 @@ class AppStrings {
 
   // Navigation tabs (always crisp & short)
   String get tabCheck => 'Check';
+  String get tabChat => 'Chat';
   String get tabMessages => isTaglish ? 'SMS' : 'Messages';
   String get tabHistory => 'History';
   String get tabLearn => isTaglish ? 'Matuto' : 'Learn';
   String get tabSettings => 'Settings';
 
   // Brand identity
-  String get brandName => 'Salag';
+  String get brandName => 'Guardia';
   String get brandTagline => isTaglish
-      ? 'Salagin ang scam bago mag-click, bago magbayad.'
-      : 'Deflect scams before they land.';
+      ? 'Offline-first na proteksyon at AI guard laban sa scam.'
+      : 'Offline-first PH scam shield & AI guard.';
 
   // Check Screen
   String get checkHeroTitle =>
-      isTaglish ? 'Salagin ang scam.' : 'Deflect scams before they land.';
+      isTaglish ? 'Bantayan ang bawat text.' : 'Deflect scams before they land.';
   String get checkHeroSubtitle => isTaglish
-      ? 'Salagin ang scam bago mag-click, bago magbayad.'
-      : 'Paste or share a suspicious text to inspect red flags.';
+      ? 'I-paste o i-share ang kahina-hinalang text o link — offline-first.'
+      : 'Paste or share a suspicious text or link to inspect red flags.';
   String get pasteHint => isTaglish
       ? 'I-paste dito ang kahina-hinalang text o chat...'
       : 'Paste a suspicious text or chat message...';
@@ -43,8 +44,6 @@ class AppStrings {
   String get spoofedSenderSubtitle => isTaglish
       ? 'Nagpapanggap na GCash, bangko, o kamag-anak gamit ang random number'
       : 'Claims to be GCash, a bank, or family from a random number';
-  String get quickSamplesLabel =>
-      isTaglish ? 'Subukan sa sample' : 'Try a sample';
   String get recentChecksLabel =>
       isTaglish ? 'Mga huling na-check' : 'Recent checks';
   String get viewAll => isTaglish ? 'Tingnan lahat' : 'See all';
@@ -162,7 +161,7 @@ class AppStrings {
   String get tryInChecker =>
       isTaglish ? 'Subukan sa Checker' : 'Try in scanner';
   String get goldenRulesHeading =>
-      isTaglish ? '4 Gintong Paalala' : '4 Golden Rules';
+      isTaglish ? '5 Gintong Paalala' : '5 Golden Rules';
   String get hotlinesHeading =>
       isTaglish ? 'Mga Opisyal na Hotline' : 'Official PH Hotlines';
 
@@ -194,8 +193,8 @@ class AppStrings {
   String get onDeviceProcessingTitle =>
       isTaglish ? 'Lokal sa Device' : 'On-Device Processing';
   String get onDeviceProcessingSubtitle => isTaglish
-      ? 'Walang internet permission · nananatili sa phone ang mensahe'
-      : 'No internet permission · messages stay on your phone';
+      ? 'Offline-first · nananatili sa phone ang core scam scanning'
+      : 'Offline-first · core scam & deepfake scans stay on your phone';
   String get rulesEngineTitle => 'Rules Engine';
   String get clearHistoryRow =>
       isTaglish ? 'Burahin ang History' : 'Clear Scan History';
@@ -207,11 +206,11 @@ class AppStrings {
   String get next => isTaglish ? 'Susunod' : 'Continue';
   String get getStarted => isTaglish ? 'Simulan' : 'Get Started';
   String get onboard1Title => isTaglish
-      ? 'Salagin ang scam\nbago mag-click.'
+      ? 'Bantayan ang scam\nbago mag-click.'
       : 'Deflect scams\nbefore they land.';
   String get onboard1Sub => isTaglish
-      ? 'Salagin ang scam bago mag-click, bago magbayad — suriin ang SMS at video call direkta sa phone mo.'
-      : 'Check suspicious texts, guard your SMS inbox, and detect video-call deepfakes offline.';
+      ? 'Offline-first na scam check, SMS guard, call guard, deepfake scan, web guard, at AI chat sa phone mo.'
+      : 'Offline-first Scam Check, SMS Guard, Call Guard, Deepfake Scan, Web Guard, and private AI Chat.';
   String get onboard2Title =>
       isTaglish ? 'Ayusin ayon sa gusto mo' : 'Make it comfortable';
   String get onboard2Sub => isTaglish
@@ -220,10 +219,10 @@ class AppStrings {
   String get onboard3Title =>
       isTaglish ? 'Subukan sa 1 tap' : 'Try a live scan';
   String get onboard3Sub => isTaglish
-      ? 'Ganito nahuhuli ng Salag ang pekeng GCash text sa isang tap.'
-      : 'See how Salag flags a fake GCash text in a single tap.';
+      ? 'Ganito nahuhuli ng Guardia ang pekeng GCash text sa isang tap.'
+      : 'See how Guardia flags a fake GCash text in a single tap.';
   String get onboardCatchCta =>
       isTaglish ? 'Suriin ang Sample' : 'Scan Sample Text';
   String get onboardFinishCta =>
-      isTaglish ? 'Gamitin ang Salag' : 'Start Using Salag';
+      isTaglish ? 'Gamitin ang Guardia' : 'Start Using Guardia';
 }

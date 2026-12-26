@@ -14,7 +14,7 @@ abstract final class AppTheme {
     final colorScheme = ColorScheme(
       brightness: brightness,
       primary: palette.brand,
-      onPrimary: palette.isDark ? palette.canvas : palette.surface,
+      onPrimary: palette.onBrand,
       primaryContainer: palette.brandTint,
       onPrimaryContainer: palette.brandDark,
       secondary: palette.ink,
@@ -25,7 +25,7 @@ abstract final class AppTheme {
       onSurface: palette.ink,
       onSurfaceVariant: palette.muted,
       error: palette.riskHigh,
-      onError: palette.surface,
+      onError: palette.isDark ? palette.canvas : palette.surface,
       outline: palette.lineStrong,
       outlineVariant: palette.line,
     );
@@ -50,6 +50,76 @@ abstract final class AppTheme {
         labelLarge: AppTypography.label.copyWith(color: palette.ink),
         labelSmall: AppTypography.eyebrow.copyWith(color: palette.muted),
       ),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        color: palette.surface,
+        surfaceTintColor: Colors.transparent,
+        margin: EdgeInsets.zero,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderLg,
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: palette.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderXl,
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: palette.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.xl),
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 52),
+          backgroundColor: palette.ctaFill,
+          foregroundColor: palette.ctaInk,
+          disabledBackgroundColor: palette.disabledFill,
+          disabledForegroundColor: palette.disabledInk,
+          elevation: 0,
+          textStyle: AppTypography.button,
+          shape: const RoundedRectangleBorder(
+            borderRadius: AppRadius.borderMd,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 48),
+          foregroundColor: palette.ink,
+          side: BorderSide(
+            color: palette.lineStrong,
+            width: palette.cardBorderWidth,
+          ),
+          textStyle: AppTypography.label,
+          shape: const RoundedRectangleBorder(
+            borderRadius: AppRadius.borderMd,
+          ),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: palette.tint,
+        selectedColor: palette.brandTint,
+        disabledColor: palette.disabledFill,
+        elevation: 0,
+        pressElevation: 0,
+        side: BorderSide.none,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.borderPill,
+        ),
+        labelStyle: AppTypography.label.copyWith(
+          fontSize: 13,
+          color: palette.inkSoft,
+        ),
+      ),
       dividerTheme: DividerThemeData(
         color: palette.line,
         thickness: 1,
@@ -58,7 +128,7 @@ abstract final class AppTheme {
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return palette.isDark ? palette.canvas : palette.surface;
+            return palette.onBrand;
           }
           return palette.isDark ? palette.muted : palette.surface;
         }),

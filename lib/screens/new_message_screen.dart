@@ -6,9 +6,11 @@ import '../core/models/scam_models.dart';
 import '../core/platform/android_bridge.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/pixel_icon.dart';
+import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
+import '../widgets/surface_card.dart';
 
-/// Full-screen Google Messages / iMessage style SMS composer.
+/// Full-screen Signal / Apple Messages style offline SMS composer.
 /// Loads device contacts offline via [AndroidBridge.loadContacts], supports
 /// typing arbitrary phone numbers with 1-tap quick-select, locks the chosen
 /// recipient into a removable pill chip, and returns
@@ -39,6 +41,8 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
   bool _loadingContacts = true;
   bool _sending = false;
   bool _numericKeyboard = false;
+  bool _recipientFocused = false;
+  bool _composerFocused = false;
 
   String? _selectedAddress;
   String? _selectedContactName;
@@ -52,6 +56,8 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
     }
     _recipientController.addListener(_onInputChanged);
     _messageController.addListener(_onInputChanged);
+    _recipientFocus.addListener(_onFocusChanged);
+    _messageFocus.addListener(_onFocusChanged);
     _loadContacts();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -66,6 +72,18 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
 
   void _onInputChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _onFocusChanged() {
+    if (!mounted) return;
+    final nextRec = _recipientFocus.hasFocus;
+    final nextMsg = _messageFocus.hasFocus;
+    if (nextRec != _recipientFocused || nextMsg != _composerFocused) {
+      setState(() {
+        _recipientFocused = nextRec;
+        _composerFocused = nextMsg;
+      });
+    }
   }
 
   Future<void> _loadContacts() async {
@@ -100,6 +118,8 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
   void dispose() {
     _recipientController.removeListener(_onInputChanged);
     _messageController.removeListener(_onInputChanged);
+    _recipientFocus.removeListener(_onFocusChanged);
+    _messageFocus.removeListener(_onFocusChanged);
     _recipientController.dispose();
     _messageController.dispose();
     _recipientFocus.dispose();
@@ -224,7 +244,7 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
             _buildRecipientBar(palette, isTl, typedRecipient),
             Expanded(
               child: _selectedAddress != null
-                  ? _buildReadyCanvas(palette)
+                  ? _buildReadyCanvas(palette, isTl)
                   : _buildContactsBody(palette, isTl, typedRecipient, hasDigits),
             ),
             _buildComposeBar(palette, isTl, messageText, canSend),
@@ -235,42 +255,61 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
   }
 
   Widget _buildTopBar(AppPalette palette, bool isTl) {
+    final isLargeText = MediaQuery.textScalerOf(context).scale(14.0) >= 20.0;
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+      padding: const EdgeInsets.fromLTRB(10, 8, 16, 8),
       decoration: BoxDecoration(
         color: palette.surface,
         border: Border(bottom: BorderSide(color: palette.line)),
       ),
-      child: Row(
-        children: [
-          SpringButton(
-            onPressed: () => Navigator.of(context).maybePop(),
-            borderRadius: AppRadius.borderPill,
-            semanticLabel: isTl ? 'Bumalik' : 'Back',
-            haptic: widget.settings.hapticsEnabled,
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: Center(
-                child: PixelIcon(
-                  'arrow-right',
-                  size: 20,
-                  flipX: true,
-                  color: palette.ink,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Row(
+            children: [
+              SpringButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                borderRadius: AppRadius.borderPill,
+                semanticLabel: isTl ? 'Bumalik' : 'Back',
+                haptic: widget.settings.hapticsEnabled,
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: palette.tint,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: PixelIcon(
+                    'arrow-right',
+                    size: 19,
+                    flipX: true,
+                    color: palette.ink,
+                  ),
                 ),
               ),
-            ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  isTl ? 'Bagong mensahe' : 'New message',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.h2.copyWith(color: palette.ink),
+                ),
+              ),
+              if (!isLargeText) ...[
+                const SizedBox(width: 8),
+                const ProtectionStatusPill(
+                  label: 'Offline SMS',
+                  iconName: 'shield-check',
+                  tone: GuardiaTone.brand,
+                  showDot: false,
+                  compact: true,
+                ),
+              ],
+            ],
           ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              isTl ? 'Bagong mensahe' : 'New message',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.h2.copyWith(color: palette.ink),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -280,179 +319,217 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
     bool isTl,
     String typedRecipient,
   ) {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final isFocused = _selectedAddress == null && _recipientFocused;
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       decoration: BoxDecoration(
         color: palette.surface,
         border: Border(bottom: BorderSide(color: palette.line)),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            isTl ? 'Para kay:' : 'To:',
-            style: AppTypography.label.copyWith(
-              color: palette.muted,
-              fontSize: 15,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _selectedAddress != null
-                ? Align(
-                    alignment: Alignment.centerLeft,
-                    child: _RecipientChip(
-                      address: _selectedAddress!,
-                      contactName: _selectedContactName,
-                      hapticsEnabled: widget.settings.hapticsEnabled,
-                      onRemove: _clearRecipient,
-                    ),
-                  )
-                : TextField(
-                    key: ValueKey('recipient_input_$_numericKeyboard'),
-                    controller: _recipientController,
-                    focusNode: _recipientFocus,
-                    keyboardType: _numericKeyboard
-                        ? TextInputType.phone
-                        : TextInputType.text,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (value) {
-                      final trimmed = value.trim();
-                      if (RegExp(r'\d').hasMatch(trimmed)) {
-                        _selectRecipient(address: trimmed);
-                      }
-                    },
-                    style: AppTypography.body.copyWith(
-                      fontSize: 16,
-                      color: palette.ink,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: isTl
-                          ? 'Pangalan o mobile number'
-                          : 'Name or phone number',
-                      hintStyle: AppTypography.bodyMuted.copyWith(
-                        fontSize: 15.5,
-                        color: palette.muted,
-                      ),
-                      filled: false,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                    ),
-                  ),
-          ),
-          if (_selectedAddress == null) ...[
-            if (typedRecipient.isNotEmpty)
-              SpringButton(
-                onPressed: () => _recipientController.clear(),
-                borderRadius: AppRadius.borderPill,
-                semanticLabel: isTl ? 'Burahin' : 'Clear recipient',
-                haptic: widget.settings.hapticsEnabled,
-                child: SizedBox(
-                  width: 38,
-                  height: 38,
-                  child: Center(
-                    child: PixelIcon(
-                      'x-circle',
-                      size: 18,
-                      color: palette.muted,
-                    ),
-                  ),
-                ),
-              ),
-            SpringButton(
-              onPressed: _toggleKeyboardMode,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: AnimatedContainer(
+            duration:
+                disableAnimations ? Duration.zero : AppDurations.selection,
+            curve: Curves.easeOutCubic,
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.fromLTRB(14, 5, 8, 5),
+            decoration: BoxDecoration(
+              color: palette.canvas,
               borderRadius: AppRadius.borderPill,
-              semanticLabel: _numericKeyboard
-                  ? 'Switch to text keyboard'
-                  : 'Switch to number keypad',
-              haptic: widget.settings.hapticsEnabled,
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 36),
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                decoration: BoxDecoration(
-                  color: palette.tint,
-                  borderRadius: AppRadius.borderPill,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  _numericKeyboard ? 'ABC' : '123',
-                  style: AppTypography.monoSmall.copyWith(
-                    color: palette.inkSoft,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+              border: Border.all(
+                color: isFocused ? palette.brand : palette.line,
+                width: isFocused ? 1.8 : palette.cardBorderWidth,
               ),
             ),
-          ],
-        ],
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  isTl ? 'Para kay:' : 'To:',
+                  style: AppTypography.label.copyWith(
+                    color: isFocused ? palette.brand : palette.muted,
+                    fontSize: 14.5,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _selectedAddress != null
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: _RecipientChip(
+                            address: _selectedAddress!,
+                            contactName: _selectedContactName,
+                            hapticsEnabled: widget.settings.hapticsEnabled,
+                            onRemove: _clearRecipient,
+                          ),
+                        )
+                      : TextField(
+                          key: ValueKey('recipient_input_$_numericKeyboard'),
+                          controller: _recipientController,
+                          focusNode: _recipientFocus,
+                          keyboardType: _numericKeyboard
+                              ? TextInputType.phone
+                              : TextInputType.text,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (value) {
+                            final trimmed = value.trim();
+                            if (RegExp(r'\d').hasMatch(trimmed)) {
+                              _selectRecipient(address: trimmed);
+                            }
+                          },
+                          style: AppTypography.body.copyWith(
+                            fontSize: 16,
+                            color: palette.ink,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: isTl
+                                ? 'Pangalan o mobile number'
+                                : 'Name or phone number',
+                            hintStyle: AppTypography.bodyMuted.copyWith(
+                              fontSize: 15,
+                              color: palette.muted,
+                            ),
+                            filled: false,
+                            isDense: true,
+                            contentPadding:
+                                const EdgeInsets.symmetric(vertical: 8),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                          ),
+                        ),
+                ),
+                if (_selectedAddress == null) ...[
+                  if (typedRecipient.isNotEmpty)
+                    SpringButton(
+                      onPressed: () => _recipientController.clear(),
+                      borderRadius: AppRadius.borderPill,
+                      semanticLabel: isTl ? 'Burahin' : 'Clear recipient',
+                      haptic: widget.settings.hapticsEnabled,
+                      child: SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: Center(
+                          child: PixelIcon(
+                            'x-circle',
+                            size: 17,
+                            color: palette.muted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  SpringButton(
+                    onPressed: _toggleKeyboardMode,
+                    borderRadius: AppRadius.borderPill,
+                    semanticLabel: _numericKeyboard
+                        ? 'Switch to text keyboard'
+                        : 'Switch to number keypad',
+                    haptic: widget.settings.hapticsEnabled,
+                    child: Container(
+                      constraints:
+                          const BoxConstraints(minWidth: 40, minHeight: 34),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: AppRadius.borderPill,
+                        border: Border.all(
+                          color: palette.line,
+                          width: palette.cardBorderWidth,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        _numericKeyboard ? 'ABC' : '123',
+                        style: AppTypography.monoSmall.copyWith(
+                          color: palette.inkSoft,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildReadyCanvas(AppPalette palette) {
+  Widget _buildReadyCanvas(AppPalette palette, bool isTl) {
     final displayName = _selectedContactName ?? _selectedAddress!;
     final showSubtitle = _selectedContactName != null;
     final avatarColors = _avatarPaletteFor(displayName, palette);
 
     return SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
-          child: Column(
-            children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: avatarColors.bg,
-                  shape: BoxShape.circle,
-                  border: palette.id == AppThemeId.araw
-                      ? Border.all(
-                          color: avatarColors.fg.withValues(alpha: 0.4),
-                          width: 1.4,
-                        )
-                      : null,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  _initialsFor(displayName),
-                  style: AppTypography.h2.copyWith(
-                    color: avatarColors.fg,
-                    fontSize: 20,
+          child: SurfaceCard(
+            radius: AppRadius.xl,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 26),
+            child: Column(
+              children: [
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: avatarColors.bg,
+                    shape: BoxShape.circle,
+                    border: palette.id == AppThemeId.araw
+                        ? Border.all(
+                            color: avatarColors.fg.withValues(alpha: 0.4),
+                            width: 1.4,
+                          )
+                        : null,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    _initialsFor(displayName),
+                    style: AppTypography.h2.copyWith(
+                      color: avatarColors.fg,
+                      fontSize: 21,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                displayName,
-                textAlign: TextAlign.center,
-                style: AppTypography.title.copyWith(
-                  color: palette.ink,
-                  fontSize: 17,
-                ),
-              ),
-              if (showSubtitle) ...[
-                const SizedBox(height: 2),
+                const SizedBox(height: 14),
                 Text(
-                  _selectedAddress!,
+                  displayName,
                   textAlign: TextAlign.center,
-                  style: AppTypography.meta.copyWith(color: palette.muted),
+                  style: AppTypography.title.copyWith(
+                    color: palette.ink,
+                    fontSize: 17.5,
+                  ),
+                ),
+                if (showSubtitle) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    _selectedAddress!,
+                    textAlign: TextAlign.center,
+                    style: AppTypography.meta.copyWith(
+                      color: palette.muted,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                ProtectionStatusPill(
+                  label: isTl ? 'Protektadong SMS' : 'Protected SMS',
+                  tone: GuardiaTone.brand,
+                  showDot: true,
+                  compact: true,
                 ),
               ],
-              const SizedBox(height: 6),
-              Text(
-                'SMS',
-                style: AppTypography.meta.copyWith(
-                  fontSize: 12,
-                  color: palette.muted,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -466,169 +543,170 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
     bool hasDigits,
   ) {
     final filtered = _filteredContacts;
+    final brandTextInk =
+        palette.isDark ? palette.brandLight : palette.brandDark;
 
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
       children: [
-        if (hasDigits)
-          Material(
-            color: palette.surface,
-            child: InkWell(
-              onTap: () => _selectRecipient(address: typedRecipient),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: palette.line)),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: palette.brandTint,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: PixelIcon(
-                        'message-square',
-                        size: 19,
-                        color: palette.brandDark,
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (hasDigits) ...[
+                  SurfaceCard(
+                    padding: EdgeInsets.zero,
+                    radius: AppRadius.lg,
+                    borderColor: palette.brandBorder,
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: AppRadius.borderLg,
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => _selectRecipient(address: typedRecipient),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 13,
+                          ),
+                          child: Row(
+                            children: [
+                              const TintedIconBadge(
+                                iconName: 'message-square',
+                                size: 42,
+                                iconSize: 19,
+                                tone: GuardiaTone.brand,
+                                circular: true,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      isTl
+                                          ? 'Ipadala kay $typedRecipient'
+                                          : 'Send to $typedRecipient',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.title.copyWith(
+                                        fontSize: 15.5,
+                                        color: palette.ink,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      isTl
+                                          ? 'Pindutin para piliin ang number'
+                                          : 'Tap to message this number',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.meta.copyWith(
+                                        color: brandTextInk,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              PixelIcon(
+                                'chevron-right',
+                                size: 16,
+                                color: brandTextInk,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (_loadingContacts)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 40),
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: palette.brand,
+                      ),
+                    ),
+                  )
+                else if (_contacts.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: GuardiaEmptyState(
+                      iconName: 'phone-call',
+                      tone: GuardiaTone.brand,
+                      title: isTl
+                          ? 'Mag-type ng mobile number'
+                          : 'Enter a mobile number',
+                      description: isTl
+                          ? 'Mag-type ng kahit anong mobile number sa itaas (hal. 0917 123 4567).'
+                          : 'Type any mobile number above (e.g. 0917 123 4567) to start an SMS.',
+                      compact: true,
+                      framed: true,
+                    ),
+                  )
+                else if (filtered.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: GuardiaEmptyState(
+                      iconName: 'message-square',
+                      tone: GuardiaTone.neutral,
+                      title: isTl
+                          ? 'Walang tugmang contact'
+                          : 'No matching contacts',
+                      description: isTl
+                          ? 'Mag-type ng mobile number sa itaas para makapag-text direkta.'
+                          : 'No saved contact matches that search. Type a mobile number above to message directly.',
+                      compact: true,
+                      framed: true,
+                    ),
+                  )
+                else ...[
+                  EditorialSectionHeader(
+                    title: isTl ? 'Mga Contact' : 'Contacts',
+                    count: filtered.length,
+                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
+                  ),
+                  SurfaceCard(
+                    padding: EdgeInsets.zero,
+                    radius: AppRadius.lg,
+                    child: ClipRRect(
+                      borderRadius: AppRadius.borderLg,
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            isTl
-                                ? 'Ipadala kay $typedRecipient'
-                                : 'Send to $typedRecipient',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.title.copyWith(
-                              fontSize: 15.5,
-                              color: palette.ink,
+                          for (var i = 0; i < filtered.length; i++) ...[
+                            _ContactRow(
+                              contact: filtered[i],
+                              onTap: () => _selectRecipient(
+                                address: filtered[i].phoneNumber,
+                                contactName: filtered[i].name,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            isTl
-                                ? 'Pindutin para piliin ang number'
-                                : 'Tap to message this number',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.meta.copyWith(
-                              color: palette.brand,
-                              fontSize: 12.5,
-                            ),
-                          ),
+                            if (i < filtered.length - 1)
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                indent: 70,
+                                endIndent: 16,
+                                color: palette.line,
+                              ),
+                          ],
                         ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        if (_loadingContacts)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 36),
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2.2)),
-          )
-        else if (_contacts.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 400),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: palette.tint,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: PixelIcon(
-                        'phone-call',
-                        size: 20,
-                        color: palette.muted,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      isTl
-                          ? 'Mag-type ng kahit anong mobile number sa itaas (hal. 0917 123 4567)'
-                          : 'Type any mobile number above (e.g. 0917 123 4567)',
-                      textAlign: TextAlign.center,
-                      style: AppTypography.bodySoft.copyWith(
-                        color: palette.muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          )
-        else if (filtered.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
-            child: Center(
-              child: Text(
-                isTl
-                    ? 'Walang tugmang contact. Mag-type ng number sa itaas.'
-                    : 'No matching contacts. Type a mobile number above.',
-                textAlign: TextAlign.center,
-                style: AppTypography.bodyMuted.copyWith(color: palette.muted),
-              ),
-            ),
-          )
-        else ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Text(
-              isTl ? 'MGA CONTACT' : 'CONTACTS',
-              style: AppTypography.eyebrow.copyWith(color: palette.muted),
-            ),
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: palette.surface,
-              border: Border.symmetric(
-                horizontal: BorderSide(color: palette.line),
-              ),
-            ),
-            child: Column(
-              children: [
-                for (var i = 0; i < filtered.length; i++) ...[
-                  _ContactRow(
-                    contact: filtered[i],
-                    onTap: () => _selectRecipient(
-                      address: filtered[i].phoneNumber,
-                      contactName: filtered[i].name,
-                    ),
                   ),
-                  if (i < filtered.length - 1)
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      indent: 70,
-                      endIndent: 16,
-                      color: palette.line,
-                    ),
                 ],
               ],
             ),
           ),
-        ],
+        ),
       ],
     );
   }
@@ -639,117 +717,160 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
     String messageText,
     bool canSend,
   ) {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final charLen = messageText.length;
-    final showCounter = charLen > 120;
-    final segments = charLen <= 160 ? 1 : (charLen / 153).ceil();
-    final limit = segments == 1 ? 160 : segments * 153;
-    final sendIconColor = canSend
-        ? (palette.isDark ? palette.canvas : const Color(0xFFFFFFFF))
-        : palette.disabledInk;
+    final showCounter = charLen > 100;
+    final isMultipart = charLen > 160;
+    final sendIconColor =
+        (canSend || _sending) ? palette.onBrand : palette.disabledInk;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       decoration: BoxDecoration(
         color: palette.surface,
         border: Border(top: BorderSide(color: palette.line)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (showCounter)
-            Padding(
-              padding: const EdgeInsets.only(right: 6, bottom: 6),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  '$charLen / $limit · $segments SMS',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.monoSmall.copyWith(
-                    color: segments > 1 ? palette.riskMedium : palette.muted,
-                  ),
-                ),
-              ),
-            ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: palette.canvas,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: palette.line,
-                      width: palette.cardBorderWidth,
-                    ),
-                  ),
-                  child: TextField(
-                    controller: _messageController,
-                    focusNode: _messageFocus,
-                    minLines: 1,
-                    maxLines: 5,
-                    textCapitalization: TextCapitalization.sentences,
-                    style: AppTypography.body.copyWith(
-                      fontSize: 16,
-                      color: palette.ink,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: isTl ? 'Isulat ang mensahe' : 'Text message',
-                      hintStyle: AppTypography.bodyMuted.copyWith(
-                        fontSize: 15.5,
-                        color: palette.muted,
+              if (showCounter)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4, bottom: 6),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
                       ),
-                      filled: false,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 11,
+                      decoration: BoxDecoration(
+                        color: isMultipart
+                            ? palette.riskMediumTint
+                            : palette.tint,
+                        borderRadius: AppRadius.borderPill,
+                        border: isMultipart
+                            ? Border.all(color: palette.riskMediumBorder)
+                            : null,
                       ),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              SpringButton(
-                onPressed: canSend ? _sendMessage : null,
-                enabled: canSend,
-                borderRadius: AppRadius.borderPill,
-                semanticLabel: isTl ? 'Ipadala ang SMS' : 'Send SMS',
-                haptic: widget.settings.hapticsEnabled,
-                child: AnimatedContainer(
-                  duration: AppDurations.selection,
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: canSend ? palette.brand : palette.disabledFill,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
-                  child: _sending
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            color: sendIconColor,
-                          ),
-                        )
-                      : PixelIcon(
-                          'arrow-right',
-                          size: 20,
-                          color: sendIconColor,
+                      child: Text(
+                        _formatSmsCounter(charLen),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.monoSmall.copyWith(
+                          color: isMultipart
+                              ? palette.riskMedium
+                              : palette.muted,
                         ),
+                      ),
+                    ),
+                  ),
                 ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: AnimatedContainer(
+                      duration: disableAnimations
+                          ? Duration.zero
+                          : AppDurations.selection,
+                      curve: Curves.easeOutCubic,
+                      decoration: BoxDecoration(
+                        color: palette.canvas,
+                        borderRadius: BorderRadius.circular(25),
+                        border: Border.all(
+                          color: _composerFocused
+                              ? palette.brand
+                              : palette.line,
+                          width: _composerFocused
+                              ? 1.8
+                              : palette.cardBorderWidth,
+                        ),
+                      ),
+                      child: TextField(
+                        controller: _messageController,
+                        focusNode: _messageFocus,
+                        minLines: 1,
+                        maxLines: 5,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: AppTypography.body.copyWith(
+                          fontSize: 16,
+                          color: palette.ink,
+                        ),
+                        decoration: InputDecoration(
+                          hintText:
+                              isTl ? 'Isulat ang mensahe' : 'Text message',
+                          hintStyle: AppTypography.bodyMuted.copyWith(
+                            fontSize: 15,
+                            color: palette.muted,
+                          ),
+                          filled: false,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 11,
+                          ),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SpringButton(
+                    onPressed: canSend ? _sendMessage : null,
+                    enabled: canSend,
+                    borderRadius: AppRadius.borderPill,
+                    semanticLabel: isTl ? 'Ipadala ang SMS' : 'Send SMS',
+                    haptic: widget.settings.hapticsEnabled,
+                    child: AnimatedContainer(
+                      duration: disableAnimations
+                          ? Duration.zero
+                          : AppDurations.selection,
+                      curve: Curves.easeOutCubic,
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: (canSend || _sending)
+                            ? palette.brand
+                            : palette.disabledFill,
+                        shape: BoxShape.circle,
+                        boxShadow: canSend ? palette.cardShadows : const [],
+                      ),
+                      alignment: Alignment.center,
+                      child: _sending
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: sendIconColor,
+                              ),
+                            )
+                          : PixelIcon(
+                              'arrow-right',
+                              size: 20,
+                              color: sendIconColor,
+                            ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
+  }
+
+  static String _formatSmsCounter(int length) {
+    if (length <= 160) return '$length/160 · 1 SMS';
+    final segments = (length / 153).ceil();
+    return '$length · $segments SMS';
   }
 }
 
@@ -775,14 +896,14 @@ class _RecipientChip extends StatelessWidget {
         contactName != null ? '$contactName · $address' : address;
 
     return Container(
-      constraints: const BoxConstraints(minHeight: 36),
-      padding: const EdgeInsets.fromLTRB(5, 4, 6, 4),
+      constraints: const BoxConstraints(minHeight: 34),
+      padding: const EdgeInsets.fromLTRB(4, 3, 6, 3),
       decoration: BoxDecoration(
-        color: palette.tint,
+        color: palette.surface,
         borderRadius: AppRadius.borderPill,
         border: Border.all(
           color: palette.lineStrong,
-          width: palette.cardBorderWidth,
+          width: palette.showDefaultCardBorder ? palette.cardBorderWidth : 0.75,
         ),
       ),
       child: Row(
@@ -857,7 +978,7 @@ class _ContactRow extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 64),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(
               children: [
                 Container(
@@ -905,11 +1026,18 @@ class _ContactRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.meta.copyWith(
                             color: palette.muted,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
                     ],
                   ),
+                ),
+                const SizedBox(width: 8),
+                PixelIcon(
+                  'chevron-right',
+                  size: 16,
+                  color: palette.muted,
                 ),
               ],
             ),

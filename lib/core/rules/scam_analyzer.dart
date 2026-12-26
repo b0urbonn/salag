@@ -29,6 +29,10 @@ class ScamAnalyzer {
     return ScamAnalyzer._(config: config);
   }
 
+  static final RegExp _zeroWidthEvasionPattern = RegExp(
+    r'[\u200B-\u200F\u2060\uFEFF\u00AD]',
+  );
+
   AnalysisResult analyze(
     String rawText, {
     bool senderImpersonationConfirmed = false,
@@ -36,7 +40,11 @@ class ScamAnalyzer {
     DateTime? now,
   }) {
     final timestamp = now ?? DateTime.now();
-    final trimmed = rawText.trim();
+    final hasZeroWidthEvasion = _zeroWidthEvasionPattern.hasMatch(rawText);
+    final sanitized = hasZeroWidthEvasion
+        ? rawText.replaceAll(_zeroWidthEvasionPattern, '')
+        : rawText;
+    final trimmed = sanitized.trim();
 
     final inspectedUrls = trimmed.isEmpty
         ? const <InspectedUrl>[]
@@ -49,9 +57,18 @@ class ScamAnalyzer {
 
     // Precompute link categories shared across multiple rules.
     final fakeUrls = inspectedUrls.where((u) => u.isFakeDomain).toList();
+    final gibberishUrls = inspectedUrls
+        .where((u) => u.isGibberishDomain)
+        .toList();
+    final gamblingUrls = inspectedUrls
+        .where((u) => u.isGamblingDomain)
+        .toList();
     final shortenerUrls = inspectedUrls.where((u) => u.isShortener).toList();
     final offPlatformUrls = inspectedUrls
         .where((u) => u.isOffPlatformRedirect)
+        .toList();
+    final abusedFreeHostUrls = inspectedUrls
+        .where((u) => u.isAbusedFreeHost)
         .toList();
     final nonOfficialExternalUrls = inspectedUrls
         .where((u) => u.isNonOfficialExternalLink)
@@ -61,8 +78,8 @@ class ScamAnalyzer {
         _hasFinancialContext(trimmed, brandInfo);
 
     // Also promote non-official domains containing phishing host keywords
-    // (e.g. `secure-verify-ph.com`) to `fake_domain` when paired with PH brand,
-    // financial, parcel, or prize context.
+    // (e.g. `secure-verify-ph.com`) to `fake_domain` when paired with PH/global
+    // brand, financial, parcel, or prize context.
     final contextualPhishingUrls = inspectedUrls
         .where(
           (u) =>
@@ -70,6 +87,9 @@ class ScamAnalyzer {
               !u.isOfficial &&
               !u.isShortener &&
               !u.isOffPlatformRedirect &&
+              !u.isAbusedFreeHost &&
+              !u.isGamblingDomain &&
+              !u.isGibberishDomain &&
               u.hasPhishingDomainKeyword &&
               (brandInfo != null ||
                   hasFinancialContext ||
@@ -93,6 +113,30 @@ class ScamAnalyzer {
       _addFlag(flags, 'otp_request', matchedSnippet: otpMatch);
     }
 
+    // 1a. crypto_wallet_seed (50)
+    final cryptoSeedMatch = _evaluateCryptoWalletSeed(
+      trimmed,
+      hasSuspiciousLink: hasNonOfficialOrShortLink,
+    );
+    if (cryptoSeedMatch != null) {
+      _addFlag(flags, 'crypto_wallet_seed', matchedSnippet: cryptoSeedMatch);
+    }
+
+    // 1b. malicious_apk_link (45)
+    final apkMatch = _evaluateMaliciousApk(
+      trimmed,
+      urls: inspectedUrls,
+    );
+    if (apkMatch != null) {
+      _addFlag(flags, 'malicious_apk_link', matchedSnippet: apkMatch);
+    }
+
+    // 1c. remote_access_scam (45)
+    final remoteAccessMatch = _evaluateRemoteAccessScam(trimmed);
+    if (remoteAccessMatch != null) {
+      _addFlag(flags, 'remote_access_scam', matchedSnippet: remoteAccessMatch);
+    }
+
     // 2. fake_domain (40)
     if (allFakeUrls.isNotEmpty) {
       final primaryFake = allFakeUrls.first;
@@ -110,6 +154,84 @@ class ScamAnalyzer {
       );
     }
 
+    // 2b. url_obfuscation_threat (40) — @ authority spoofing, abused tunnels/free hosts
+    //     in phishing contexts, dangerous executable payloads, or zero-width evasion.
+    final obfuscationMatch = _evaluateUrlObfuscationThreat(
+      trimmed,
+      urls: inspectedUrls,
+      abusedFreeHostUrls: abusedFreeHostUrls,
+      hasZeroWidthEvasion: hasZeroWidthEvasion,
+      hasPhishingContext:
+          brandInfo != null ||
+          hasFinancialContext ||
+          otpMatch != null ||
+          cryptoSeedMatch != null ||
+          _hasParcelCue(trimmed) ||
+          _hasPrizeWord(trimmed),
+    );
+    if (obfuscationMatch != null) {
+      _addFlag(
+        flags,
+        'url_obfuscation_threat',
+        matchedSnippet: obfuscationMatch,
+      );
+    }
+
+    // 2c. online_gambling_spam (40 full / 25 soft)
+    final gamblingEval = _evaluateOnlineGamblingSpam(
+      trimmed,
+      gamblingUrls: gamblingUrls,
+      hasNonOfficialLink:
+          hasNonOfficialOrShortLink || offPlatformUrls.isNotEmpty,
+    );
+    if (gamblingEval != null) {
+      final def = _config.rule('online_gambling_spam');
+      final effectiveWeight = gamblingEval.isStrong
+          ? (def?.weight ?? 40)
+          : (def?.softWeight ?? 25);
+      _addFlag(
+        flags,
+        'online_gambling_spam',
+        weightOverride: effectiveWeight,
+        matchedSnippet: gamblingEval.snippet,
+      );
+    }
+
+    // 2d. dga_gibberish_domain (35) — catches random/burner domains on any TLD
+    if (gibberishUrls.isNotEmpty) {
+      _addFlag(
+        flags,
+        'dga_gibberish_domain',
+        matchedSnippet: gibberishUrls.first.raw,
+      );
+    }
+
+    // 2e. ola_loan_harassment (35) — unsolicited cash-loan blasts & OLA debt-shaming
+    final olaMatch = _evaluateOlaLoanHarassment(
+      trimmed,
+      hasSuspiciousLink:
+          hasNonOfficialOrShortLink ||
+          offPlatformUrls.isNotEmpty ||
+          apkMatch != null,
+    );
+    if (olaMatch != null) {
+      _addFlag(
+        flags,
+        'ola_loan_harassment',
+        matchedSnippet: olaMatch,
+      );
+    }
+
+    // 2f. wrong_send_money_mule (35) — GCash wrong-send refund & AFASA money-mule traps
+    final wrongSendMatch = _evaluateWrongSendMoneyMule(trimmed);
+    if (wrongSendMatch != null) {
+      _addFlag(
+        flags,
+        'wrong_send_money_mule',
+        matchedSnippet: wrongSendMatch,
+      );
+    }
+
     // 3. prize_bait (30)
     final prizeMatch = _evaluatePrizeBait(
       trimmed,
@@ -117,6 +239,47 @@ class ScamAnalyzer {
     );
     if (prizeMatch != null) {
       _addFlag(flags, 'prize_bait', matchedSnippet: prizeMatch);
+    }
+
+    // 3b. bank_points_rewards_phish (35)
+    final rewardsPhishMatch = _evaluateBankPointsRewardsPhish(
+      trimmed,
+      hasSuspiciousLink: hasNonOfficialOrShortLink,
+    );
+    if (rewardsPhishMatch != null) {
+      _addFlag(
+        flags,
+        'bank_points_rewards_phish',
+        matchedSnippet: rewardsPhishMatch,
+      );
+    }
+
+    // 3c. gov_utility_impersonation (35)
+    final govUtilityMatch = _evaluateGovUtilityImpersonation(
+      trimmed,
+      brand: brandInfo,
+      hasSuspiciousLink: hasNonOfficialOrShortLink,
+    );
+    if (govUtilityMatch != null) {
+      _addFlag(
+        flags,
+        'gov_utility_impersonation',
+        matchedSnippet: govUtilityMatch,
+      );
+    }
+
+    // 3d. social_account_takedown (35)
+    final socialTakedownMatch = _evaluateSocialAccountTakedown(
+      trimmed,
+      brand: brandInfo,
+      hasSuspiciousLink: hasNonOfficialOrShortLink,
+    );
+    if (socialTakedownMatch != null) {
+      _addFlag(
+        flags,
+        'social_account_takedown',
+        matchedSnippet: socialTakedownMatch,
+      );
     }
 
     // 4. parcel_fee_link (30)
@@ -138,7 +301,9 @@ class ScamAnalyzer {
     final urgencyMatch = _evaluateUrgencyThreat(
       trimmed,
       hasMoneyOrFamilyContext:
-          newNumberMatch != null || hasFinancialContext,
+          newNumberMatch != null ||
+          wrongSendMatch != null ||
+          hasFinancialContext,
     );
     if (urgencyMatch != null) {
       _addFlag(flags, 'urgency_threat', matchedSnippet: urgencyMatch);
@@ -154,6 +319,19 @@ class ScamAnalyzer {
       _addFlag(flags, 'job_task_scam', matchedSnippet: jobMatch);
     }
 
+    // 8b. pig_butchering_romance (30)
+    final pigButcheringMatch = _evaluatePigButcheringRomance(
+      trimmed,
+      hasOffPlatformRedirect: offPlatformUrls.isNotEmpty,
+    );
+    if (pigButcheringMatch != null) {
+      _addFlag(
+        flags,
+        'pig_butchering_romance',
+        matchedSnippet: pigButcheringMatch,
+      );
+    }
+
     // 9. investment_doubling (35)
     final investmentMatch = _evaluateInvestmentDoubling(trimmed);
     if (investmentMatch != null) {
@@ -165,10 +343,22 @@ class ScamAnalyzer {
         hasFinancialContext ||
         brandInfo != null ||
         otpMatch != null ||
+        cryptoSeedMatch != null ||
+        apkMatch != null ||
+        remoteAccessMatch != null ||
+        obfuscationMatch != null ||
+        gamblingEval != null ||
+        gibberishUrls.isNotEmpty ||
+        olaMatch != null ||
+        wrongSendMatch != null ||
+        rewardsPhishMatch != null ||
+        govUtilityMatch != null ||
+        socialTakedownMatch != null ||
         prizeMatch != null ||
         parcelMatch != null ||
         urgencyMatch != null ||
         jobMatch != null ||
+        pigButcheringMatch != null ||
         investmentMatch != null ||
         _shortlinkActionPattern.hasMatch(trimmed);
 
@@ -185,9 +375,14 @@ class ScamAnalyzer {
       );
     } else if (offPlatformUrls.isNotEmpty &&
         (jobMatch != null ||
+            pigButcheringMatch != null ||
             investmentMatch != null ||
+            gamblingEval != null ||
+            olaMatch != null ||
+            wrongSendMatch != null ||
             prizeMatch != null ||
             otpMatch != null ||
+            cryptoSeedMatch != null ||
             (hasFinancialContext && urgencyMatch != null))) {
       _addFlag(
         flags,
@@ -207,6 +402,26 @@ class ScamAnalyzer {
         flags,
         'impersonated_sender',
         explanationOverride: brandOverride,
+      );
+    }
+
+    // 10b. unverified_promo_link (20) — soft caution only when no stronger link rule fired
+    final hasStrongerLinkFlag = flags.any(
+      (f) =>
+          f.ruleId == 'fake_domain' ||
+          f.ruleId == 'dga_gibberish_domain' ||
+          f.ruleId == 'online_gambling_spam' ||
+          f.ruleId == 'shortened_link' ||
+          f.ruleId == 'malicious_apk_link' ||
+          f.ruleId == 'url_obfuscation_threat',
+    );
+    if (nonOfficialExternalUrls.isNotEmpty &&
+        !hasStrongerLinkFlag &&
+        _promoActionLinkPattern.hasMatch(trimmed)) {
+      _addFlag(
+        flags,
+        'unverified_promo_link',
+        matchedSnippet: nonOfficialExternalUrls.first.raw,
       );
     }
 
@@ -333,8 +548,14 @@ class ScamAnalyzer {
     InspectedUrl url,
     BrandDomainInfo? brand,
   ) {
+    if (url.hasAtSymbolSpoof) {
+      return 'Gumagamit ang link ng "@" trick para magmukhang opisyal ang unahan ng URL, pero ang totoong website na bubuksan ay "${url.host}". Huwag buksan.';
+    }
     if (url.isIpAddress) {
       return 'Gumagamit ang link ng raw IP address sa halip na opisyal na domain. Hindi kailanman gumagamit ng IP link ang mga bangko o e-wallet.';
+    }
+    if (url.isPunycode) {
+      return 'Gumagamit ang link ng punycode / lookalike characters ("xn--") para gayahin ang spelling ng totoong website.';
     }
     if (brand != null && brand.primaryDomain.isNotEmpty) {
       return 'Hindi ito opisyal na ${brand.primaryDomain}. Madalas gumamit ang scammers ng kamukhang domain o kahina-hinalang dulo para makuha ang account o pera mo.';
@@ -392,6 +613,413 @@ class ScamAnalyzer {
   }
 
   // ---------------------------------------------------------------------------
+  // Rule 1b: Malicious .apk Installer / Android Sideloading Trap
+  // ---------------------------------------------------------------------------
+
+  static final RegExp _apkUrlOrFilePattern = RegExp(
+    r'(?:https?:\/\/[^\s<>"]+?\.apk(?:[?#][^\s<>"]*)?|\b[a-z0-9][a-z0-9._-]{1,60}\.apk\b)',
+    caseSensitive: false,
+  );
+
+  static final RegExp _apkInstallActionPattern = RegExp(
+    r'\b(?:download|i-?download|idownload|install|i-?install|iinstall|update|i-?update|sideload|open\s+the\s+file|buksan\s+ang\s+file|allow\s+unknown|install\s+unknown\s+apps?|unknown\s+sources?|accessibility(?:\s+permission|\s+service|\s+access)?)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _sideloadPermissionLurePattern = RegExp(
+    r'\b(?:install\s+unknown\s+apps?|allow\s+(?:from\s+this\s+source|unknown\s+sources?)|enable\s+accessibility(?:\s+permission|\s+service)?|accessibility\s+permission)\b',
+    caseSensitive: false,
+  );
+
+  String? _evaluateMaliciousApk(
+    String text, {
+    required List<InspectedUrl> urls,
+  }) {
+    if (text.isEmpty) return null;
+
+    // Direct .apk download URL is always high-risk in SMS/chat.
+    for (final url in urls) {
+      if (!url.isOfficial &&
+          RegExp(r'\.apk(?:[?#]|$)', caseSensitive: false).hasMatch(url.raw)) {
+        return _trimSnippet(url.raw);
+      }
+    }
+
+    final apkFileMatch = _apkUrlOrFilePattern.firstMatch(text);
+    if (apkFileMatch != null &&
+        (urls.any((u) => !u.isOfficial) ||
+            _apkInstallActionPattern.hasMatch(text))) {
+      return _trimSnippet(apkFileMatch.group(0)!);
+    }
+
+    final permissionLure = _sideloadPermissionLurePattern.firstMatch(text);
+    if (permissionLure != null &&
+        (_apkInstallActionPattern.hasMatch(text) ||
+            urls.any((u) => !u.isOfficial))) {
+      return _trimSnippet(permissionLure.group(0)!);
+    }
+
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rule 1a: Crypto Seed Phrase / Wallet Drainer Trap (Global + PH)
+  // ---------------------------------------------------------------------------
+
+  static final RegExp _seedPhrasePattern = RegExp(
+    r'\b(?:seed\s*phrase|secret\s+recovery\s+phrase|recovery\s+phrase|mnemonic\s+phrase|private\s+key|(?:12|24)[\s-]?word\s+(?:phrase|seed|recovery|backup))\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _walletDrainerPattern = RegExp(
+    r'\b(?:connect\s+(?:your\s+)?wallet|validate\s+(?:your\s+)?wallet|sync(?:hronize)?\s+(?:your\s+)?wallet|rectify\s+(?:your\s+)?wallet|claim\s+(?:your\s+)?(?:airdrop|tokens?|usdt|eth|btc|bonus)|wallet\s+compromised|unauthorized\s+withdrawal\s+(?:of|from)\s+(?:\d|usdt|btc|eth|binance|coinbase|okx|bybit))\b',
+    caseSensitive: false,
+  );
+
+  String? _evaluateCryptoWalletSeed(
+    String text, {
+    required bool hasSuspiciousLink,
+  }) {
+    if (text.isEmpty) return null;
+    final withoutProtective = text.replaceAll(_negatedShareWarningPattern, ' ');
+    final seed = _seedPhrasePattern.firstMatch(withoutProtective);
+    if (seed != null &&
+        (hasSuspiciousLink ||
+            _otpRequestCuePattern.hasMatch(withoutProtective) ||
+            RegExp(
+              r'\b(?:import|restore|verify|confirm|sync|wallet|metamask|trust\s*wallet|binance|coinbase|okx|bybit|coins\.ph)\b',
+              caseSensitive: false,
+            ).hasMatch(withoutProtective))) {
+      return _trimSnippet(seed.group(0)!);
+    }
+    final drainer = _walletDrainerPattern.firstMatch(text);
+    if (drainer != null &&
+        (hasSuspiciousLink ||
+            RegExp(
+              r'\b(?:airdrop|metamask|trust\s*wallet|binance|coinbase|okx|bybit|usdt|trc20|erc20|web3|defi)\b',
+              caseSensitive: false,
+            ).hasMatch(text))) {
+      return _trimSnippet(drainer.group(0)!);
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rule 1c: Remote Access / Screen-Share Scam (AnyDesk / TeamViewer / RustDesk)
+  // ---------------------------------------------------------------------------
+
+  static final RegExp _remoteAppPattern = RegExp(
+    r'\b(?:anydesk|any\s*desk|teamviewer|team\s*viewer|rustdesk|quicksupport|airdroid|ultraviewer|splashtop|screen[\s-]?shar(?:e|ing))\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _remoteScamActionPattern = RegExp(
+    r'\b(?:install|i-?install|download|i-?download|code|address|9[\s-]?digit|id\s+number|bank|bangko|fraud|unauthorized|cancel\s+(?:the\s+)?(?:charge|transaction|transfer)|refund|support|agent|helpdesk|verify|secure\s+your\s+account|gcash|maya|bdo|bpi|unionbank|metrobank|security\s*bank|paypal)\b',
+    caseSensitive: false,
+  );
+
+  String? _evaluateRemoteAccessScam(String text) {
+    if (text.isEmpty) return null;
+    final app = _remoteAppPattern.firstMatch(text);
+    if (app == null) return null;
+    if (_remoteScamActionPattern.hasMatch(text)) {
+      return _trimSnippet(app.group(0)!);
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rule 2b: Advanced URL Obfuscation (@ spoof, abused free hosts, executables,
+  //          zero-width invisible characters)
+  // ---------------------------------------------------------------------------
+
+  static final RegExp _dangerousPayloadExtPattern = RegExp(
+    r'(?:https?:\/\/[^\s<>"]+?\.(?:exe|scr|msi|bat|cmd|ps1|vbs|jar|dmg)(?:[?#][^\s<>"]*)?|\b[a-z0-9][a-z0-9._-]{1,60}\.(?:exe|scr|msi|bat)\b)',
+    caseSensitive: false,
+  );
+
+  String? _evaluateUrlObfuscationThreat(
+    String text, {
+    required List<InspectedUrl> urls,
+    required List<InspectedUrl> abusedFreeHostUrls,
+    required bool hasZeroWidthEvasion,
+    required bool hasPhishingContext,
+  }) {
+    for (final u in urls) {
+      if (u.hasAtSymbolSpoof) {
+        return _trimSnippet(u.raw);
+      }
+    }
+    if (abusedFreeHostUrls.isNotEmpty && hasPhishingContext) {
+      return _trimSnippet(abusedFreeHostUrls.first.raw);
+    }
+    final payloadMatch = _dangerousPayloadExtPattern.firstMatch(text);
+    if (payloadMatch != null &&
+        (urls.any((u) => !u.isOfficial) ||
+            _apkInstallActionPattern.hasMatch(text) ||
+            hasPhishingContext)) {
+      return _trimSnippet(payloadMatch.group(0)!);
+    }
+    if (hasZeroWidthEvasion && hasPhishingContext) {
+      return 'Hidden zero-width characters detected';
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rule 2c: Online Gambling / Scatter / Illegal PH Casino Spam
+  // ---------------------------------------------------------------------------
+
+  static final RegExp _gamblingStrongBrandOrCuePattern = RegExp(
+    r'\b(?:jili|jiliko|jilibet|pg\s*soft|super\s*ace|golden\s*empire|fortune\s*gems|unli[\s-]?scatter|scatter(?:\s+(?:game|slot|slots|bonus|promo|win|dito|na|now))?|online\s*casino|live\s*casino|e[\s-]?sabong|online\s*sabong|talpak(?:an)?|color\s*game|tongits\s*(?:cash|online|bet)|slot\s*machine|jili\s*slots?|online\s*slots?|pogo|vip\s+agent|casino\s+agent|panaloko|phwin|philwin|phlwin|phdream|okbet|747\s*live|bingo\s*plus|bingoplus)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _gamblingGeneralCuePattern = RegExp(
+    r'\b(?:scatter|slots?|casino|sabong|talpak|roulette|baccarat|betting|taya\s+na|bet\s+now)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _gamblingPromoHookPattern = RegExp(
+    r'\b(?:free\s*(?:p|php|₱)?\s*(?:50|88|100|128|150|188|200|288|300|500|777|888|1000|bonus|credit|credits|spin|spins|coins?)|unli[\s-]?(?:scatter|cash[\s-]?out|withdrawal|bonus|panalo|spin)|first\s+deposit\s+bonus|welcome\s+bonus|rebate|cash[\s-]?in|cash[\s-]?out|withdraw\s+(?:via|thru|through|sa)\s+(?:gcash|maya)|gcash\s+(?:cash[\s-]?in|cash[\s-]?out|deposit|payout)|auto\s*cash[\s-]?out|register\s+(?:now|here|na|dito)|claim\s+(?:free|bonus|now)|vip\s+(?:agent|bonus|member|slot|code)|malambot\s+(?:ang\s+)?(?:slot|scatter|jili)|paldo|taya\s+na|bet\s+now|mag[\s-]?deposit|min(?:imum)?\s*deposit)\b',
+    caseSensitive: false,
+  );
+
+  ({bool isStrong, String snippet})? _evaluateOnlineGamblingSpam(
+    String text, {
+    required List<InspectedUrl> gamblingUrls,
+    required bool hasNonOfficialLink,
+  }) {
+    if (gamblingUrls.isNotEmpty) {
+      return (isStrong: true, snippet: _trimSnippet(gamblingUrls.first.raw));
+    }
+    if (text.isEmpty) return null;
+
+    final strongCue = _gamblingStrongBrandOrCuePattern.firstMatch(text);
+    final hasPromo = _gamblingPromoHookPattern.hasMatch(text);
+
+    if (hasNonOfficialLink) {
+      if (strongCue != null) {
+        return (isStrong: true, snippet: _trimSnippet(strongCue.group(0)!));
+      }
+      final generalCue = _gamblingGeneralCuePattern.firstMatch(text);
+      if (generalCue != null && hasPromo) {
+        return (isStrong: true, snippet: _trimSnippet(generalCue.group(0)!));
+      }
+    }
+
+    // Soft weight (+25) when strong multi-cue gambling promo appears without a link.
+    if (strongCue != null && hasPromo) {
+      return (isStrong: false, snippet: _trimSnippet(strongCue.group(0)!));
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rule 2e: Pekeng Online Loan Blast & OLA Debt-Shaming Harassment
+  // ---------------------------------------------------------------------------
+
+  static final RegExp _unsolicitedLoanOfferPattern = RegExp(
+    r'\b(?:pre[\s-]?approved\s+(?:cash\s+)?loan|instant\s+(?:cash\s+)?loan|fast\s+cash\s+loan|zero[\s-]?collateral|no[\s-]?collateral|walang\s+kolateral|approved\s+loan\s+limit|loan\s+limit\s+(?:of|up\s+to)|mabilis\s+na\s+pautang|pautang\s+online|cash\s+loan\s+(?:approved|ready|up\s+to)|online\s+(?:cash\s+)?loan.{0,40}(?:valid\s+id|5\s*mins?|instant|fast|no\s+collateral|zero\s+collateral)|withdraw\s+your\s+(?:approved\s+)?loan|loan\s+disbursement\s+ready)\b',
+    caseSensitive: false,
+    dotAll: true,
+  );
+
+  static final RegExp _loanActionCuePattern = RegExp(
+    r'\b(?:apply\s+now|claim\s+now|withdraw\s+now|download|install|click|register|pindutin|buksan|valid\s+id\s+lang|5\s*mins?\s+approval|instant\s+approval)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _olaHarassmentShamingPattern = RegExp(
+    r'\b(?:(?:contact|text|message|call|i-?te-?text|itetext|ititext|i-?text|itext|tawagan)\s+(?:all\s+)?(?:your\s+|ang\s+lahat\s+ng\s+|lahat\s+ng\s+)?(?:contacts?|phonebook|contact\s+list|employer|co[\s-]?workers?|katrabaho|family)|(?:post|i-?post|ipost)\s+(?:your\s+|namin\s+ang\s+)?(?:id|selfie|photo|picture|face|mukha|pangalan|name)\b.{0,45}\b(?:fb|facebook|social\s+media|group|page|online|scammer)|(?:fb|facebook)\s+shaming|barangay\s+shaming|ipapa-?barangay|ipapahiya|ipahiya|wanted\s+poster|scammer\s+post|(?:overdue|unpaid|ola)\s+(?:loan|utang|debt|balance)\b.{0,65}\b(?:phonebook|contact\s+list|contacts?|facebook|fb|barangay|estafa|small\s+claims|warrant|pulis|police|shame|ipapahiya|post\s+your)|(?:estafa|small\s+claims)\b.{0,55}\b(?:loan|utang|overdue|unpaid|debt|bayad|pay\s+today|settle\s+today))\b',
+    caseSensitive: false,
+    dotAll: true,
+  );
+
+  String? _evaluateOlaLoanHarassment(
+    String text, {
+    required bool hasSuspiciousLink,
+  }) {
+    if (text.isEmpty) return null;
+
+    final harassment = _olaHarassmentShamingPattern.firstMatch(text);
+    if (harassment != null) {
+      return _trimSnippet(harassment.group(0)!);
+    }
+
+    final loanOffer = _unsolicitedLoanOfferPattern.firstMatch(text);
+    if (loanOffer != null &&
+        (hasSuspiciousLink || _loanActionCuePattern.hasMatch(text))) {
+      return _trimSnippet(loanOffer.group(0)!);
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rule 2f: Wrong-Send Refund Trap & Money Mule Recruitment (RA 12010 AFASA)
+  // ---------------------------------------------------------------------------
+
+  static final RegExp _wrongSendCuePattern = RegExp(
+    r'\b(?:na[\s-]?wrong\s*send|wrong\s*send|maling\s+(?:send|padala|transfer|number)|nagkamali\s+(?:ng\s+)?(?:send|padala|transfer)|accidentally\s+(?:sent|transferred)|sent\s+(?:money|cash|funds|gcash|maya|(?:p|php|₱)\s*\d[\d,]*)\b.{0,35}\b(?:by\s+mistake|accidentally|wrong\s+number|wrong\s+account))\b',
+    caseSensitive: false,
+    dotAll: true,
+  );
+
+  static final RegExp _wrongSendRefundCuePattern = RegExp(
+    r'\b(?:paki-?balik|pakibalik|ibalik|i-?balik|balik\s+(?:mo|po|nyo|niyo|lang|naman)|refund|send\s+(?:it\s+)?back|return\s+(?:the\s+)?(?:money|cash|funds|amount)|paki-?send\s+(?:sa|dito|back)|ibang\s+number|different\s+number|another\s+number|isa\s+kong\s+number|gcash|maya|bank|transfer|pera)\b|(?:p|php|₱)\s*\d[\d,]*',
+    caseSensitive: false,
+  );
+
+  static final RegExp _moneyMuleOfferPattern = RegExp(
+    r'\b(?:(?:rent(?:ing)?|buy(?:ing)?|bilhin|bibilhin|upa(?:han)?|pa-?upa|hiram(?:in)?|looking\s+for|need(?:ed)?|paying\s+(?:p|php|₱)?\s*\d[\d,]*)\b.{0,50}\b(?:verified\s+)?(?:gcash|g-cash|maya|paymaya|gotyme|seabank|bdo|bpi|unionbank|bank|e-?wallet|crypto|binance)\s+accounts?|(?:verified\s+)?(?:gcash|g-cash|maya|paymaya|gotyme|seabank|bank|e-?wallet)\s+accounts?\b.{0,45}\b(?:for\s+rent|rent(?:ing)?|for\s+sale|buy(?:ing)?|bilhin|upahan|pa-?upa|weekly|daily|monthly|passive\s+income|commission|we\s+pay)|(?:use|gamitin)\s+(?:your|ang)\s+(?:gcash|maya|bank)\s+account\s+(?:to\s+receive|para\s+tumanggap|for\s+payouts|for\s+commission)|money\s+mule|account\s+rental|gcash\s+rental|bank\s+account\s+rental|rent\s+(?:your|a)\s+(?:verified\s+)?(?:gcash|maya|bank))\b',
+    caseSensitive: false,
+    dotAll: true,
+  );
+
+  String? _evaluateWrongSendMoneyMule(String text) {
+    if (text.isEmpty) return null;
+
+    final mule = _moneyMuleOfferPattern.firstMatch(text);
+    if (mule != null) {
+      return _trimSnippet(mule.group(0)!);
+    }
+
+    final wrongSend = _wrongSendCuePattern.firstMatch(text);
+    if (wrongSend != null && _wrongSendRefundCuePattern.hasMatch(text)) {
+      return _trimSnippet(wrongSend.group(0)!);
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rule 3b: Bank / Telco Expiring Points & Rewards Smishing (IMSI-catcher wave)
+  // ---------------------------------------------------------------------------
+
+  static final RegExp _pointsRewardCuePattern = RegExp(
+    r'\b(?:(?:credit\s+card|bank|bdo|bpi|metrobank|unionbank|rcbc|security\s*bank|eastwest|globe|smart|maya|gcash|loyalty|reward|rewards|giga)\s*points?|giga\s*points|globe\s+rewards|bdo\s+rewards|bpi\s+points|mabuhay\s+miles|reward\s+balance)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _pointsRedeemExpiryPattern = RegExp(
+    r'\b(?:expir(?:e|es|ing)|mag-?e?expire|forfeit(?:ed)?|redeem|i-?redeem|claim\s+(?:your\s+)?(?:gift|points?|reward|cashback)|exchange\s+(?:for|your)|convert\s+to\s+cash)\b',
+    caseSensitive: false,
+  );
+
+  String? _evaluateBankPointsRewardsPhish(
+    String text, {
+    required bool hasSuspiciousLink,
+  }) {
+    if (text.isEmpty) return null;
+    final points = _pointsRewardCuePattern.firstMatch(text);
+    if (points == null) return null;
+    if (hasSuspiciousLink && _pointsRedeemExpiryPattern.hasMatch(text)) {
+      return _trimSnippet(points.group(0)!);
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rule 3c: Government, LTO/MMDA, RFID Toll, eTravel/DFA & Utility Disconnection Traps
+  // ---------------------------------------------------------------------------
+
+  static final RegExp _govUtilityThreatPattern = RegExp(
+    r'\b(?:traffic\s+violation|unpaid\s+(?:(?:p|php|₱)\s*\d[\d,.]*\s+)?(?:violation|fine|ticket|penalty|toll(?:\s+(?:fee|balance))?|rfid(?:\s+balance)?|electricity|water|bill|tax)|ncap\s+(?:violation|notice|fine)|mmda\s+(?:violation|ticket|fine|notice|ncap|no[\s-]?contact)|driver\x27?s?\s+license\s+(?:will\s+be\s+)?(?:suspended|revoked)|disconnection\s+(?:notice|warning|today|within)|power\s+(?:cut|disconnection)|water\s+(?:cut|disconnection)|putol\s+(?:ng\s+)?(?:kuryente|tubig)|sim\s+(?:card\s+)?(?:will\s+be\s+)?(?:deactivated|blocked|suspended|expired)|sim\s+registration\s+(?:expired|failed|suspended)|tax\s+(?:delinquency|warrant|evasion)|nbi\s+(?:hit|warrant|subpoena|case)|arrest\s+warrant|subpoena|(?:easytrip|autosweep|rfid|toll)(?:\s+(?:account|tag|sticker|card|balance))?\s+(?:will\s+be\s+|has\s+been\s+|is\s+)?(?:deactivated|suspended|blocked|expired|disabled|negative|unpaid|overdue)|(?:deactivate|deactivation|suspend|block)\s+(?:of\s+)?(?:your\s+)?(?:easytrip|autosweep|rfid)|rfid\s+deactivation|toll\s+(?:fee|balance|violation|penalty|bill)\s+(?:due|overdue|unpaid|notice|warning)|(?:etravel|e-travel)\s+(?:fee|payment|registration\s+fee|qr\s+fee|charge|processing\s+fee|expired)|(?:pay|bayad|bayaran|settle)\s+(?:for\s+)?(?:your\s+)?(?:etravel|e-travel|dfa\s+passport|passport\s+appointment|national\s+id|philsys)|(?:dfa|passport)\s+(?:appointment|application|renewal|processing|release|delivery)\s+(?:(?:is|was|has\s+been|will\s+be)\s+)?(?:fee|payment|expired|cancelled|canceled|on\s+hold|suspended)|(?:dfa|passport)\b.{0,45}\b(?:processing\s+fee|appointment\s+fee|renewal\s+fee|delivery\s+fee)|passport\s+(?:will\s+be\s+|has\s+been\s+)?(?:cancelled|canceled|suspended|revoked|invalidated))\b',
+    caseSensitive: false,
+    dotAll: true,
+  );
+
+  String? _evaluateGovUtilityImpersonation(
+    String text, {
+    required BrandDomainInfo? brand,
+    required bool hasSuspiciousLink,
+  }) {
+    if (text.isEmpty) return null;
+    final threat = _govUtilityThreatPattern.firstMatch(text);
+    if (threat == null) return null;
+    final isGovUtilityTelco = brand != null &&
+        (brand.category == 'government' ||
+            brand.category == 'utility' ||
+            brand.category == 'telco');
+    if (hasSuspiciousLink ||
+        (isGovUtilityTelco &&
+            RegExp(
+              r'\b(?:pay\s+now|settle\s+(?:now|immediately|today)|bayad|bayaran|within\s+\d+\s*(?:hours?|hrs?|mins?)|click|link|verify)\b',
+              caseSensitive: false,
+            ).hasMatch(text))) {
+      return _trimSnippet(threat.group(0)!);
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rule 3d: Social Media Copyright Takedown, Apple iCloud & Subscription Phish
+  // ---------------------------------------------------------------------------
+
+  static final RegExp _socialCopyrightOrBillingPattern = RegExp(
+    r'\b(?:copyright\s+(?:infringement|violation|strike|claim)|trademark\s+(?:infringement|violation)|community\s+(?:standards|guidelines)\s+violation|page\s+(?:will\s+be\s+|has\s+been\s+)?(?:permanently\s+)?(?:deleted|unpublished|disabled|restricted|removed)|submit\s+(?:an?\s+)?appeal|request\s+review|apple\s+id\s+(?:locked|suspended|disabled)|your\s+lost\s+(?:iphone|ipad|macbook)\s+(?:has\s+been\s+|was\s+)?(?:found|located)|find\s+my\s+iphone\s+alert|(?:netflix|spotify|amazon|paypal|icloud|apple\s+pay|microsoft\s+365)\b.{0,70}\b(?:payment\s+(?:failed|declined)|billing\s+(?:failed|error|issue|update)|membership\s+(?:on\s+hold|suspended)|unauthorized\s+(?:charge|payment|purchase|transaction)))\b',
+    caseSensitive: false,
+    dotAll: true,
+  );
+
+  String? _evaluateSocialAccountTakedown(
+    String text, {
+    required BrandDomainInfo? brand,
+    required bool hasSuspiciousLink,
+  }) {
+    if (text.isEmpty) return null;
+    final match = _socialCopyrightOrBillingPattern.firstMatch(text);
+    if (match == null) return null;
+    final isIntlPlatform = brand != null &&
+        (brand.category == 'social' ||
+            brand.category == 'tech' ||
+            brand.category == 'subscription' ||
+            brand.key == 'paypal' ||
+            brand.key == 'amazon');
+    if (hasSuspiciousLink || isIntlPlatform) {
+      return _trimSnippet(match.group(0)!);
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Rule 8b: Pig Butchering (Crypto-Romance) & Sextortion Threats
+  // ---------------------------------------------------------------------------
+
+  static final RegExp _sextortionPattern = RegExp(
+    r'\b(?:recorded\s+you\s+(?:on|via|through)\s+(?:your\s+)?(?:camera|webcam)|intimate\s+video|private\s+video|leak\s+(?:your\s+)?(?:video|photos?|nudes?)|send\s+to\s+all\s+your\s+contacts|pay\s+in\s+(?:btc|bitcoin|usdt|crypto)\s+or)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _pigButcheringPattern = RegExp(
+    r'\b(?:sorry\s+wrong\s+number|wrong\s+number.{0,45}(?:fate|destiny|nice\s+to\s+meet|friends?|whatsapp|telegram)|my\s+(?:uncle|aunt|mentor|professor)\s+(?:teaches|works\s+in|has\s+inside|knows)\s+(?:crypto|usdt|gold|forex|trading|arbitrage)|short[\s-]?term\s+crypto\s+nodes?|usdt\s+arbitrage|liquidity\s+mining\s+profit|recharge\s+(?:usdt|your\s+account)\s+to\s+(?:unlock|withdraw)|pay\s+(?:tax|margin|verification\s+deposit)\s+to\s+withdraw)\b',
+    caseSensitive: false,
+    dotAll: true,
+  );
+
+  String? _evaluatePigButcheringRomance(
+    String text, {
+    required bool hasOffPlatformRedirect,
+  }) {
+    if (text.isEmpty) return null;
+    final sextort = _sextortionPattern.firstMatch(text);
+    if (sextort != null) {
+      return _trimSnippet(sextort.group(0)!);
+    }
+    final pig = _pigButcheringPattern.firstMatch(text);
+    if (pig != null) {
+      return _trimSnippet(pig.group(0)!);
+    }
+    if (hasOffPlatformRedirect &&
+        RegExp(
+          r'\b(?:wrong\s+number|assistant\s+gave\s+me\s+the\s+wrong|crypto\s+mentor|trading\s+signals?)\b',
+          caseSensitive: false,
+        ).hasMatch(text)) {
+      return 'Off-platform crypto/romance lure';
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------------------
   // Rule 3: Prize / Raffle / Ayuda Bait
   // ---------------------------------------------------------------------------
 
@@ -433,7 +1061,7 @@ class ScamAnalyzer {
   // ---------------------------------------------------------------------------
 
   static final RegExp _parcelCuePattern = RegExp(
-    r'\b(?:parcel|package|delivery|padala|shipment|courier|phlpost|philpost|jnt|jtexpress|lbc|flash\s*express|ninja\s*van|ninjavan|customs|sorting\s+hub|warehouse|redelivery|re-delivery|waybill)\b|j\s*&\s*t',
+    r'\b(?:parcel|package|delivery|padala|shipment|courier|phlpost|philpost|jnt|jtexpress|lbc|flash\s*express|ninja\s*van|ninjavan|dhl|fedex|ups\b|usps|aramex|customs|sorting\s+hub|warehouse|redelivery|re-delivery|waybill)\b|j\s*&\s*t',
     caseSensitive: false,
   );
 
@@ -505,7 +1133,7 @@ class ScamAnalyzer {
   );
 
   static final RegExp _emotionalEmergencyPattern = RegExp(
-    r'\b(?:emergency\s+(?:lang|po|need|agad)|nasa\s+(?:ospital|hospital)|na-?ospital|naaksidente|hospital\s+emergency)\b',
+    r'\b(?:emergency\s+(?:lang|po|need|agad|pambili|pang-?gamot|pang-?ospital|gamot|para\s+sa)|nasa\s+(?:ospital|hospital)|na-?ospital|naaksidente|hospital\s+emergency)\b',
     caseSensitive: false,
   );
 
@@ -609,12 +1237,17 @@ class ScamAnalyzer {
   // ---------------------------------------------------------------------------
 
   static final RegExp _financialContextPattern = RegExp(
-    r'\b(?:gcash|g-cash|maya|paymaya|bdo|bpi|metrobank|unionbank|landbank|rcbc|security\s*bank|securitybank|gotyme|seabank|pnb|chinabank|eastwest|psbank|shopeepay|lazpay|bank|bangko|e-?wallet|wallet|account|credit\s+card|debit\s+card|atm\s*card|payment|bayad|bayaran|pay\b|billing|bill\b|loan|balance|balanse|fund|funds|transfer|transaction|refund|cash[\s-]?out|cash[\s-]?in|payroll|tax|sss|pag-?ibig|pagibig|philhealth|lto|bir|penalty|violation|fine|unpaid)\b',
+    r'\b(?:gcash|g-cash|maya|paymaya|coins\.ph|bdo|bpi|metrobank|unionbank|landbank|rcbc|security\s*bank|securitybank|gotyme|seabank|cimb|tonik|aub|bankcom|pnb|chinabank|eastwest|psbank|shopeepay|lazpay|paypal|wise|western\s+union|remitly|binance|coinbase|okx|bybit|metamask|trust\s*wallet|usdt|crypto|bitcoin|btc|bank|bangko|e-?wallet|wallet|account|credit\s+card|debit\s+card|atm\s*card|payment|bayad|bayaran|pay\b|billing|bill\b|loan|utang|balance|balanse|fund|funds|transfer|transaction|refund|cash[\s-]?out|cash[\s-]?in|payroll|tax|sss|pag-?ibig|pagibig|philhealth|lto|mmda|bir|nbi|ntc|dfa|etravel|e-travel|philsys|pagcor|easytrip|autosweep|rfid|toll|meralco|maynilad|manila\s+water|penalty|violation|fine|unpaid|disconnection|rewards?\s*points?|gigapoints|apple\s+pay|netflix)\b',
     caseSensitive: false,
   );
 
   static final RegExp _shortlinkActionPattern = RegExp(
     r'\b(?:click|verify|claim|i-?claim|login|log\s+in|sign\s+in|pay|bayad|update|register|unlock|confirm|redeem|track|buksan|pindutin|apply|install|download)\b',
+    caseSensitive: false,
+  );
+
+  static final RegExp _promoActionLinkPattern = RegExp(
+    r'\b(?:click|claim|i-?claim|iclaim|register|mag-?register|bonus|free|verify|i-?verify|login|log\s+in|sign\s+in|download|i-?download|cash|withdraw|update|redeem|i-?redeem|spin|apply|buksan|pindutin)\b',
     caseSensitive: false,
   );
 
@@ -666,7 +1299,74 @@ class ScamAnalyzer {
       );
     }
 
+    if (ruleIds.contains('crypto_wallet_seed')) {
+      addStep(
+        'Huwag kailanman ibigay ang 12/24-word seed phrase o private key mo at huwag mag-connect ng wallet sa kahina-hinalang airdrop o verification site.',
+      );
+    }
+
+    if (ruleIds.contains('remote_access_scam')) {
+      addStep(
+        'Ibaba agad ang tawag at huwag mag-install ng AnyDesk, TeamViewer, o RustDesk. Kung na-install mo na, i-uninstall agad at i-turn off ang Wi-Fi/data.',
+      );
+    }
+
+    if (ruleIds.contains('malicious_apk_link')) {
+      addStep(
+        'Huwag mag-download o mag-install ng .apk file mula sa SMS o chat. Sa Google Play Store lang kumuha ng opisyal na app.',
+      );
+    }
+
+    if (ruleIds.contains('bank_points_rewards_phish')) {
+      addStep(
+        'Huwag mag-redeem ng credit card o telco points sa SMS link. Buksan mismo ang official app ng bangko, GlobeOne, o Smart app para i-check ang totoong points mo.',
+      );
+    }
+
+    if (ruleIds.contains('gov_utility_impersonation')) {
+      addStep(
+        'Huwag magbayad sa SMS link para sa LTO/MMDA violation, Easytrip/Autosweep RFID, Meralco/Maynilad disconnection, eTravel/DFA fee, o SIM deactivation. I-verify nang direkta sa opisyal na portal o hotline.',
+      );
+    }
+
+    if (ruleIds.contains('online_gambling_spam')) {
+      addStep(
+        'Huwag buksan o mag-cash-in sa online gambling o scatter link. I-verify kung lisensyado sa PAGCOR (pagcor.ph) at i-report ang spam text sa NTC 1682.',
+      );
+    }
+
+    if (ruleIds.contains('ola_loan_harassment')) {
+      addStep(
+        'Huwag mag-apply o mag-download mula sa unsolicited loan link. I-check muna sa SEC (sec.gov.ph) ang lending app, at i-report ang OLA harassment sa SEC at NPC.',
+      );
+    }
+
+    if (ruleIds.contains('wrong_send_money_mule')) {
+      addStep(
+        'Huwag agad mag-refund sa ibang number (ipa-reverse sa opisyal na support) at huwag ipaupa o ibenta ang verified account mo — krimen ito sa ilalim ng RA 12010 (AFASA).',
+      );
+    }
+
+    if (ruleIds.contains('dga_gibberish_domain')) {
+      addStep(
+        'Mukhang random o burner domain ang link na ito. Huwag i-click o maglagay ng personal na detalye — i-delete at i-block ang nagpadala.',
+      );
+    }
+
+    if (ruleIds.contains('social_account_takedown')) {
+      addStep(
+        'Huwag mag-login sa link ng "copyright appeal" o "failed payment". Buksan mismo ang opisyal na Facebook/Meta, Apple, Netflix, o PayPal app para i-check ang notifications.',
+      );
+    }
+
+    if (ruleIds.contains('pig_butchering_romance')) {
+      addStep(
+        'Huwag maglipat sa Telegram/WhatsApp crypto platform at huwag magbayad sa sextortion o "tax to withdraw" demand. I-block at i-report sa CICC 1326 / PNP-ACG.',
+      );
+    }
+
     if (ruleIds.contains('fake_domain') ||
+        ruleIds.contains('url_obfuscation_threat') ||
         ruleIds.contains('shortened_link') ||
         ruleIds.contains('financial_link_context')) {
       addStep(
@@ -688,6 +1388,21 @@ class ScamAnalyzer {
           'Buksan mismo ang official app o website ng serbisyo sa halip na sundin ang link sa text.',
         );
       }
+      if (brand != null &&
+          (brand.isFinancial || brand.category == 'telco') &&
+          (ruleIds.contains('fake_domain') ||
+              ruleIds.contains('url_obfuscation_threat') ||
+              ruleIds.contains('dga_gibberish_domain'))) {
+        addStep(
+          'Babala sa pekeng cell tower (IMSI catcher): Kahit pumasok ito sa totoong SMS thread ng ${brand.displayName}, spoofed scam ito kapag may kahina-hinalang link.',
+        );
+      }
+    }
+
+    if (ruleIds.contains('unverified_promo_link')) {
+      addStep(
+        'Huwag agad i-click ang hindi beripikadong promo o action link. I-check muna sa opisyal na website o app ng serbisyo kung totoo ang alok.',
+      );
     }
 
     if (ruleIds.contains('parcel_fee_link')) {

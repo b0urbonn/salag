@@ -5,7 +5,28 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../models/call_block_models.dart';
 import '../models/scam_models.dart';
+import '../models/web_guard_models.dart';
+
+@immutable
+class CallScreeningStatus {
+  const CallScreeningStatus({
+    this.available = false,
+    this.isDefaultScreening = false,
+  });
+
+  final bool available;
+  final bool isDefaultScreening;
+
+  factory CallScreeningStatus.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const CallScreeningStatus();
+    return CallScreeningStatus(
+      available: map['available'] == true,
+      isDefaultScreening: map['isDefaultScreening'] == true,
+    );
+  }
+}
 
 @immutable
 class CallGuardStatus {
@@ -256,47 +277,178 @@ class LiveSmsAlert {
   }
 }
 
-/// Native Android bridge for share-sheet intake, live SMS Auto-Guard & Default
-/// SMS App (`ROLE_SMS`), warning card PNG sharing, and dialer/URL intents.
+@immutable
+class NavIntentEvent {
+  const NavIntentEvent({
+    required this.type,
+    this.address,
+  });
+
+  /// One of: `'open_call_guard'`, `'open_sms_thread'`.
+  final String type;
+  final String? address;
+
+  bool get isOpenCallGuard => type == 'open_call_guard';
+  bool get isOpenSmsThread =>
+      type == 'open_sms_thread' &&
+      address != null &&
+      address!.trim().isNotEmpty;
+
+  factory NavIntentEvent.fromMap(Map<Object?, Object?> map) {
+    final rawAddr = (map['address'] as String?)?.trim();
+    return NavIntentEvent(
+      type: (map['type'] as String? ?? '').trim(),
+      address: (rawAddr == null || rawAddr.isEmpty) ? null : rawAddr,
+    );
+  }
+}
+
+@immutable
+class LlmStreamEvent {
+  const LlmStreamEvent({
+    required this.type,
+    required this.requestId,
+    this.text = '',
+    this.done = false,
+    this.error,
+  });
+
+  /// Either `'partial'` or `'error'`.
+  final String type;
+  final String requestId;
+  final String text;
+  final bool done;
+  final String? error;
+
+  factory LlmStreamEvent.fromMap(Map<Object?, Object?> map) {
+    return LlmStreamEvent(
+      type: (map['type'] as String? ?? 'partial').trim(),
+      requestId: (map['requestId'] as String? ?? '').trim(),
+      text: map['text'] as String? ?? '',
+      done: map['done'] == true,
+      error: (map['error'] as String?)?.trim(),
+    );
+  }
+}
+
+@immutable
+class LlmDeviceInfo {
+  const LlmDeviceInfo({
+    this.totalMemoryBytes = 0,
+    this.availableMemoryBytes = 0,
+    this.availableDiskBytes = 0,
+    this.cpuCores = 4,
+    this.isLowRamDevice = false,
+    this.brand = '',
+    this.model = '',
+    this.androidVersion = '',
+    this.sdkInt = 0,
+    this.supportsNpu = false,
+    this.nativeAvailable = false,
+  });
+
+  final int totalMemoryBytes;
+  final int availableMemoryBytes;
+  final int availableDiskBytes;
+  final int cpuCores;
+  final bool isLowRamDevice;
+  final String brand;
+  final String model;
+  final String androidVersion;
+  final int sdkInt;
+  final bool supportsNpu;
+  final bool nativeAvailable;
+
+  double get totalRamGb =>
+      totalMemoryBytes > 0 ? totalMemoryBytes / (1024 * 1024 * 1024) : 0;
+
+  double get availableDiskGb =>
+      availableDiskBytes > 0 ? availableDiskBytes / (1024 * 1024 * 1024) : 0;
+
+  factory LlmDeviceInfo.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const LlmDeviceInfo();
+    return LlmDeviceInfo(
+      totalMemoryBytes: (map['totalMemoryBytes'] as num?)?.toInt() ?? 0,
+      availableMemoryBytes: (map['availableMemoryBytes'] as num?)?.toInt() ?? 0,
+      availableDiskBytes: (map['availableDiskBytes'] as num?)?.toInt() ?? 0,
+      cpuCores: (map['cpuCores'] as num?)?.toInt() ?? 4,
+      isLowRamDevice: map['isLowRamDevice'] == true,
+      brand: (map['brand'] as String? ?? '').trim(),
+      model: (map['model'] as String? ?? '').trim(),
+      androidVersion: (map['androidVersion'] as String? ?? '').trim(),
+      sdkInt: (map['sdkInt'] as num?)?.toInt() ?? 0,
+      supportsNpu: map['supportsNpu'] == true,
+      nativeAvailable: true,
+    );
+  }
+}
+
+/// Native Android bridge for share-sheet intake (text & images), live SMS
+/// Auto-Guard & Default SMS App (`ROLE_SMS`), on-device LiteRT-LM chat brains,
+/// Video Call Deepfake Guard, warning card PNG sharing, and dialer/URL intents.
 class AndroidBridge {
   AndroidBridge({
     MethodChannel? methodChannel,
     EventChannel? eventChannel,
+    EventChannel? sharedImageEventChannel,
     EventChannel? smsEventChannel,
     EventChannel? callGuardEventChannel,
+    EventChannel? navEventChannel,
+    EventChannel? llmEventChannel,
     Future<Directory> Function()? tempDirProvider,
   })  : _methodChannel =
             methodChannel ?? const MethodChannel(bridgeChannelName),
         _eventChannel =
             eventChannel ?? const EventChannel(sharedTextChannelName),
+        _sharedImageEventChannel = sharedImageEventChannel ??
+            const EventChannel(sharedImageChannelName),
         _smsEventChannel =
             smsEventChannel ?? const EventChannel(smsEventsChannelName),
         _callGuardEventChannel = callGuardEventChannel ??
             const EventChannel(callGuardEventsChannelName),
+        _navEventChannel =
+            navEventChannel ?? const EventChannel(navEventsChannelName),
+        _llmEventChannel =
+            llmEventChannel ?? const EventChannel(llmEventsChannelName),
         _tempDirProvider = tempDirProvider ?? getTemporaryDirectory;
 
   static const String bridgeChannelName = 'ph.pixel6.hinto_muna/bridge';
   static const String sharedTextChannelName =
       'ph.pixel6.hinto_muna/shared_text';
+  static const String sharedImageChannelName =
+      'ph.pixel6.hinto_muna/shared_image';
   static const String smsEventsChannelName = 'ph.pixel6.hinto_muna/sms_events';
   static const String callGuardEventsChannelName =
       'ph.pixel6.hinto_muna/call_guard_events';
+  static const String navEventsChannelName = 'ph.pixel6.hinto_muna/nav_events';
+  static const String llmEventsChannelName = 'ph.pixel6.hinto_muna/llm_events';
+  static const String playStoreWebUrl =
+      'https://play.google.com/store/apps/details?id=ph.pixel6.hinto_muna';
   static const String _warningCardsSubdir = 'warning_cards';
   static const int _maxCachedCards = 5;
   static const int _maxPhoneLength = 32;
 
   final MethodChannel _methodChannel;
   final EventChannel _eventChannel;
+  final EventChannel _sharedImageEventChannel;
   final EventChannel _smsEventChannel;
   final EventChannel _callGuardEventChannel;
+  final EventChannel _navEventChannel;
+  final EventChannel _llmEventChannel;
   final Future<Directory> Function() _tempDirProvider;
 
   StreamController<String>? _sharedTextController;
   StreamSubscription<dynamic>? _platformSubscription;
+  StreamController<String>? _sharedImageController;
+  StreamSubscription<dynamic>? _sharedImageSubscription;
   StreamController<LiveSmsAlert>? _smsEventController;
   StreamSubscription<dynamic>? _smsPlatformSubscription;
   StreamController<CallGuardUpdate>? _callGuardController;
   StreamSubscription<dynamic>? _callGuardPlatformSubscription;
+  StreamController<NavIntentEvent>? _navEventController;
+  StreamSubscription<dynamic>? _navPlatformSubscription;
+  StreamController<LlmStreamEvent>? _llmEventController;
+  StreamSubscription<dynamic>? _llmPlatformSubscription;
   bool _disposed = false;
 
   Stream<String> get incomingSharedTextStream {
@@ -306,6 +458,24 @@ class AndroidBridge {
       onCancel: _stopListeningToPlatform,
     );
     return _sharedTextController!.stream;
+  }
+
+  Stream<String> get incomingSharedImageStream {
+    if (_disposed) return const Stream<String>.empty();
+    _sharedImageController ??= StreamController<String>.broadcast(
+      onListen: _startListeningToSharedImage,
+      onCancel: _stopListeningToSharedImage,
+    );
+    return _sharedImageController!.stream;
+  }
+
+  Stream<LlmStreamEvent> get llmEventStream {
+    if (_disposed) return const Stream<LlmStreamEvent>.empty();
+    _llmEventController ??= StreamController<LlmStreamEvent>.broadcast(
+      onListen: _startListeningToLlm,
+      onCancel: _stopListeningToLlm,
+    );
+    return _llmEventController!.stream;
   }
 
   Stream<LiveSmsAlert> get liveSmsEventStream {
@@ -324,6 +494,44 @@ class AndroidBridge {
       onCancel: _stopListeningToCallGuard,
     );
     return _callGuardController!.stream;
+  }
+
+  Stream<NavIntentEvent> get incomingNavEventStream {
+    if (_disposed) return const Stream<NavIntentEvent>.empty();
+    _navEventController ??= StreamController<NavIntentEvent>.broadcast(
+      onListen: _startListeningToNav,
+      onCancel: _stopListeningToNav,
+    );
+    return _navEventController!.stream;
+  }
+
+  void _startListeningToNav() {
+    if (_disposed || _navPlatformSubscription != null) return;
+    try {
+      _navPlatformSubscription =
+          _navEventChannel.receiveBroadcastStream().listen(
+        (dynamic event) {
+          if (_disposed) return;
+          if (event is Map<Object?, Object?>) {
+            final parsed = NavIntentEvent.fromMap(event);
+            if (parsed.type.isNotEmpty) {
+              _navEventController?.add(parsed);
+            }
+          }
+        },
+        onError: (Object _, StackTrace _) {},
+      );
+    } on MissingPluginException {
+      // Safe fallback in tests.
+    } on PlatformException {
+      // Safe fallback.
+    }
+  }
+
+  void _stopListeningToNav() {
+    final sub = _navPlatformSubscription;
+    _navPlatformSubscription = null;
+    if (sub != null) unawaited(sub.cancel().catchError((Object _) {}));
   }
 
   void _startListeningToCallGuard() {
@@ -583,12 +791,20 @@ class AndroidBridge {
     }
   }
 
-  Future<List<SmsChatMessage>> loadSmsThreadMessages(String address) async {
-    if (_disposed || address.trim().isEmpty) return const [];
+  Future<List<SmsChatMessage>> loadSmsThreadMessages(
+    String address, {
+    int? threadId,
+  }) async {
+    if (_disposed || (address.trim().isEmpty && (threadId == null || threadId <= 0))) {
+      return const [];
+    }
     try {
       final raw = await _methodChannel.invokeMethod<List<Object?>>(
         'loadSmsThreadMessages',
-        <String, Object?>{'address': address.trim()},
+        <String, Object?>{
+          'address': address.trim(),
+          if (threadId != null && threadId > 0) 'threadId': threadId,
+        },
       );
       if (raw == null) return const [];
       return raw
@@ -602,12 +818,17 @@ class AndroidBridge {
     }
   }
 
-  Future<bool> markThreadRead(String address) async {
-    if (_disposed || address.trim().isEmpty) return false;
+  Future<bool> markThreadRead(String address, {int? threadId}) async {
+    if (_disposed || (address.trim().isEmpty && (threadId == null || threadId <= 0))) {
+      return false;
+    }
     try {
       final ok = await _methodChannel.invokeMethod<bool>(
         'markThreadRead',
-        <String, Object?>{'address': address.trim()},
+        <String, Object?>{
+          'address': address.trim(),
+          if (threadId != null && threadId > 0) 'threadId': threadId,
+        },
       );
       return ok == true;
     } on MissingPluginException {
@@ -617,18 +838,79 @@ class AndroidBridge {
     }
   }
 
-  Future<bool> deleteSmsThread(String address) async {
-    if (_disposed || address.trim().isEmpty) return false;
+  Future<int> markThreadsRead({
+    List<String> addresses = const [],
+    List<int> threadIds = const [],
+  }) async {
+    if (_disposed) return 0;
+    final cleanAddresses = addresses
+        .map((a) => a.trim())
+        .where((a) => a.isNotEmpty)
+        .toList(growable: false);
+    final cleanThreadIds =
+        threadIds.where((id) => id > 0).toList(growable: false);
+    if (cleanAddresses.isEmpty && cleanThreadIds.isEmpty) return 0;
+    try {
+      final updated = await _methodChannel.invokeMethod<int>(
+        'markThreadsRead',
+        <String, Object?>{
+          'addresses': cleanAddresses,
+          'threadIds': cleanThreadIds,
+        },
+      );
+      return updated ?? 0;
+    } on MissingPluginException {
+      return 0;
+    } on PlatformException {
+      return 0;
+    }
+  }
+
+  Future<bool> deleteSmsThread(String address, {int? threadId}) async {
+    if (_disposed || (address.trim().isEmpty && (threadId == null || threadId <= 0))) {
+      return false;
+    }
     try {
       final ok = await _methodChannel.invokeMethod<bool>(
         'deleteSmsThread',
-        <String, Object?>{'address': address.trim()},
+        <String, Object?>{
+          'address': address.trim(),
+          if (threadId != null && threadId > 0) 'threadId': threadId,
+        },
       );
       return ok == true;
     } on MissingPluginException {
       return false;
     } on PlatformException {
       return false;
+    }
+  }
+
+  Future<int> deleteSmsThreads({
+    List<String> addresses = const [],
+    List<int> threadIds = const [],
+  }) async {
+    if (_disposed) return 0;
+    final cleanAddresses = addresses
+        .map((a) => a.trim())
+        .where((a) => a.isNotEmpty)
+        .toList(growable: false);
+    final cleanThreadIds =
+        threadIds.where((id) => id > 0).toList(growable: false);
+    if (cleanAddresses.isEmpty && cleanThreadIds.isEmpty) return 0;
+    try {
+      final deleted = await _methodChannel.invokeMethod<int>(
+        'deleteSmsThreads',
+        <String, Object?>{
+          'addresses': cleanAddresses,
+          'threadIds': cleanThreadIds,
+        },
+      );
+      return deleted ?? 0;
+    } on MissingPluginException {
+      return 0;
+    } on PlatformException {
+      return 0;
     }
   }
 
@@ -644,6 +926,26 @@ class AndroidBridge {
       return false;
     } on PlatformException {
       return false;
+    }
+  }
+
+  Future<int> deleteSmsMessages(List<String> messageIds) async {
+    if (_disposed) return 0;
+    final cleanIds = messageIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toList(growable: false);
+    if (cleanIds.isEmpty) return 0;
+    try {
+      final deleted = await _methodChannel.invokeMethod<int>(
+        'deleteSmsMessages',
+        <String, Object?>{'messageIds': cleanIds},
+      );
+      return deleted ?? 0;
+    } on MissingPluginException {
+      return 0;
+    } on PlatformException {
+      return 0;
     }
   }
 
@@ -679,6 +981,431 @@ class AndroidBridge {
     }
   }
 
+  Future<bool> consumeInitialOpenCallGuard() async {
+    if (_disposed) return false;
+    try {
+      final open = await _methodChannel
+          .invokeMethod<bool>('consumeInitialOpenCallGuard');
+      return open == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  void _startListeningToSharedImage() {
+    if (_disposed || _sharedImageSubscription != null) return;
+    try {
+      _sharedImageSubscription =
+          _sharedImageEventChannel.receiveBroadcastStream().listen(
+        (dynamic event) {
+          if (_disposed) return;
+          if (event is String) {
+            final trimmed = event.trim();
+            if (trimmed.isNotEmpty) _sharedImageController?.add(trimmed);
+          }
+        },
+        onError: (Object _, StackTrace _) {},
+      );
+    } on MissingPluginException {
+      // Safe fallback in tests.
+    } on PlatformException {
+      // Safe fallback.
+    }
+  }
+
+  void _stopListeningToSharedImage() {
+    final sub = _sharedImageSubscription;
+    _sharedImageSubscription = null;
+    if (sub != null) unawaited(sub.cancel().catchError((Object _) {}));
+  }
+
+  void _startListeningToLlm() {
+    if (_disposed || _llmPlatformSubscription != null) return;
+    try {
+      _llmPlatformSubscription =
+          _llmEventChannel.receiveBroadcastStream().listen(
+        (dynamic event) {
+          if (_disposed) return;
+          if (event is Map<Object?, Object?>) {
+            _llmEventController?.add(LlmStreamEvent.fromMap(event));
+          }
+        },
+        onError: (Object _, StackTrace _) {},
+      );
+    } on MissingPluginException {
+      // Safe fallback in tests.
+    } on PlatformException {
+      // Safe fallback.
+    }
+  }
+
+  void _stopListeningToLlm() {
+    final sub = _llmPlatformSubscription;
+    _llmPlatformSubscription = null;
+    if (sub != null) unawaited(sub.cancel().catchError((Object _) {}));
+  }
+
+  Future<String?> consumeInitialSharedImage() async {
+    if (_disposed) return null;
+    try {
+      final raw = await _methodChannel
+          .invokeMethod<String>('consumeInitialSharedImage');
+      final trimmed = raw?.trim();
+      return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<String?> pickChatImage() async {
+    if (_disposed) return null;
+    try {
+      final raw = await _methodChannel.invokeMethod<String>('pickChatImage');
+      final trimmed = raw?.trim();
+      return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<bool> clearChatImages() async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('clearChatImages');
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<CallGuardUpdate?> scanImagePathForDeepfake(String path) async {
+    final trimmed = path.trim();
+    if (_disposed || trimmed.isEmpty) return null;
+    try {
+      final map = await _methodChannel.invokeMethod<Map<Object?, Object?>>(
+        'scanImagePathForDeepfake',
+        <String, Object?>{'path': trimmed},
+      );
+      if (map == null) return null;
+      return CallGuardUpdate.fromMap(map);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<bool> llmIsModelLoaded() async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('llmIsModelLoaded');
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<LlmDeviceInfo> llmGetDeviceInfo() async {
+    if (_disposed) return const LlmDeviceInfo();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('llmGetDeviceInfo');
+      return LlmDeviceInfo.fromMap(map);
+    } on MissingPluginException {
+      return const LlmDeviceInfo();
+    } on PlatformException {
+      return const LlmDeviceInfo();
+    }
+  }
+
+  Future<void> llmLoadModel({
+    required String modelPath,
+    int maxTokens = 0,
+    bool enableVision = false,
+    String backend = 'auto',
+    bool enableSpeculativeDecoding = false,
+  }) async {
+    if (_disposed) return;
+    await _methodChannel.invokeMethod<bool>(
+      'llmLoadModel',
+      <String, Object?>{
+        'modelPath': modelPath,
+        'maxTokens': maxTokens,
+        'enableVision': enableVision,
+        'backend': backend,
+        'enableSpeculativeDecoding': enableSpeculativeDecoding,
+      },
+    );
+  }
+
+  Future<void> llmUnloadModel() async {
+    if (_disposed) return;
+    try {
+      await _methodChannel.invokeMethod<bool>('llmUnloadModel');
+    } on MissingPluginException {
+      // ignore
+    } on PlatformException {
+      // ignore
+    }
+  }
+
+  Future<String> llmGenerateResponse({
+    required String requestId,
+    required String prompt,
+    String? systemInstruction,
+    List<Map<String, String>> history = const [],
+    String? imagePath,
+    double temperature = 0.4,
+    int topK = 40,
+    double topP = 0.95,
+  }) async {
+    if (_disposed) throw StateError('Bridge disposed');
+    final text = await _methodChannel.invokeMethod<String>(
+      'llmGenerateResponse',
+      <String, Object?>{
+        'requestId': requestId,
+        'prompt': prompt,
+        'systemInstruction': systemInstruction,
+        'history': history,
+        'imagePath': imagePath,
+        'temperature': temperature,
+        'topK': topK,
+        'topP': topP,
+      },
+    );
+    return text ?? '';
+  }
+
+  Future<void> llmCancelGeneration() async {
+    if (_disposed) return;
+    try {
+      await _methodChannel.invokeMethod<bool>('llmCancelGeneration');
+    } on MissingPluginException {
+      // ignore
+    } on PlatformException {
+      // ignore
+    }
+  }
+
+  Future<CallScreeningStatus> getCallScreeningStatus() async {
+    if (_disposed) return const CallScreeningStatus();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('getCallScreeningStatus');
+      return CallScreeningStatus.fromMap(map);
+    } on MissingPluginException {
+      return const CallScreeningStatus();
+    } on PlatformException {
+      return const CallScreeningStatus();
+    }
+  }
+
+  Future<CallScreeningStatus> requestCallScreeningRole() async {
+    if (_disposed) return const CallScreeningStatus();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('requestCallScreeningRole');
+      return CallScreeningStatus.fromMap(map);
+    } on MissingPluginException {
+      return const CallScreeningStatus();
+    } on PlatformException {
+      return const CallScreeningStatus();
+    }
+  }
+
+  Future<bool> syncCallBlockConfig({
+    required CallBlockSettings settings,
+    required List<CallRuleNumber> blocklist,
+    required List<CallRuleNumber> approved,
+  }) async {
+    if (_disposed) return false;
+    try {
+      final exactBlocked = blocklist
+          .where((e) => !e.isPrefix)
+          .map((e) => e.number)
+          .toList(growable: false);
+      final blockedPrefixes = blocklist
+          .where((e) => e.isPrefix)
+          .map((e) => e.normalizedPrefix)
+          .where((p) => p.isNotEmpty)
+          .toList(growable: false);
+      final ok = await _methodChannel.invokeMethod<bool>(
+        'syncCallBlockConfig',
+        <String, Object?>{
+          'blockBlocklist': settings.blockBlocklist,
+          'blockUnknownHidden': settings.blockUnknownHidden,
+          'blockScamCountries': settings.blockScamCountries,
+          'blockInternational': settings.blockInternational,
+          'blockedNumbers': exactBlocked,
+          'blockedPrefixes': blockedPrefixes,
+          'approvedNumbers':
+              approved.map((e) => e.number).toList(growable: false),
+        },
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> clearNativeBlockedCallLogs() async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel
+          .invokeMethod<bool>('clearNativeBlockedCallLogs');
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<List<BlockedCallLogEntry>> loadNativeBlockedCallLogs() async {
+    if (_disposed) return const [];
+    try {
+      final raw = await _methodChannel
+          .invokeMethod<List<Object?>>('loadNativeBlockedCallLogs');
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(
+            (m) => BlockedCallLogEntry.fromJson(
+              m.map((k, v) => MapEntry(k.toString(), v)),
+            ),
+          )
+          .toList(growable: false);
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  Future<WebGuardStatus> getWebGuardStatus() async {
+    if (_disposed) return const WebGuardStatus();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('getWebGuardStatus');
+      return WebGuardStatus.fromMap(map);
+    } on MissingPluginException {
+      return const WebGuardStatus();
+    } on PlatformException {
+      return const WebGuardStatus();
+    }
+  }
+
+  Future<WebGuardStartResult> startWebGuard() async {
+    if (_disposed) return const WebGuardStartResult();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('startWebGuard');
+      return WebGuardStartResult.fromMap(map);
+    } on MissingPluginException {
+      return const WebGuardStartResult();
+    } on PlatformException {
+      return const WebGuardStartResult();
+    }
+  }
+
+  Future<bool> stopWebGuard() async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('stopWebGuard');
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> syncWebGuardConfig({
+    required List<String> customDomains,
+    required List<String> gamblingDomains,
+    required List<String> focusDomains,
+    required List<String> allowlistDomains,
+    required bool blockGamblingPack,
+    required bool blockScamDgaPack,
+  }) async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>(
+        'syncWebGuardConfig',
+        <String, Object?>{
+          'customDomains': customDomains,
+          'gamblingDomains': gamblingDomains,
+          'focusDomains': focusDomains,
+          'allowlistDomains': allowlistDomains,
+          'blockGamblingPack': blockGamblingPack,
+          'blockScamDgaPack': blockScamDgaPack,
+        },
+      );
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<List<WebGuardLogEntry>> loadWebGuardLogs() async {
+    if (_disposed) return const [];
+    try {
+      final raw =
+          await _methodChannel.invokeMethod<List<Object?>>('loadWebGuardLogs');
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(WebGuardLogEntry.fromMap)
+          .where((e) => e.domain.isNotEmpty)
+          .toList(growable: false);
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  Future<bool> clearWebGuardLogs() async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('clearWebGuardLogs');
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Opens Guardia's Google Play Store listing via external Android intent
+  /// (`market://details?id=...` with HTTPS fallback).
+  Future<bool> openPlayStoreListing() async {
+    if (_disposed) return false;
+    try {
+      final opened =
+          await _methodChannel.invokeMethod<bool>('openPlayStoreListing');
+      return opened == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   Future<bool> sendSms({required String address, required String body}) async {
     if (_disposed || address.trim().isEmpty || body.trim().isEmpty) {
       return false;
@@ -699,7 +1426,7 @@ class AndroidBridge {
   Future<bool> shareWarningCardPng({
     required Uint8List pngBytes,
     required String captionText,
-    String fileName = 'salag_warning_card.png',
+    String fileName = 'guardia_warning_card.png',
   }) async {
     if (_disposed || pngBytes.isEmpty) return false;
 
@@ -754,6 +1481,23 @@ class AndroidBridge {
     }
   }
 
+  Future<bool> openSmsComposer(String phoneNumber) async {
+    if (_disposed) return false;
+    final sanitized = phoneNumber.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (sanitized.isEmpty || sanitized.length > _maxPhoneLength) return false;
+    try {
+      final opened = await _methodChannel.invokeMethod<bool>(
+        'openSmsComposer',
+        <String, Object?>{'phoneNumber': sanitized},
+      );
+      return opened == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   Future<bool> openExternalUrl(String url) async {
     if (_disposed) return false;
     final trimmed = url.trim();
@@ -784,17 +1528,29 @@ class AndroidBridge {
     if (_disposed) return;
     _disposed = true;
     _stopListeningToPlatform();
+    _stopListeningToSharedImage();
     _stopListeningToSms();
     _stopListeningToCallGuard();
+    _stopListeningToNav();
+    _stopListeningToLlm();
     final c1 = _sharedTextController;
     _sharedTextController = null;
     if (c1 != null && !c1.isClosed) unawaited(c1.close());
+    final c1b = _sharedImageController;
+    _sharedImageController = null;
+    if (c1b != null && !c1b.isClosed) unawaited(c1b.close());
     final c2 = _smsEventController;
     _smsEventController = null;
     if (c2 != null && !c2.isClosed) unawaited(c2.close());
     final c3 = _callGuardController;
     _callGuardController = null;
     if (c3 != null && !c3.isClosed) unawaited(c3.close());
+    final c4 = _navEventController;
+    _navEventController = null;
+    if (c4 != null && !c4.isClosed) unawaited(c4.close());
+    final c5 = _llmEventController;
+    _llmEventController = null;
+    if (c5 != null && !c5.isClosed) unawaited(c5.close());
   }
 
   String _buildUniquePngFileName(String rawName) {
@@ -804,7 +1560,7 @@ class AndroidBridge {
         ? safeChars.substring(0, safeChars.length - 4)
         : safeChars;
     final stem = stripped.isEmpty || stripped.replaceAll('_', '').isEmpty
-        ? 'salag_warning_card'
+        ? 'guardia_warning_card'
         : stripped;
     return '${stem}_${DateTime.now().microsecondsSinceEpoch}.png';
   }

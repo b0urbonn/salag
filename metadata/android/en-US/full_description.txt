@@ -1,0 +1,42 @@
+Deflect scams before they land. Salagin ang scam bago mag-click, bago magbayad.
+
+Guardia (formerly Salag) is an offline-first Android Default SMS app, Web Guard local URL blocker, AI scam checker with Link X-Ray, Offline CallBlock v2, and live on-device video-call deepfake guard. Zero Guardia servers, accounts, ads, or telemetry.
+
+CORE FEATURES
+
+1. Protected Default SMS Inbox (Optional ROLE_SMS)
+Send, receive, search, and manage SMS threads with offline scam alerts & IMSI-catcher spoofed-thread warnings. Includes two-way texting, Select All bulk Delete/Mark Read, safe 1-tap Copy OTP (hidden on flagged scams), unified +63/09xx threads, local contact lookup & unread/scam filters. Optional — switching back stops SMS access immediately.
+
+2. NEW — Web Guard (On-Device URL Blocker via Local VpnService)
+Block harmful or distracting sites from a Home shortcut using an on-device Android VpnService DNS-only sinkhole (10.111.222.2/32):
+- Custom domains & subdomains (*.domain) + Allowlist
+- Illegal Gambling & Scatter Pack, Scam & Burner DGA/TLD Shield (110 official PH domains exempt) & Focus Pack (Facebook, TikTok, Instagram, X, Reddit, YouTube)
+- Optional 30s Anti-Impulse Focus Lock, local Blocked Log (1-tap Clear) & Chrome Secure DNS tip
+- Zero remote VPN servers, traffic logging, uploaded history or AccessibilityService. Prominent disclosure before start + ongoing notification with Stop.
+
+3. Unified Scam Check, Link X-Ray & Guardia AI (Rules v2.1.0)
+Paste or share SMS, chats, links, or screenshots for instant English/Taglish verdicts in clean Markdown, Full Breakdown (Link X-Ray/Warning Cards) & 1-tap Report Scam (CICC 1326, NTC 1682, redacted summary).
+Rules v2.1.0 packs 24 weighted rules, 110 official domains & 75 brands — catching gambling/scatter spam, DGA gibberish domains (h92hk2hek.com) on any TLD, Easytrip/Autosweep RFID & fake eTravel/DFA smishing, OLA debt-shaming, AFASA RA 12010 wrong-send/money-mule traps, .apk lures, AnyDesk traps & crypto drainers.
+3 AI modes: Offline Rules (default, zero network), On-Device LiteRT-LM brains from Hugging Face (Qwen 2.5 1.5B, Gemma 3 1B, Gemma 4 E2B/E4B Vision), or opt-in BYOK Cloud Gemini (own API key + consent). Every generative reply includes in-app Flag AI feedback.
+
+4. Live Video Call Deepfake Guard & Photo Scanner
+Inspect Messenger, WhatsApp, Viber, or Zoom calls via Android's single-app/screen picker, bundled ML Kit Face Detection & local LiteRT FP16 inference. Monitor via notification or optional floating pill, or scan photos. Frames stay in-memory — never recorded or uploaded.
+
+5. Offline CallBlock v2 (ROLE_CALL_SCREENING, Android 10+)
+Screen spam calls locally in <1 ms with Blocklist, wildcard prefixes (0917555*, +855*), Approved List (always overrides), 1-tap High-Risk Scam Country Codes (+855, +95, +856, +234, +881/+882), offline PH caller lookup & 1-tap Clear Log. Zero READ_CALL_LOG permission.
+
+6. Emergency Rescue (10), Learn Hub (20) & Spotter (34)
+- 10 PH Rescue checklists (clicked link, OTP, sent money, APK, AnyDesk, ID/KYC leak, FB/Messenger hacked, OLA/sextortion, AFASA wrong-send, crypto drainer) + quick-dial CICC 1326, NTC 1682, PNP-ACG, NBI, GCash 2882 & Maya.
+- Learn Hub: 20 PH Scam Playbooks (1-tap sample scans), 7 Golden Rules & 43 Verified Official PH Institutions.
+- Scam Spotter: 34 realistic 2026 drills with 10/15/All rounds & Missed Questions Review.
+- Zero-PII Warning Cards, Big-Text (Aa+), 200% font scale & 4 Carbon themes.
+
+PRIVACY & HONEST LIMITS
+- Core SMS, Web Guard DNS, Scam Check, CallBlock & Deepfake Guard run locally — zero Guardia servers, accounts, ads, or backups.
+- INTERNET is strictly for optional Hugging Face downloads or opt-in BYOK Cloud Gemini.
+- Second opinion only — verify OTPs/payments in official apps.
+
+Privacy: https://salag.vercel.app/privacy
+Support: https://salag.vercel.app/support
+Source (MIT): https://github.com/b0urbonn/salag
+Contact: infotech.dale03@gmail.com

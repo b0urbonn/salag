@@ -3,10 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Data Deletion — Salag</title>
-  <meta name="description" content="How to delete all locally stored scan history and preview files in Salag (ph.pixel6.hinto_muna). Salag has no accounts and no cloud servers." />
-  <meta name="theme-color" content="#0C7762" />
-  <link rel="icon" type="image/svg+xml" href="/assets/brand/salag_squircle.svg" />
+  <title>Data Deletion — Guardia</title>
+  <meta name="description" content="How to delete locally stored scan history, Web Guard blocked logs and custom domains, AI chats, downloaded .litertlm brains, saved API keys, and CallBlock lists in Guardia v1.2.0 (ph.pixel6.hinto_muna)." />
+  <meta name="theme-color" content="#F6F5F2" />
+  <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
+  <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://salag.vercel.app/delete-data" />
+  <meta property="og:title" content="Data Deletion — Guardia" />
+  <meta property="og:description" content="Step-by-step guide to delete all local data, AI chats, downloaded models, and saved keys in Guardia v1.2.0." />
+  <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
+  <link rel="canonical" href="https://salag.vercel.app/delete-data" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -17,11 +24,12 @@
 
   <header class="site-header">
     <div class="nav-shell">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="32" height="32" /><span>Salag</span></a>
+      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.2</span></a>
       <nav class="nav-links" aria-label="Primary navigation">
         <a class="nav-link" href="/">Home</a>
+        <a class="nav-link" href="/testers">Closed Beta</a>
+        <a class="nav-link" href="/changelog">Changelog</a>
         <a class="nav-link" href="/privacy">Privacy</a>
-        <a class="nav-link" href="/terms">Terms</a>
         <a class="nav-link" href="/support">Support</a>
       </nav>
       <div class="nav-actions">
@@ -36,18 +44,21 @@
   <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
   <aside id="mobile-drawer" class="mobile-drawer" aria-label="Mobile menu" aria-hidden="true">
     <div class="drawer-header">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="28" height="28" /><span>Salag</span></a>
+      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="28" height="28" /><span>Guardia</span></a>
       <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="Close menu">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
       </button>
     </div>
-    <nav class="drawer-nav">
+    <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
+      <a href="/testers">Join Closed Beta (PH)</a>
+      <a href="/changelog">Changelog (v1.2.0)</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/terms">Terms &amp; Conditions</a>
       <a href="/support">Support &amp; Hotlines</a>
       <a href="/accessibility">Accessibility</a>
       <a href="/delete-data" aria-current="page">Data Deletion</a>
+      <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">Source on GitHub &nearr;</a>
     </nav>
     <div class="drawer-footer">Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">Raphael Dale Ogbac</a>.</div>
   </aside>
@@ -56,36 +67,67 @@
     <section class="doc-hero">
       <div class="container-narrow">
         <span class="eyebrow">Data Deletion</span>
-        <h1>Delete your local Salag data anytime.</h1>
-        <p class="doc-meta">App: <strong>Salag</strong> (<span class="mono">ph.pixel6.hinto_muna</span>) · Zero Accounts · Zero Cloud Storage</p>
+        <h1>Delete your local Guardia data anytime.</h1>
+        <p class="doc-meta">App: <strong>Guardia v1.2.0</strong> (<span class="mono">ph.pixel6.hinto_muna</span>) &middot; Zero Accounts &middot; Zero Guardia Cloud Storage</p>
       </div>
     </section>
 
     <section class="container-narrow doc-body">
       <article class="doc-card card-tint">
-        <h2>No Account or Cloud Data Exists</h2>
-        <p>Salag does not create user accounts, does not operate cloud servers, and removes <span class="mono">android.permission.INTERNET</span> in release builds. We hold zero personal data about you on any server.</p>
+        <h2>Zero Guardia Accounts, Remote VPN Servers, or Cloud Storage Exist</h2>
+        <p>Guardia does not create user accounts, operates zero cloud servers, and runs zero remote VPN servers. All app preferences, scan logs, AI chats, optional downloaded <span class="mono">.litertlm</span> models, saved API keys/tokens, Web Guard custom domains/Allowlist/local Blocked Log, and CallBlock lists live strictly in Android app-private storage on your device — with <span class="mono">android:allowBackup="false"</span> and <span class="mono">data_extraction_rules.xml</span> disabling both Google Drive cloud backup and Android 12+ device-to-device transfer.</p>
       </article>
 
       <article class="doc-card">
-        <h2>Option 1: Clear Scan History Inside Salag</h2>
+        <h2>1. Clear Scan History &amp; Deepfake Previews</h2>
         <ol>
-          <li>Open <strong>Salag</strong> on your Android phone.</li>
-          <li>Go to the <strong>Settings</strong> tab.</li>
-          <li>Under <strong>Data &amp; Guide</strong>, tap <strong>Clear Scan History</strong> and confirm. (To remove only some items, open <strong>History</strong>, tap <strong>Select</strong>, pick scans, and delete them.)</li>
-          <li>All text scan records, Call Guard history entries, and local preview thumbnails are deleted immediately.</li>
+          <li>Open <strong>Guardia</strong> and go to <strong>Settings &rarr; Data &amp; Guide &rarr; Clear Scan History</strong>, then confirm.</li>
+          <li>To remove specific items only, open <strong>History</strong>, tap <strong>Select</strong>, choose entries, and delete them.</li>
+          <li>All saved text scan records, Video Call Deepfake Guard summaries, and local face-scan thumbnails (<span class="mono">call_guard_previews/</span>) are removed immediately.</li>
         </ol>
       </article>
 
       <article class="doc-card">
-        <h2>Option 2: Clear App Storage or Uninstall</h2>
-        <p>Uninstalling Salag (or choosing <strong>Android Settings &rarr; Apps &rarr; Salag &rarr; Storage &rarr; Clear storage</strong>) permanently deletes every preference, history item, and cached Warning Card from your device. Because <span class="mono">android:allowBackup="false"</span> is enforced, nothing is backed up to Google Drive.</p>
-        <p>Note: Regular SMS messages stored in Android's system Telephony database remain on your device if you switch back to another Default SMS App, unless you delete them inside Messages.</p>
+        <h2>2. Clear AI Chat History &amp; Attached Screenshots</h2>
+        <p>Inside the <strong>Scam Check</strong> AI chat view, use the clear-conversation option to permanently delete local AI chat messages and any locally attached chat screenshots stored in app-private storage.</p>
+      </article>
+
+      <article class="doc-card">
+        <h2>3. Delete Downloaded <span class="mono">.litertlm</span> Brains &amp; Saved Keys</h2>
+        <ol>
+          <li>Open <strong>Settings &rarr; Guardia AI Engine</strong>.</li>
+          <li>Tap <strong>Delete</strong> next to any downloaded on-device <span class="mono">.litertlm</span> model (Qwen 2.5 1.5B, Gemma 3 1B, Gemma 4 E2B / E4B Vision) to immediately remove the model file and reclaim device storage.</li>
+          <li>Clear any locally saved Google Gemini API key or Hugging Face access token from the same settings panel.</li>
+        </ol>
+      </article>
+
+      <article class="doc-card">
+        <h2>4. Clear Offline CallBlock v2 Lists &amp; Blocked Log</h2>
+        <p>Open the <strong>Calls</strong> tab to remove individual numbers or prefix rules, clear your local <strong>Blocklist</strong> and <strong>Approved List</strong>, or tap <strong>Clear Blocked Log</strong> anytime.</p>
+      </article>
+
+      <article class="doc-card">
+        <h2>5. Stop Web Guard &amp; Clear Local Blocked Log / Domain Rules</h2>
+        <ol>
+          <li><strong>Stop Web Guard anytime:</strong> Tap <strong>Stop</strong> directly on the active Web Guard notification, toggle Web Guard off inside Guardia&rsquo;s <strong>Web Guard</strong> screen (if the optional 30-second Anti-Impulse Focus Lock is enabled, wait out the 30-second cooldown or disconnect immediately via Android VPN settings), or go to <strong>Android Settings &rarr; Network &amp; internet &rarr; VPN</strong> and disconnect Guardia.</li>
+          <li><strong>Clear Local Blocked Log:</strong> Open <strong>Web Guard</strong> and tap <strong>Clear</strong> on the local Blocked Log to wipe all locally recorded blocked-domain timestamps immediately.</li>
+          <li><strong>Remove Custom Domains &amp; Allowlist:</strong> Delete individual custom blocked domains or Allowlist entries directly inside Web Guard. Because Web Guard uses a local DNS-only sinkhole (<span class="mono">10.111.222.2/32</span>), zero browsing history is ever uploaded to any remote server.</li>
+        </ol>
+      </article>
+
+      <article class="doc-card">
+        <h2>6. Wipe Everything via Android Clear Storage or Uninstall</h2>
+        <p>Uninstalling Guardia — or opening <strong>Android Settings &rarr; Apps &rarr; Guardia &rarr; Storage &rarr; Clear storage</strong> — permanently erases every preference, scan record, Web Guard blocklist/Allowlist/Blocked Log, AI chat, downloaded model file, saved API key/token, CallBlock list, and cached Warning Card from your device.</p>
+        <p><strong>Notes:</strong></p>
+        <ul>
+          <li>Regular SMS messages stored in Android&rsquo;s system Telephony database remain on your device if you switch back to another Default SMS App, unless you delete them inside Messages.</li>
+          <li>If you previously opted in to BYOK Cloud Gemini with your own API key, any prompt you manually sent directly to Google&rsquo;s Gemini API is governed by your own Google API account data controls.</li>
+        </ul>
       </article>
 
       <article class="doc-card">
         <h2>Need Assistance?</h2>
-        <p>Email <a href="mailto:infotech.dale03@gmail.com"><strong>infotech.dale03@gmail.com</strong></a> if you have any questions about data handling in Salag.</p>
+        <p>Email <a href="mailto:infotech.dale03@gmail.com"><strong>infotech.dale03@gmail.com</strong></a> if you have any questions about data handling or deletion in Guardia.</p>
       </article>
     </section>
   </main>
@@ -93,8 +135,8 @@
   <footer class="site-footer">
     <div class="container">
       <div class="footer-bottom" style="border-top:0;padding-top:0;">
-        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> · <a href="/">Home</a> · <a href="/privacy">Privacy Policy</a> · <a href="/support">Support</a></span>
-        <span class="mono" style="font-size:12px;">ph.pixel6.hinto_muna</span>
+        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> &middot; <a href="mailto:infotech.dale03@gmail.com">infotech.dale03@gmail.com</a> &middot; <a href="https://www.facebook.com/deyllee" target="_blank" rel="noopener noreferrer">Facebook</a> &middot; MIT Open Source</span>
+        <span class="mono" style="font-size:12px;">Package: ph.pixel6.hinto_muna &middot; Zero Cookies</span>
       </div>
     </div>
   </footer>

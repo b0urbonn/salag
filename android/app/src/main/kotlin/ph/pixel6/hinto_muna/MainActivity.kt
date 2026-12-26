@@ -14,6 +14,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -42,18 +43,30 @@ import kotlin.math.sqrt
 
 class MainActivity : FlutterActivity() {
     companion object {
-        private const val TAG = "SalagMainActivity"
+        private const val TAG = "GuardiaMainActivity"
         private const val BRIDGE_CHANNEL = "ph.pixel6.hinto_muna/bridge"
         private const val SHARED_TEXT_CHANNEL = "ph.pixel6.hinto_muna/shared_text"
+        private const val SHARED_IMAGE_CHANNEL = "ph.pixel6.hinto_muna/shared_image"
         private const val SMS_EVENTS_CHANNEL = "ph.pixel6.hinto_muna/sms_events"
         private const val CALL_GUARD_EVENTS_CHANNEL = "ph.pixel6.hinto_muna/call_guard_events"
+        private const val NAV_EVENTS_CHANNEL = "ph.pixel6.hinto_muna/nav_events"
+        private const val LLM_EVENTS_CHANNEL = "ph.pixel6.hinto_muna/llm_events"
+        private const val SQL_BIND_CHUNK_SIZE = 200
+        private const val MAX_SMS_THREADS = 120
+        private const val MAX_SMS_ROWS_SCANNED = 4000
+        private const val MAX_MESSAGES_PER_THREAD = 300
         private const val REQ_SMS_PERMISSIONS = 4101
         private const val REQ_DEFAULT_SMS_ROLE = 4102
         private const val REQ_MEDIA_PROJECTION = 4103
         private const val REQ_PICK_IMAGE = 4104
+        private const val REQ_PICK_CHAT_IMAGE = 4105
+        private const val REQ_CALL_SCREENING_ROLE = 4106
+        private const val REQ_WEB_GUARD_VPN = 4107
         private const val MAX_DECODE_PIXELS = 1_500_000L
         const val CALL_GUARD_PREVIEWS_DIR = "call_guard_previews"
+        const val CHAT_IMAGES_DIR = "chat_images"
         private const val PREVIEW_MAX_LONG_EDGE = 720
+        private const val CHAT_IMAGE_MAX_LONG_EDGE = 1280
         private const val PHOTO_PREVIEW_JPEG_QUALITY = 84
 
         private val mainHandler = Handler(Looper.getMainLooper())
@@ -61,6 +74,8 @@ class MainActivity : FlutterActivity() {
         private var liveSmsEventSink: EventChannel.EventSink? = null
         @Volatile
         private var callGuardEventSink: EventChannel.EventSink? = null
+        @Volatile
+        private var llmEventSink: EventChannel.EventSink? = null
 
         fun emitLiveSmsEvent(payload: Map<String, Any?>) {
             mainHandler.post {
@@ -146,13 +161,37 @@ class MainActivity : FlutterActivity() {
     }
 
     private val imageScanExecutor = Executors.newSingleThreadExecutor()
+    private val smsIoExecutor = Executors.newSingleThreadExecutor()
+    private var llmEngine: GuardiaLlmEngine? = null
+    @Volatile
     private var initialSharedText: String? = null
+    @Volatile
+    private var initialSharedImagePath: String? = null
     private var initialSmsTarget: String? = null
+    private var initialOpenCallGuard: Boolean = false
     private var sharedTextEventSink: EventChannel.EventSink? = null
+    private var sharedImageEventSink: EventChannel.EventSink? = null
+    private var navEventSink: EventChannel.EventSink? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingRoleResult: MethodChannel.Result? = null
     private var pendingMediaProjectionResult: MethodChannel.Result? = null
     private var pendingPickImageResult: MethodChannel.Result? = null
+    private var pendingPickChatImageResult: MethodChannel.Result? = null
+    private var pendingCallScreeningResult: MethodChannel.Result? = null
+    private val webGuardResultLock = Any()
+    private var pendingWebGuardVpnResult: MethodChannel.Result? = null
+
+    private fun getOrCreateLlmEngine(): GuardiaLlmEngine {
+        val existing = llmEngine
+        if (existing != null) return existing
+        val created = GuardiaLlmEngine(applicationContext) { payload ->
+            mainHandler.post {
+                llmEventSink?.success(payload)
+            }
+        }
+        llmEngine = created
+        return created
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -177,14 +216,26 @@ class MainActivity : FlutterActivity() {
                         initialSharedText = null
                         result.success(text)
                     }
+                    "consumeInitialSharedImage" -> {
+                        val img = initialSharedImagePath
+                        initialSharedImagePath = null
+                        result.success(img)
+                    }
                     "consumeInitialSmsTarget" -> {
                         val target = initialSmsTarget
                         initialSmsTarget = null
                         result.success(target)
                     }
+                    "consumeInitialOpenCallGuard" -> {
+                        val open = initialOpenCallGuard
+                        initialOpenCallGuard = false
+                        result.success(open)
+                    }
                     "shareWarningCardPng" -> handleShareWarningCardPng(call, result)
                     "openDialer" -> handleOpenDialer(call, result)
+                    "openSmsComposer" -> handleOpenSmsComposer(call, result)
                     "openExternalUrl" -> handleOpenExternalUrl(call, result)
+                    "openPlayStoreListing" -> handleOpenPlayStoreListing(result)
                     "getSmsStatus" -> result.success(buildSmsStatusMap())
                     "requestSmsPermissions" -> handleRequestSmsPermissions(result)
                     "requestDefaultSmsRole" -> handleRequestDefaultSmsRole(result)
@@ -196,23 +247,63 @@ class MainActivity : FlutterActivity() {
                             .apply()
                         result.success(true)
                     }
-                    "loadSmsThreads" -> result.success(loadSmsThreads())
+                    "loadSmsThreads" -> runAsyncOnSmsIo(result, emptyList<Map<String, Any?>>()) {
+                        loadSmsThreads()
+                    }
                     "loadSmsThreadMessages" -> {
                         val address = call.argument<String>("address") ?: ""
-                        result.success(loadSmsThreadMessages(address))
+                        val threadId = (call.argument<Number>("threadId"))?.toLong()
+                        runAsyncOnSmsIo(result, emptyList<Map<String, Any>>()) {
+                            loadSmsThreadMessages(address, threadId)
+                        }
                     }
-                    "loadContacts" -> result.success(loadContacts())
+                    "loadContacts" -> runAsyncOnSmsIo(result, emptyList<Map<String, String>>()) {
+                        loadContacts()
+                    }
                     "markThreadRead" -> {
                         val address = call.argument<String>("address") ?: ""
-                        result.success(markThreadRead(address))
+                        val threadId = (call.argument<Number>("threadId"))?.toLong()
+                        runAsyncOnSmsIo(result, false) {
+                            markThreadRead(address, threadId)
+                        }
+                    }
+                    "markThreadsRead" -> {
+                        val addresses = (call.argument<List<*>>("addresses") ?: emptyList<Any?>())
+                            .mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                        val threadIds = (call.argument<List<*>>("threadIds") ?: emptyList<Any?>())
+                            .mapNotNull { (it as? Number)?.toLong()?.takeIf { id -> id > 0L } }
+                        runAsyncOnSmsIo(result, 0) {
+                            markThreadsRead(addresses, threadIds)
+                        }
                     }
                     "deleteSmsThread" -> {
                         val address = call.argument<String>("address") ?: ""
-                        result.success(deleteSmsThread(address))
+                        val threadId = (call.argument<Number>("threadId"))?.toLong()
+                        runAsyncOnSmsIo(result, false) {
+                            deleteSmsThread(address, threadId)
+                        }
+                    }
+                    "deleteSmsThreads" -> {
+                        val addresses = (call.argument<List<*>>("addresses") ?: emptyList<Any?>())
+                            .mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                        val threadIds = (call.argument<List<*>>("threadIds") ?: emptyList<Any?>())
+                            .mapNotNull { (it as? Number)?.toLong()?.takeIf { id -> id > 0L } }
+                        runAsyncOnSmsIo(result, 0) {
+                            deleteSmsThreads(addresses, threadIds)
+                        }
                     }
                     "deleteSmsMessage" -> {
                         val messageId = call.argument<String>("messageId") ?: ""
-                        result.success(deleteSmsMessage(messageId))
+                        runAsyncOnSmsIo(result, false) {
+                            deleteSmsMessage(messageId)
+                        }
+                    }
+                    "deleteSmsMessages" -> {
+                        val messageIds = (call.argument<List<*>>("messageIds") ?: emptyList<Any?>())
+                            .mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                        runAsyncOnSmsIo(result, 0) {
+                            deleteSmsMessages(messageIds)
+                        }
                     }
                     "sendSms" -> handleSendSms(call, result)
                     "getCallGuardStatus" -> result.success(buildCallGuardStatusMap())
@@ -223,8 +314,72 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "pickAndScanImage" -> handlePickAndScanImage(result)
+                    "pickChatImage" -> handlePickChatImage(result)
+                    "scanImagePathForDeepfake" -> handleScanImagePathForDeepfake(call, result)
                     "deleteCallGuardPreview" -> handleDeleteCallGuardPreview(call, result)
                     "clearCallGuardPreviews" -> handleClearCallGuardPreviews(result)
+                    "clearChatImages" -> handleClearChatImages(result)
+                    "llmIsModelLoaded" -> {
+                        result.success(getOrCreateLlmEngine().isModelLoaded())
+                    }
+                    "llmGetDeviceInfo" -> {
+                        result.success(getOrCreateLlmEngine().getDeviceInfo())
+                    }
+                    "llmLoadModel" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val cfg = (call.arguments as? Map<String, Any?>) ?: emptyMap()
+                        getOrCreateLlmEngine().loadModel(cfg) { ok, err ->
+                            mainHandler.post {
+                                if (ok) {
+                                    result.success(true)
+                                } else {
+                                    result.error("ERR_LLM_LOAD", err ?: "Failed to load model", null)
+                                }
+                            }
+                        }
+                    }
+                    "llmUnloadModel" -> {
+                        getOrCreateLlmEngine().unloadModel {
+                            mainHandler.post { result.success(true) }
+                        }
+                    }
+                    "llmGenerateResponse" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val args = (call.arguments as? Map<String, Any?>) ?: emptyMap()
+                        getOrCreateLlmEngine().generateResponse(args) { text, err ->
+                            mainHandler.post {
+                                if (text != null) {
+                                    result.success(text)
+                                } else {
+                                    result.error("ERR_LLM_GEN", err ?: "Generation failed", null)
+                                }
+                            }
+                        }
+                    }
+                    "llmCancelGeneration" -> {
+                        getOrCreateLlmEngine().cancelGeneration()
+                        result.success(true)
+                    }
+                    "getCallScreeningStatus" -> result.success(buildCallScreeningStatusMap())
+                    "requestCallScreeningRole" -> handleRequestCallScreeningRole(result)
+                    "syncCallBlockConfig" -> handleSyncCallBlockConfig(call, result)
+                    "loadNativeBlockedCallLogs" -> result.success(loadNativeBlockedCallLogs())
+                    "clearNativeBlockedCallLogs" -> result.success(clearNativeBlockedCallLogs())
+                    "getWebGuardStatus" -> result.success(
+                        GuardiaWebGuardVpnService.getStatusMap(applicationContext)
+                    )
+                    "startWebGuard" -> handleStartWebGuard(result)
+                    "stopWebGuard" -> {
+                        GuardiaWebGuardVpnService.stop(applicationContext)
+                        result.success(true)
+                    }
+                    "syncWebGuardConfig" -> handleSyncWebGuardConfig(call, result)
+                    "loadWebGuardLogs" -> result.success(
+                        GuardiaWebGuardVpnService.loadLogs(applicationContext)
+                    )
+                    "clearWebGuardLogs" -> result.success(
+                        GuardiaWebGuardVpnService.clearLogs(applicationContext)
+                    )
                     else -> result.notImplemented()
                 }
             }
@@ -266,18 +421,85 @@ class MainActivity : FlutterActivity() {
                     callGuardEventSink = null
                 }
             })
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, NAV_EVENTS_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    navEventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    navEventSink = null
+                }
+            })
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, SHARED_IMAGE_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    sharedImageEventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    sharedImageEventSink = null
+                }
+            })
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, LLM_EVENTS_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    llmEventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    llmEventSink = null
+                }
+            })
     }
 
     override fun onDestroy() {
+        takePendingWebGuardVpnResult()
+        llmEngine?.destroy()
+        llmEngine = null
         imageScanExecutor.shutdownNow()
+        smsIoExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+    private fun <T> runAsyncOnSmsIo(
+        result: MethodChannel.Result,
+        fallback: T,
+        block: () -> T
+    ) {
+        try {
+            smsIoExecutor.execute {
+                val value = try {
+                    block()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Background SMS I/O failed", e)
+                    fallback
+                }
+                mainHandler.post {
+                    runCatching { result.success(value) }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not enqueue SMS I/O task", e)
+            runCatching { result.success(fallback) }
+        }
     }
 
     private fun handleIncomingIntent(intent: Intent?, isColdStart: Boolean) {
         if (intent == null) return
         if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
 
-        // 1. Tap on Hinto Muna scam alert notification -> inspect SMS body immediately
+        // 0. Tap on Call Guard floating HUD pill or ongoing notification -> open CallGuardScreen
+        if (intent.getBooleanExtra(CallGuardService.EXTRA_OPEN_CALL_GUARD, false)) {
+            intent.removeExtra(CallGuardService.EXTRA_OPEN_CALL_GUARD)
+            deliverCallGuardNav(isColdStart)
+            return
+        }
+
+        // 1. Tap on Guardia scam alert notification -> inspect SMS body immediately
         val alertBody = intent.getStringExtra(SmsReceiver.EXTRA_ALERT_SMS_BODY)?.trim()
         if (!alertBody.isNullOrEmpty()) {
             intent.removeExtra(SmsReceiver.EXTRA_ALERT_SMS_BODY)
@@ -290,21 +512,73 @@ class MainActivity : FlutterActivity() {
         val alertSender = intent.getStringExtra(SmsReceiver.EXTRA_ALERT_SMS_SENDER)?.trim()
         if (!alertSender.isNullOrEmpty()) {
             intent.removeExtra(SmsReceiver.EXTRA_ALERT_SMS_SENDER)
-            initialSmsTarget = alertSender
+            deliverSmsTargetNav(alertSender, isColdStart)
             return
         }
 
         // 3. sms:/smsto:/mms:/mmsto: deep links (ACTION_SENDTO / ACTION_VIEW / ACTION_SEND)
         val smsTarget = extractSmsTarget(intent)
         if (!smsTarget.isNullOrEmpty()) {
-            initialSmsTarget = smsTarget
+            deliverSmsTargetNav(smsTarget, isColdStart)
             return
         }
 
-        // 4. Standard Android Share-Sheet intake (`ACTION_SEND` text/plain)
+        // 4. Standard Android Share-Sheet intake (`ACTION_SEND` text/plain or image/*)
         if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val text = extractSharedText(intent) ?: return
             deliverIncomingText(text, isColdStart)
+        } else if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
+            @Suppress("DEPRECATION")
+            val imageUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+            if (imageUri != null) {
+                copyChatImageAsync(imageUri) { savedPath ->
+                    if (savedPath != null) {
+                        deliverIncomingImage(savedPath)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun deliverIncomingImage(path: String) {
+        mainHandler.post {
+            val sink = sharedImageEventSink
+            if (sink != null) {
+                sink.success(path)
+            } else {
+                initialSharedImagePath = path
+            }
+        }
+    }
+
+    private fun deliverCallGuardNav(isColdStart: Boolean) {
+        val sink = navEventSink
+        if (isColdStart || sink == null) {
+            initialOpenCallGuard = true
+        } else {
+            mainHandler.post {
+                navEventSink?.success(mapOf("type" to "open_call_guard"))
+            }
+        }
+    }
+
+    private fun deliverSmsTargetNav(target: String, isColdStart: Boolean) {
+        val sink = navEventSink
+        if (isColdStart || sink == null) {
+            initialSmsTarget = target
+        } else {
+            mainHandler.post {
+                navEventSink?.success(
+                    mapOf(
+                        "type" to "open_sms_thread",
+                        "address" to target
+                    )
+                )
+            }
         }
     }
 
@@ -386,17 +660,39 @@ class MainActivity : FlutterActivity() {
         val prefs = getSharedPreferences(SmsReceiver.PREFS_NAME, Context.MODE_PRIVATE)
         val autoAlert = prefs.getBoolean(SmsReceiver.KEY_AUTO_ALERT, true)
 
+        // Google Play Default SMS Handler compliance: SMS access is active only
+        // while Guardia actively holds ROLE_SMS.
         return mapOf(
             "isDefaultSms" to isDefault,
-            "hasSmsPermissions" to (hasRead && hasReceive),
-            "canSendSms" to hasSend,
+            "hasSmsPermissions" to (isDefault && hasRead && hasReceive),
+            "canSendSms" to (isDefault && hasSend),
             "hasNotificationPermission" to hasNotif,
             "hasContactsPermission" to hasContacts,
             "autoAlertEnabled" to autoAlert
         )
     }
 
+    private fun shouldExplainRuntimePermissions(permissions: List<String>): Boolean {
+        return permissions.any { permission ->
+            ActivityCompat.shouldShowRequestPermissionRationale(this, permission)
+        }
+    }
+
+    private fun showPermissionRationale(missingPermissions: List<String>) {
+        // Rationale and prominent disclosure are presented in Flutter before invoking
+        // runtime permission prompts; log rationale state for diagnostics.
+        if (shouldExplainRuntimePermissions(missingPermissions)) {
+            Log.i(TAG, "Runtime permission explanation active for: ${missingPermissions.joinToString()}")
+        }
+    }
+
     private fun handleRequestSmsPermissions(result: MethodChannel.Result) {
+        // Google Play Default SMS Handler policy: prompt user to set Default SMS
+        // handler BEFORE requesting/using restricted SMS permissions.
+        if (!isDefaultSmsApp()) {
+            handleRequestDefaultSmsRole(result)
+            return
+        }
         val perms = mutableListOf(
             Manifest.permission.READ_SMS,
             Manifest.permission.RECEIVE_SMS,
@@ -413,6 +709,7 @@ class MainActivity : FlutterActivity() {
             result.success(buildSmsStatusMap())
             return
         }
+        showPermissionRationale(missing)
         pendingPermissionResult?.success(buildSmsStatusMap())
         pendingPermissionResult = result
         ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQ_SMS_PERMISSIONS)
@@ -443,6 +740,7 @@ class MainActivity : FlutterActivity() {
             @Suppress("DEPRECATION")
             startActivityForResult(legacyIntent, REQ_DEFAULT_SMS_ROLE)
         } catch (_: Exception) {
+            pendingRoleResult = null
             result.success(buildSmsStatusMap())
         }
     }
@@ -454,8 +752,9 @@ class MainActivity : FlutterActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_SMS_PERMISSIONS) {
-            pendingPermissionResult?.success(buildSmsStatusMap())
+            val pending = pendingPermissionResult
             pendingPermissionResult = null
+            pending?.success(buildSmsStatusMap())
         }
     }
 
@@ -464,8 +763,9 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
             REQ_DEFAULT_SMS_ROLE -> {
-                pendingRoleResult?.success(buildSmsStatusMap())
+                val pending = pendingRoleResult
                 pendingRoleResult = null
+                pending?.success(buildSmsStatusMap())
             }
             REQ_MEDIA_PROJECTION -> {
                 val pending = pendingMediaProjectionResult
@@ -495,6 +795,257 @@ class MainActivity : FlutterActivity() {
                 }
                 scanPickedImageAsync(imageUri, pending)
             }
+            REQ_PICK_CHAT_IMAGE -> {
+                val pending = pendingPickChatImageResult
+                pendingPickChatImageResult = null
+                val imageUri = data?.data
+                    ?: data?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                if (resultCode != RESULT_OK || imageUri == null || pending == null) {
+                    pending?.success(null)
+                    return
+                }
+                copyChatImageAsync(imageUri) { savedPath ->
+                    mainHandler.post { runCatching { pending.success(savedPath) } }
+                }
+            }
+            REQ_CALL_SCREENING_ROLE -> {
+                val pending = pendingCallScreeningResult
+                pendingCallScreeningResult = null
+                pending?.success(buildCallScreeningStatusMap())
+            }
+            REQ_WEB_GUARD_VPN -> {
+                val pending = takePendingWebGuardVpnResult()
+                if (resultCode == RESULT_OK) {
+                    val started = GuardiaWebGuardVpnService.start(applicationContext)
+                    replyWebGuardVpnResult(
+                        pending,
+                        buildWebGuardStartReply(started = started, denied = !started)
+                    )
+                } else {
+                    replyWebGuardVpnResult(
+                        pending,
+                        buildWebGuardStartReply(started = false, denied = true)
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildWebGuardStartReply(started: Boolean, denied: Boolean): Map<String, Any> {
+        val status = GuardiaWebGuardVpnService.getStatusMap(applicationContext).toMutableMap()
+        status["started"] = started
+        status["denied"] = denied
+        return status
+    }
+
+    private fun replyWebGuardVpnResult(
+        result: MethodChannel.Result?,
+        payload: Map<String, Any>
+    ) {
+        if (result == null) return
+        mainHandler.post {
+            runCatching { result.success(payload) }
+        }
+    }
+
+    private fun takePendingWebGuardVpnResult(): MethodChannel.Result? {
+        return synchronized(webGuardResultLock) {
+            val pending = pendingWebGuardVpnResult
+            pendingWebGuardVpnResult = null
+            pending
+        }
+    }
+
+    private fun replacePendingWebGuardVpnResult(
+        next: MethodChannel.Result
+    ): MethodChannel.Result? {
+        return synchronized(webGuardResultLock) {
+            val stale = pendingWebGuardVpnResult
+            pendingWebGuardVpnResult = next
+            stale
+        }
+    }
+
+    private fun handleStartWebGuard(result: MethodChannel.Result) {
+        try {
+            val vpnIntent = VpnService.prepare(this)
+            if (vpnIntent == null) {
+                val started = GuardiaWebGuardVpnService.start(applicationContext)
+                result.success(buildWebGuardStartReply(started = started, denied = false))
+                return
+            }
+            val stale = replacePendingWebGuardVpnResult(result)
+            if (stale != null) {
+                replyWebGuardVpnResult(
+                    stale,
+                    buildWebGuardStartReply(started = false, denied = true)
+                )
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(vpnIntent, REQ_WEB_GUARD_VPN)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to prepare or start Guardia Web Guard VPN", e)
+            val pending = takePendingWebGuardVpnResult()
+            if (pending != null && pending !== result) {
+                replyWebGuardVpnResult(
+                    pending,
+                    buildWebGuardStartReply(started = false, denied = true)
+                )
+            }
+            runCatching {
+                result.success(buildWebGuardStartReply(started = false, denied = true))
+            }
+        }
+    }
+
+    private fun handleSyncWebGuardConfig(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            val customDomains = (call.argument<List<*>>("customDomains") ?: emptyList<Any?>())
+                .mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            val gamblingDomains = (call.argument<List<*>>("gamblingDomains") ?: emptyList<Any?>())
+                .mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            val focusDomains = (call.argument<List<*>>("focusDomains") ?: emptyList<Any?>())
+                .mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            val allowlistDomains = (call.argument<List<*>>("allowlistDomains") ?: emptyList<Any?>())
+                .mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            val blockGamblingPack = call.argument<Boolean>("blockGamblingPack") ?: true
+            val blockScamDgaPack = call.argument<Boolean>("blockScamDgaPack") ?: true
+
+            GuardiaWebGuardVpnService.saveConfig(
+                context = applicationContext,
+                customDomains = customDomains,
+                gamblingDomains = gamblingDomains,
+                focusDomains = focusDomains,
+                allowlistDomains = allowlistDomains,
+                blockGamblingPack = blockGamblingPack,
+                blockScamDgaPack = blockScamDgaPack
+            )
+            result.success(true)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to sync Web Guard config", e)
+            result.success(false)
+        }
+    }
+
+    private fun buildCallScreeningStatusMap(): Map<String, Any> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return mapOf("available" to false, "isDefaultScreening" to false)
+        }
+        return try {
+            val roleManager = getSystemService(RoleManager::class.java)
+            val available = roleManager?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
+            val held = available && roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
+            mapOf("available" to available, "isDefaultScreening" to held)
+        } catch (_: Exception) {
+            mapOf("available" to false, "isDefaultScreening" to false)
+        }
+    }
+
+    private fun handleRequestCallScreeningRole(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            result.success(buildCallScreeningStatusMap())
+            return
+        }
+        try {
+            val roleManager = getSystemService(RoleManager::class.java)
+            if (roleManager == null || !roleManager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+                result.success(buildCallScreeningStatusMap())
+                return
+            }
+            if (roleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+                result.success(buildCallScreeningStatusMap())
+                return
+            }
+            pendingCallScreeningResult?.success(buildCallScreeningStatusMap())
+            pendingCallScreeningResult = result
+            val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_CALL_SCREENING_ROLE)
+        } catch (_: Exception) {
+            pendingCallScreeningResult = null
+            result.success(buildCallScreeningStatusMap())
+        }
+    }
+
+    private fun handleSyncCallBlockConfig(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            val prefs = getSharedPreferences(
+                GuardiaCallScreeningService.PREFS_NAME,
+                Context.MODE_PRIVATE
+            )
+            val blockListEnabled = call.argument<Boolean>("blockBlocklist") ?: true
+            val blockUnknown = call.argument<Boolean>("blockUnknownHidden") ?: false
+            val blockScamCountries = call.argument<Boolean>("blockScamCountries") ?: false
+            val blockIntl = call.argument<Boolean>("blockInternational") ?: false
+            val blocked = (call.argument<List<*>>("blockedNumbers") ?: emptyList<Any?>())
+                .mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                .map { GuardiaCallScreeningService.normalizeDigits(it) }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            val blockedPrefixes = (call.argument<List<*>>("blockedPrefixes") ?: emptyList<Any?>())
+                .mapNotNull { it?.toString()?.trim()?.removeSuffix("*")?.takeIf { s -> s.isNotEmpty() } }
+                .map { GuardiaCallScreeningService.normalizeDigits(it) }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            val approved = (call.argument<List<*>>("approvedNumbers") ?: emptyList<Any?>())
+                .mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                .map { GuardiaCallScreeningService.normalizeDigits(it) }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            prefs.edit()
+                .putBoolean(GuardiaCallScreeningService.KEY_BLOCK_LIST_ENABLED, blockListEnabled)
+                .putBoolean(GuardiaCallScreeningService.KEY_BLOCK_UNKNOWN, blockUnknown)
+                .putBoolean(GuardiaCallScreeningService.KEY_BLOCK_SCAM_COUNTRIES, blockScamCountries)
+                .putBoolean(GuardiaCallScreeningService.KEY_BLOCK_INTL, blockIntl)
+                .putStringSet(GuardiaCallScreeningService.KEY_BLOCKED_NUMBERS, blocked)
+                .putStringSet(GuardiaCallScreeningService.KEY_BLOCKED_PREFIXES, blockedPrefixes)
+                .putStringSet(GuardiaCallScreeningService.KEY_APPROVED_NUMBERS, approved)
+                .apply()
+            result.success(true)
+        } catch (_: Exception) {
+            result.success(false)
+        }
+    }
+
+    private fun clearNativeBlockedCallLogs(): Boolean {
+        return try {
+            val prefs = getSharedPreferences(
+                GuardiaCallScreeningService.PREFS_NAME,
+                Context.MODE_PRIVATE
+            )
+            prefs.edit()
+                .putString(GuardiaCallScreeningService.KEY_BLOCKED_LOGS_JSON, "[]")
+                .apply()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun loadNativeBlockedCallLogs(): List<Map<String, Any?>> {
+        return try {
+            val prefs = getSharedPreferences(
+                GuardiaCallScreeningService.PREFS_NAME,
+                Context.MODE_PRIVATE
+            )
+            val raw = prefs.getString(GuardiaCallScreeningService.KEY_BLOCKED_LOGS_JSON, "[]") ?: "[]"
+            val arr = org.json.JSONArray(raw)
+            val out = mutableListOf<Map<String, Any?>>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                out.add(
+                    mapOf(
+                        "id" to obj.optString("id"),
+                        "number" to obj.optString("number"),
+                        "reason" to obj.optString("reason"),
+                        "timestamp" to obj.optLong("timestamp"),
+                        "wasBlocked" to obj.optBoolean("wasBlocked", true)
+                    )
+                )
+            }
+            out
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
@@ -599,6 +1150,209 @@ class MainActivity : FlutterActivity() {
         Log.e(TAG, "All image picker intents failed", lastError)
         pendingPickImageResult = null
         result.success(null)
+    }
+
+    private fun handlePickChatImage(result: MethodChannel.Result) {
+        val candidates = mutableListOf<Intent>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            candidates.add(
+                Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                    type = "image/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            )
+        }
+        candidates.add(
+            Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        )
+        candidates.add(
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        )
+
+        pendingPickChatImageResult?.success(null)
+        pendingPickChatImageResult = result
+        for (pickIntent in candidates) {
+            try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(pickIntent, REQ_PICK_CHAT_IMAGE)
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "Chat image picker failed for action=${pickIntent.action}", e)
+            }
+        }
+        pendingPickChatImageResult = null
+        result.success(null)
+    }
+
+    private fun copyChatImageAsync(uri: Uri, onDone: (String?) -> Unit) {
+        val appContext = applicationContext
+        try {
+            imageScanExecutor.execute {
+                var bitmap: Bitmap? = null
+                var scaled: Bitmap? = null
+                val outPath: String? = try {
+                    bitmap = decodeSampledBitmap(appContext, uri)
+                    if (bitmap != null) {
+                        val dir = File(appContext.filesDir, CHAT_IMAGES_DIR)
+                        if (!dir.exists()) dir.mkdirs()
+                        val target = File(dir, "chat_${System.currentTimeMillis()}.jpg")
+                        val longEdge = maxOf(bitmap.width, bitmap.height)
+                        val toSave = if (longEdge > CHAT_IMAGE_MAX_LONG_EDGE) {
+                            val scale = CHAT_IMAGE_MAX_LONG_EDGE.toFloat() / longEdge.toFloat()
+                            val dstW = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
+                            val dstH = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
+                            Bitmap.createScaledBitmap(bitmap, dstW, dstH, true).also {
+                                if (it !== bitmap) scaled = it
+                            }
+                        } else {
+                            bitmap
+                        }
+                        FileOutputStream(target).use { out ->
+                            toSave.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                            out.flush()
+                        }
+                        target.absolutePath
+                    } else {
+                        null
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to copy chat image from $uri", e)
+                    null
+                } finally {
+                    runCatching { scaled?.recycle() }
+                    runCatching { bitmap?.recycle() }
+                }
+                onDone(outPath)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to enqueue chat image copy", e)
+            onDone(null)
+        }
+    }
+
+    private fun handleScanImagePathForDeepfake(call: MethodCall, result: MethodChannel.Result) {
+        val rawPath = call.argument<String>("path")?.trim().orEmpty()
+        if (rawPath.isEmpty()) {
+            result.success(null)
+            return
+        }
+        val appContext = applicationContext
+        try {
+            imageScanExecutor.execute {
+                var bitmap: Bitmap? = null
+                val scanResult: Map<String, Any?>? = try {
+                    val allowedRoots = listOf(
+                        File(appContext.filesDir, CHAT_IMAGES_DIR).canonicalFile,
+                        File(appContext.filesDir, CALL_GUARD_PREVIEWS_DIR).canonicalFile,
+                        appContext.cacheDir.canonicalFile
+                    )
+                    val targetFile = File(rawPath).canonicalFile
+                    val isAllowedPath = allowedRoots.any { root ->
+                        targetFile.path.startsWith(root.path + File.separator)
+                    }
+                    if (!isAllowedPath || !targetFile.isFile) {
+                        Log.w(TAG, "Blocked deepfake scan outside allowed app directories: $rawPath")
+                        null
+                    } else {
+                        bitmap = decodeSampledFile(targetFile)
+                        if (bitmap != null) {
+                            DeepfakeDetector(appContext).use { detector ->
+                                detector.analyzeSingleBitmap(
+                                    bitmap = bitmap,
+                                    isRunning = CallGuardService.isRunning()
+                                )
+                            }
+                        } else null
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Deepfake scan failed for chat image path: $rawPath", e)
+                    null
+                } finally {
+                    runCatching { bitmap?.recycle() }
+                }
+                mainHandler.post { runCatching { result.success(scanResult) } }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to enqueue chat image deepfake scan", e)
+            result.success(null)
+        }
+    }
+
+    private fun decodeSampledFile(file: File): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return null
+        }
+
+        var sampleSize = 1
+        while ((bounds.outWidth / sampleSize).toLong() * (bounds.outHeight / sampleSize).toLong() > MAX_DECODE_PIXELS) {
+            sampleSize *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val raw = BitmapFactory.decodeFile(file.absolutePath, decodeOpts) ?: return null
+
+        val rotationDegrees = try {
+            when (
+                ExifInterface(file.absolutePath).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            ) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        } catch (_: Exception) {
+            0f
+        }
+
+        val oriented = if (rotationDegrees == 0f) {
+            raw
+        } else {
+            val matrix = Matrix().apply { postRotate(rotationDegrees) }
+            val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+            if (rotated !== raw) raw.recycle()
+            rotated
+        }
+        return ensureArgb8888SoftwareBitmap(oriented)
+    }
+
+    private fun handleClearChatImages(result: MethodChannel.Result) {
+        try {
+            val chatImagesDir = File(filesDir, CHAT_IMAGES_DIR).canonicalFile
+            if (!chatImagesDir.exists()) {
+                result.success(true)
+                return
+            }
+            val prefix = chatImagesDir.path + File.separator
+            var allDeleted = true
+            chatImagesDir.listFiles()?.forEach { child ->
+                val canonicalChild = child.canonicalFile
+                if (canonicalChild.path.startsWith(prefix) && canonicalChild.isFile) {
+                    if (!canonicalChild.delete()) {
+                        allDeleted = false
+                    }
+                }
+            }
+            result.success(allDeleted)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to clear chat images", e)
+            result.success(false)
+        }
     }
 
     private fun handleDeleteCallGuardPreview(call: MethodCall, result: MethodChannel.Result) {
@@ -807,7 +1561,9 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun loadSmsThreads(): List<Map<String, Any?>> {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
+        if (!isDefaultSmsApp() ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED
+        ) {
             return emptyList()
         }
         val canReadContacts = ContextCompat.checkSelfPermission(
@@ -844,34 +1600,37 @@ class MainActivity : FlutterActivity() {
                 }
 
                 var rowsScanned = 0
-                while (cursor.moveToNext() && rowsScanned < 2000) {
+                while (cursor.moveToNext() && rowsScanned < MAX_SMS_ROWS_SCANNED) {
                     rowsScanned++
                     val address = cursor.getString(idxAddr)?.trim().orEmpty()
                     if (address.isEmpty()) continue
-                    val existing = threads[address]
-                    if (existing == null && threads.size >= 60) continue
+                    val rawThreadId = if (idxThread >= 0) cursor.getLong(idxThread) else 0L
+                    val phoneKey = normalizePhoneKey(address)
+                    val groupKey = if (rawThreadId > 0L) "tid:$rawThreadId" else "addr:$phoneKey"
+                    val existing = threads[groupKey]
+                    if (existing == null && threads.size >= MAX_SMS_THREADS) continue
 
                     val body = cursor.getString(idxBody)?.trim().orEmpty()
                     val date = cursor.getLong(idxDate)
                     val type = cursor.getInt(idxType)
                     val read = cursor.getInt(idxRead) == 1
                     val isUnreadIncoming = !read && type == Telephony.Sms.MESSAGE_TYPE_INBOX
-                    val threadId = if (idxThread >= 0) cursor.getLong(idxThread) else address.hashCode().toLong()
+                    val threadId = if (rawThreadId > 0L) rawThreadId else address.hashCode().toLong()
 
                     if (existing == null) {
                         val contactName: String? = if (canReadContacts) {
-                            val cached = contactCache[address]
+                            val cached = contactCache[phoneKey]
                             if (cached != null) {
                                 cached.ifEmpty { null }
                             } else {
                                 val resolved = SmsReceiver.resolveContactName(this, address).orEmpty()
-                                contactCache[address] = resolved
+                                contactCache[phoneKey] = resolved
                                 resolved.ifEmpty { null }
                             }
                         } else {
                             null
                         }
-                        threads[address] = mutableMapOf(
+                        threads[groupKey] = mutableMapOf(
                             "threadId" to threadId,
                             "address" to address,
                             "contactName" to contactName,
@@ -898,7 +1657,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun loadContacts(): List<Map<String, String>> {
-        if (ContextCompat.checkSelfPermission(
+        if (!isDefaultSmsApp() ||
+            ContextCompat.checkSelfPermission(
                 this,
                 Manifest.permission.READ_CONTACTS
             ) != PackageManager.PERMISSION_GRANTED
@@ -967,8 +1727,39 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun loadSmsThreadMessages(address: String): List<Map<String, Any>> {
-        if (address.isBlank() ||
+    private fun addressVariants(raw: String): List<String> {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val variants = linkedSetOf(trimmed)
+        val cleaned = trimmed.filter { it.isDigit() || it == '+' }
+        if (cleaned.isNotEmpty()) {
+            variants.add(cleaned)
+            when {
+                cleaned.startsWith("+63") && cleaned.length == 13 -> {
+                    variants.add("0${cleaned.substring(3)}")
+                    variants.add(cleaned.substring(1))
+                }
+                cleaned.startsWith("63") && cleaned.length == 12 -> {
+                    variants.add("+$cleaned")
+                    variants.add("0${cleaned.substring(2)}")
+                }
+                cleaned.startsWith("09") && cleaned.length == 11 -> {
+                    variants.add("+63${cleaned.substring(1)}")
+                    variants.add("63${cleaned.substring(1)}")
+                }
+            }
+        }
+        return variants.toList()
+    }
+
+    private fun buildInClause(column: String, count: Int): String {
+        val placeholders = List(count) { "?" }.joinToString(",")
+        return "$column IN ($placeholders)"
+    }
+
+    private fun loadSmsThreadMessages(address: String, threadId: Long?): List<Map<String, Any>> {
+        if ((address.isBlank() && (threadId == null || threadId <= 0L)) ||
+            !isDefaultSmsApp() ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED
         ) {
             return emptyList()
@@ -981,15 +1772,27 @@ class MainActivity : FlutterActivity() {
             Telephony.Sms.DATE,
             Telephony.Sms.TYPE
         )
+        val selection: String
+        val selectionArgs: Array<String>
+        if (threadId != null && threadId > 0L) {
+            selection = "${Telephony.Sms.THREAD_ID} = ?"
+            selectionArgs = arrayOf(threadId.toString())
+        } else {
+            val variants = addressVariants(address)
+            if (variants.isEmpty()) return emptyList()
+            selection = buildInClause(Telephony.Sms.ADDRESS, variants.size)
+            selectionArgs = variants.toTypedArray()
+        }
         try {
             contentResolver.query(
                 Telephony.Sms.CONTENT_URI,
                 projection,
-                "${Telephony.Sms.ADDRESS} = ?",
-                arrayOf(address),
-                "${Telephony.Sms.DATE} ASC"
+                selection,
+                selectionArgs,
+                "${Telephony.Sms.DATE} DESC"
             )?.use { cursor ->
                 val idxId = cursor.getColumnIndex(Telephony.Sms._ID)
+                val idxAddr = cursor.getColumnIndex(Telephony.Sms.ADDRESS)
                 val idxBody = cursor.getColumnIndex(Telephony.Sms.BODY)
                 val idxDate = cursor.getColumnIndex(Telephony.Sms.DATE)
                 val idxType = cursor.getColumnIndex(Telephony.Sms.TYPE)
@@ -997,11 +1800,16 @@ class MainActivity : FlutterActivity() {
                     return emptyList()
                 }
 
-                while (cursor.moveToNext()) {
+                while (cursor.moveToNext() && list.size < MAX_MESSAGES_PER_THREAD) {
+                    val rowAddress = if (idxAddr >= 0) {
+                        cursor.getString(idxAddr)?.trim().orEmpty().ifEmpty { address }
+                    } else {
+                        address
+                    }
                     list.add(
                         mapOf(
                             "id" to cursor.getLong(idxId).toString(),
-                            "address" to address,
+                            "address" to rowAddress,
                             "body" to cursor.getString(idxBody).orEmpty(),
                             "timestamp" to cursor.getLong(idxDate),
                             "isIncoming" to (cursor.getInt(idxType) == Telephony.Sms.MESSAGE_TYPE_INBOX)
@@ -1012,45 +1820,129 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) {
             return emptyList()
         }
-        return list.takeLast(150)
+        list.reverse()
+        return list
     }
 
-    private fun markThreadRead(address: String): Boolean {
-        if (address.isBlank()) return false
+    private fun markThreadRead(address: String, threadId: Long?): Boolean {
+        if ((address.isBlank() && (threadId == null || threadId <= 0L)) || !isDefaultSmsApp()) {
+            return false
+        }
         return try {
             val values = ContentValues().apply {
                 put(Telephony.Sms.READ, 1)
                 put(Telephony.Sms.SEEN, 1)
             }
-            contentResolver.update(
-                Telephony.Sms.Inbox.CONTENT_URI,
-                values,
-                "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.READ} = 0",
-                arrayOf(address)
-            )
+            if (threadId != null && threadId > 0L) {
+                contentResolver.update(
+                    Telephony.Sms.Inbox.CONTENT_URI,
+                    values,
+                    "${Telephony.Sms.THREAD_ID} = ? AND ${Telephony.Sms.READ} = 0",
+                    arrayOf(threadId.toString())
+                )
+            } else {
+                val variants = addressVariants(address)
+                if (variants.isEmpty()) return false
+                contentResolver.update(
+                    Telephony.Sms.Inbox.CONTENT_URI,
+                    values,
+                    "${buildInClause(Telephony.Sms.ADDRESS, variants.size)} AND ${Telephony.Sms.READ} = 0",
+                    variants.toTypedArray()
+                )
+            }
             true
         } catch (_: Exception) {
             false
         }
     }
 
-    private fun deleteSmsThread(address: String): Boolean {
-        if (address.isBlank()) return false
+    private fun markThreadsRead(addresses: List<String>, threadIds: List<Long>): Int {
+        if (!isDefaultSmsApp()) return 0
+        var totalUpdated = 0
+        val values = ContentValues().apply {
+            put(Telephony.Sms.READ, 1)
+            put(Telephony.Sms.SEEN, 1)
+        }
+        try {
+            val validIds = threadIds.filter { it > 0L }.distinct()
+            for (chunk in validIds.chunked(SQL_BIND_CHUNK_SIZE)) {
+                totalUpdated += contentResolver.update(
+                    Telephony.Sms.Inbox.CONTENT_URI,
+                    values,
+                    "${buildInClause(Telephony.Sms.THREAD_ID, chunk.size)} AND ${Telephony.Sms.READ} = 0",
+                    chunk.map { it.toString() }.toTypedArray()
+                )
+            }
+            val expandedAddresses = addresses.flatMap { addressVariants(it) }.distinct()
+            for (chunk in expandedAddresses.chunked(SQL_BIND_CHUNK_SIZE)) {
+                totalUpdated += contentResolver.update(
+                    Telephony.Sms.Inbox.CONTENT_URI,
+                    values,
+                    "${buildInClause(Telephony.Sms.ADDRESS, chunk.size)} AND ${Telephony.Sms.READ} = 0",
+                    chunk.toTypedArray()
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Bulk markThreadsRead failed", e)
+        }
+        return totalUpdated
+    }
+
+    private fun deleteSmsThread(address: String, threadId: Long?): Boolean {
+        if ((address.isBlank() && (threadId == null || threadId <= 0L)) || !isDefaultSmsApp()) {
+            return false
+        }
         return try {
-            val deleted = contentResolver.delete(
-                Telephony.Sms.CONTENT_URI,
-                "${Telephony.Sms.ADDRESS} = ?",
-                arrayOf(address)
-            )
+            val deleted = if (threadId != null && threadId > 0L) {
+                contentResolver.delete(
+                    Telephony.Sms.CONTENT_URI,
+                    "${Telephony.Sms.THREAD_ID} = ?",
+                    arrayOf(threadId.toString())
+                )
+            } else {
+                val variants = addressVariants(address)
+                if (variants.isEmpty()) return false
+                contentResolver.delete(
+                    Telephony.Sms.CONTENT_URI,
+                    buildInClause(Telephony.Sms.ADDRESS, variants.size),
+                    variants.toTypedArray()
+                )
+            }
             deleted > 0
         } catch (_: Exception) {
             false
         }
     }
 
+    private fun deleteSmsThreads(addresses: List<String>, threadIds: List<Long>): Int {
+        if (!isDefaultSmsApp()) return 0
+        var totalDeleted = 0
+        try {
+            val validIds = threadIds.filter { it > 0L }.distinct()
+            for (chunk in validIds.chunked(SQL_BIND_CHUNK_SIZE)) {
+                totalDeleted += contentResolver.delete(
+                    Telephony.Sms.CONTENT_URI,
+                    buildInClause(Telephony.Sms.THREAD_ID, chunk.size),
+                    chunk.map { it.toString() }.toTypedArray()
+                )
+            }
+            val expandedAddresses = addresses.flatMap { addressVariants(it) }.distinct()
+            for (chunk in expandedAddresses.chunked(SQL_BIND_CHUNK_SIZE)) {
+                totalDeleted += contentResolver.delete(
+                    Telephony.Sms.CONTENT_URI,
+                    buildInClause(Telephony.Sms.ADDRESS, chunk.size),
+                    chunk.toTypedArray()
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Bulk deleteSmsThreads failed", e)
+        }
+        return totalDeleted
+    }
+
     private fun deleteSmsMessage(messageId: String): Boolean {
         val id = messageId.trim()
-        if (id.isEmpty() || id.toLongOrNull() == null) return false
+        if (id.isEmpty() || id.toLongOrNull() == null || !isDefaultSmsApp()) return false
         return try {
             val deleted = contentResolver.delete(
                 Telephony.Sms.CONTENT_URI,
@@ -1061,6 +1953,28 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun deleteSmsMessages(messageIds: List<String>): Int {
+        if (!isDefaultSmsApp()) return 0
+        val validIds = messageIds
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it.toLongOrNull() != null }
+            .distinct()
+        if (validIds.isEmpty()) return 0
+        var totalDeleted = 0
+        try {
+            for (chunk in validIds.chunked(SQL_BIND_CHUNK_SIZE)) {
+                totalDeleted += contentResolver.delete(
+                    Telephony.Sms.CONTENT_URI,
+                    buildInClause(Telephony.Sms._ID, chunk.size),
+                    chunk.toTypedArray()
+                )
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Bulk deleteSmsMessages failed", e)
+        }
+        return totalDeleted
     }
 
     private fun resolveSmsManager(): SmsManager? {
@@ -1090,7 +2004,7 @@ class MainActivity : FlutterActivity() {
     private fun handleSendSms(call: MethodCall, result: MethodChannel.Result) {
         val address = call.argument<String>("address")?.trim().orEmpty()
         val body = call.argument<String>("body")?.trim().orEmpty()
-        if (address.isEmpty() || body.isEmpty()) {
+        if (address.isEmpty() || body.isEmpty() || !isDefaultSmsApp()) {
             result.success(false)
             return
         }
@@ -1158,11 +2072,11 @@ class MainActivity : FlutterActivity() {
                 if (caption.isNotBlank()) {
                     putExtra(Intent.EXTRA_TEXT, caption)
                 }
-                clipData = ClipData.newRawUri("Salag Warning Card", contentUri)
+                clipData = ClipData.newRawUri("Guardia Warning Card", contentUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
-            val chooser = Intent.createChooser(shareIntent, "Share Salag Warning Card").apply {
+            val chooser = Intent.createChooser(shareIntent, "Share Guardia Warning Card").apply {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             startActivity(chooser)
@@ -1181,12 +2095,55 @@ class MainActivity : FlutterActivity() {
         }
 
         try {
-            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$sanitized"))
+            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", sanitized, null))
             startActivity(dialIntent)
             result.success(true)
         } catch (_: Exception) {
             result.success(false)
         }
+    }
+
+    private fun handleOpenSmsComposer(call: MethodCall, result: MethodChannel.Result) {
+        val rawNumber = call.argument<String>("phoneNumber").orEmpty()
+        val sanitized = rawNumber.filter { it.isDigit() || it == '+' }
+        if (sanitized.isEmpty()) {
+            result.success(false)
+            return
+        }
+
+        try {
+            val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", sanitized, null))
+            startActivity(smsIntent)
+            result.success(true)
+        } catch (_: Exception) {
+            result.success(false)
+        }
+    }
+
+    private fun handlePlayStoreIntent(intent: Intent): Boolean {
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun handleOpenPlayStoreListing(result: MethodChannel.Result) {
+        val marketUri = Uri.parse("market://details?id=$packageName")
+        val playStoreIntent = Intent(Intent.ACTION_VIEW, marketUri).apply {
+            setPackage("com.android.vending")
+        }
+        if (handlePlayStoreIntent(playStoreIntent)) {
+            result.success(true)
+            return
+        }
+        if (handlePlayStoreIntent(Intent(Intent.ACTION_VIEW, marketUri))) {
+            result.success(true)
+            return
+        }
+        val webUri = Uri.parse("https://play.google.com/store/apps/details?id=$packageName")
+        result.success(handlePlayStoreIntent(Intent(Intent.ACTION_VIEW, webUri)))
     }
 
     private fun handleOpenExternalUrl(call: MethodCall, result: MethodChannel.Result) {

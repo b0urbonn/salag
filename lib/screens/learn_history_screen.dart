@@ -8,9 +8,9 @@ import '../core/l10n/app_strings.dart';
 import '../core/models/scam_models.dart';
 import '../core/platform/android_bridge.dart';
 import '../theme/app_tokens.dart';
-import '../widgets/bantay_mascot.dart';
 import '../widgets/floating_pill_nav.dart';
 import '../widgets/pixel_icon.dart';
+import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
@@ -20,10 +20,12 @@ import 'scam_spotter_screen.dart';
 typedef LearnHistoryScreen = LearnScreen;
 
 /// Tab 2: Learn & Offline Verification Hub.
-/// Clean, minimal, organized guide covering modern PH scams across calls,
-/// deepfakes, fake receipts, malicious APKs, texts, and links — paired with
-/// the 60s Spotter quiz, Emergency Rescue, Verified PH Directory, 5 Golden
-/// Safety Rules, and Official PH Hotlines.
+/// Clean editorial guide covering modern PH scams across calls, deepfakes,
+/// fake receipts, malicious APKs, texts, and links — paired with the crisp
+/// Spotter quiz hero, spacious Quick Actions pair, a filterable Fundamentals →
+/// Advanced learning path of 20 compact lesson cards (each pops out a focused
+/// lesson sheet), 7 Golden Safety Rules, 43-entry Verified PH Directory, and
+/// Official PH Hotlines.
 class LearnScreen extends StatefulWidget {
   const LearnScreen({
     super.key,
@@ -33,6 +35,7 @@ class LearnScreen extends StatefulWidget {
     required this.onOpenEmergencyRescue,
     required this.androidBridge,
     this.onOpenCallGuard,
+    this.showBackButton = false,
   });
 
   final AppSettings settings;
@@ -41,6 +44,7 @@ class LearnScreen extends StatefulWidget {
   final VoidCallback onOpenEmergencyRescue;
   final AndroidBridge androidBridge;
   final VoidCallback? onOpenCallGuard;
+  final bool showBackButton;
 
   @override
   State<LearnScreen> createState() => _LearnScreenState();
@@ -49,18 +53,22 @@ class LearnScreen extends StatefulWidget {
 class _LearnScreenState extends State<LearnScreen> {
   static const int _collapsedDirectoryCount = 5;
 
-  static const List<ScamTopicCategory> _categoryOrder = [
-    ScamTopicCategory.all,
-    ScamTopicCategory.callsAndDeepfakes,
-    ScamTopicCategory.paymentsAndApks,
-    ScamTopicCategory.textsAndLinks,
-  ];
-
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   bool _showAllDirectory = false;
-  ScamTopicCategory _selectedCategory = ScamTopicCategory.all;
-  String? _expandedGuideId = LearnContent.scamGuides.first.id;
+  ScamTopicCategory _selectedTopic = ScamTopicCategory.all;
+  String _selectedDirectoryCategory = 'All';
+
+  List<String> get _directoryCategories {
+    final seen = <String>{};
+    final result = <String>['All'];
+    for (final inst in RescueAndTrainerData.verifiedDirectory) {
+      if (seen.add(inst.category)) {
+        result.add(inst.category);
+      }
+    }
+    return result;
+  }
 
   @override
   void dispose() {
@@ -68,33 +76,184 @@ class _LearnScreenState extends State<LearnScreen> {
     super.dispose();
   }
 
-  void _selectCategory(ScamTopicCategory category) {
-    if (_selectedCategory == category) return;
-    final nextGuides = LearnContent.guidesForCategory(category);
-    final stillVisible = nextGuides.any((g) => g.id == _expandedGuideId);
-    setState(() {
-      _selectedCategory = category;
-      if (!stillVisible) {
-        _expandedGuideId = nextGuides.isNotEmpty ? nextGuides.first.id : null;
-      }
-    });
+  void _openCallGuideOrGuard() {
+    if (widget.onOpenCallGuard != null) {
+      widget.onOpenCallGuard!();
+      return;
+    }
+    final guide = LearnContent.scamGuides.firstWhere(
+      (g) => g.id == 'guide_video_deepfake',
+      orElse: () => LearnContent.scamGuides.first,
+    );
+    _openLessonSheet(guide);
   }
 
-  void _toggleGuide(String guideId) {
+  /// Pops out a focused lesson card: how to spot it, what to do, and the
+  /// relevant in-app action (sample scam or Call Guard).
+  Future<void> _openLessonSheet(ScamGuideCard guide) async {
     if (widget.settings.hapticsEnabled) {
       HapticFeedback.selectionClick();
     }
-    setState(() {
-      _expandedGuideId = _expandedGuideId == guideId ? null : guideId;
-    });
+    final isTaglish =
+        AppStrings.of(widget.settings.language).isTaglish;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        final palette = sheetContext.palette;
+        final haptics = widget.settings.hapticsEnabled;
+        return Container(
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(24),
+            ),
+          ),
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+          ),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: palette.line,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TintedIconBadge(
+                        iconName: guide.iconName,
+                        size: 44,
+                        iconSize: 20,
+                        radius: 13,
+                        tone: _guideTone(guide),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              guide.title(isTaglish: isTaglish),
+                              style: AppTypography.title.copyWith(
+                                fontSize: 17,
+                                color: palette.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              guide.track.label(isTaglish: isTaglish),
+                              style: AppTypography.meta.copyWith(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.6,
+                                color: palette.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    guide.summary(isTaglish: isTaglish),
+                    style: AppTypography.bodySoft.copyWith(
+                      fontSize: 14,
+                      height: 1.45,
+                      color: palette.inkSoft,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _GuideCalloutBox(
+                    iconName: 'eye',
+                    accentColor: palette.riskMedium,
+                    fillColor: palette.riskMediumTint,
+                    borderColor: palette.riskMediumBorder,
+                    label: isTaglish ? 'PAANO MAKIKILALA' : 'HOW TO SPOT IT',
+                    body: guide.howToSpot(isTaglish: isTaglish),
+                  ),
+                  const SizedBox(height: 10),
+                  _GuideCalloutBox(
+                    iconName: 'shield-check',
+                    accentColor: palette.brand,
+                    fillColor: palette.brandTint,
+                    borderColor: palette.brandBorder,
+                    label: isTaglish ? 'ANO ANG DAPAT GAWIN' : 'WHAT TO DO',
+                    body: guide.whatToDo(isTaglish: isTaglish),
+                  ),
+                  if (guide.sampleScam != null ||
+                      (guide.opensCallGuard &&
+                          widget.onOpenCallGuard != null)) ...[
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (guide.sampleScam != null)
+                          _GuideActionPill(
+                            label: isTaglish
+                                ? 'Subukan sa Scam Check'
+                                : 'Try in Scam Check',
+                            leadingIcon: 'message-square',
+                            hapticsEnabled: haptics,
+                            onTap: () {
+                              Navigator.of(sheetContext).pop();
+                              widget.onTrySampleScam(guide.sampleScam!);
+                            },
+                          ),
+                        if (guide.opensCallGuard &&
+                            widget.onOpenCallGuard != null)
+                          _GuideActionPill(
+                            label: isTaglish
+                                ? 'Buksan ang Call Guard'
+                                : 'Open Call Guard',
+                            leadingIcon: 'video',
+                            hapticsEnabled: haptics,
+                            onTap: () {
+                              Navigator.of(sheetContext).pop();
+                              widget.onOpenCallGuard!();
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
+
+  static GuardiaTone _guideTone(ScamGuideCard guide) => switch (guide.category) {
+        ScamTopicCategory.callsAndDeepfakes => GuardiaTone.brand,
+        ScamTopicCategory.paymentsAndApks => GuardiaTone.warning,
+        ScamTopicCategory.textsAndLinks => GuardiaTone.danger,
+        ScamTopicCategory.all => GuardiaTone.brand,
+      };
 
   List<VerifiedInstitution> _filteredInstitutions() {
     final trimmed = _searchQuery.trim().toLowerCase();
-    if (trimmed.isEmpty) {
-      return RescueAndTrainerData.verifiedDirectory;
-    }
     return RescueAndTrainerData.verifiedDirectory.where((inst) {
+      final matchesCategory = _selectedDirectoryCategory == 'All' ||
+          inst.category == _selectedDirectoryCategory;
+      if (!matchesCategory) return false;
+      if (trimmed.isEmpty) return true;
       return inst.name.toLowerCase().contains(trimmed) ||
           inst.category.toLowerCase().contains(trimmed) ||
           inst.officialDomain.toLowerCase().contains(trimmed) ||
@@ -168,32 +327,34 @@ class _LearnScreenState extends State<LearnScreen> {
     final strings = AppStrings.of(widget.settings.language);
     final isTaglish = strings.isTaglish;
     final haptics = widget.settings.hapticsEnabled;
-    final onBrandInk = palette.isDark ? palette.canvas : palette.surface;
 
-    final filteredGuides = LearnContent.guidesForCategory(_selectedCategory);
     final goldenRules = LearnContent.goldenRulesFor(isTaglish: isTaglish);
+    final filteredGuides = LearnContent.guidesForCategory(_selectedTopic);
+    final directoryCategories = _directoryCategories;
 
     final isSearching = _searchQuery.trim().isNotEmpty;
+    final isCategoryFiltered = _selectedDirectoryCategory != 'All';
     final matchedDirectory = _filteredInstitutions();
-    final visibleDirectory = isSearching || _showAllDirectory
-        ? matchedDirectory
-        : matchedDirectory.take(_collapsedDirectoryCount).toList(
-            growable: false,
-          );
+    final visibleDirectory =
+        isSearching || isCategoryFiltered || _showAllDirectory
+            ? matchedDirectory
+            : matchedDirectory.take(_collapsedDirectoryCount).toList(
+                growable: false,
+              );
     final totalDirectoryCount = RescueAndTrainerData.verifiedDirectory.length;
 
     final subtitle = isTaglish
         ? 'Kilalanin ang scam text, link, pekeng resibo, APK, at video-call deepfake.'
         : 'Spot scam texts, links, fake receipts, APKs, and video-call deepfakes.';
 
-    return SafeArea(
-      bottom: false,
+    final Widget body = SafeArea(
+      bottom: widget.showBackButton,
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           20,
-          14,
+          widget.showBackButton ? 8 : 12,
           20,
-          FloatingPillNav.bottomClearance(context),
+          widget.showBackButton ? 32 : FloatingPillNav.bottomClearance(context),
         ),
         child: Center(
           child: ConstrainedBox(
@@ -201,7 +362,44 @@ class _LearnScreenState extends State<LearnScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 1. Clean Editorial Header
+                if (widget.showBackButton) ...[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: SpringButton(
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      haptic: haptics,
+                      borderRadius: AppRadius.borderPill,
+                      semanticLabel: strings.back,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PixelIcon(
+                              'arrow-right',
+                              size: 18,
+                              color: palette.ink,
+                              flipX: true,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              strings.back,
+                              style: AppTypography.label.copyWith(
+                                fontSize: 14.5,
+                                color: palette.ink,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                // 1. Clean Editorial Typography Header (zero decorative pills)
                 StaggeredBlurReveal(
                   index: 0,
                   child: Column(
@@ -211,201 +409,224 @@ class _LearnScreenState extends State<LearnScreen> {
                         strings.learnTitle,
                         style: AppTypography.h1.copyWith(color: palette.ink),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Text(
                         subtitle,
                         style: AppTypography.bodyMuted.copyWith(
+                          fontSize: 14,
                           color: palette.muted,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
 
-                // 2. Compact Spotter 60s Quiz Hero Card
+                // 2. Crisp Canopy-Style Spotter 60s Challenge Hero Card
                 StaggeredBlurReveal(
                   index: 1,
                   child: _SpotterHeroCard(
                     settings: widget.settings,
                     strings: strings,
-                    onBrandInk: onBrandInk,
                     onStartQuiz: _openSpotterTrainer,
                   ),
                 ),
-                const SizedBox(height: 26),
+                const SizedBox(height: 12),
 
-                // 3. Scam Guides with Category Filter Chips + Expandable Cards
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        strings.commonScamsHeading.toUpperCase(),
-                        style: AppTypography.eyebrow.copyWith(
-                          color: palette.muted,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      isTaglish
-                          ? '${filteredGuides.length} gabay'
-                          : '${filteredGuides.length} guides',
-                      style: AppTypography.monoSmall.copyWith(
-                        color: palette.muted,
-                      ),
-                    ),
-                  ],
+                // 3. Spacious Vertical Quick Actions Bento Pair
+                StaggeredBlurReveal(
+                  index: 2,
+                  child: _QuickActionsBentoPair(
+                    isTaglish: isTaglish,
+                    hapticsEnabled: haptics,
+                    hasCallGuard: widget.onOpenCallGuard != null,
+                    onOpenEmergencyRescue: widget.onOpenEmergencyRescue,
+                    onOpenCallGuardOrGuide: _openCallGuideOrGuard,
+                  ),
+                ),
+                const SizedBox(height: 22),
+
+                // 4. Learning Path — Fundamentals first, Advanced second.
+                // Filterable across topics; tap pops out a focused lesson sheet.
+                EditorialSectionHeader(
+                  title: isTaglish ? 'LANDAS NG PAG-AARAL' : 'LEARNING PATH',
+                  countLabel: isTaglish
+                      ? '${filteredGuides.length} gabay'
+                      : '${filteredGuides.length} playbooks',
+                  leadingIcon: 'list-checks',
                 ),
                 const SizedBox(height: 10),
-
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final category in _categoryOrder)
-                      _CategoryFilterChip(
-                        label: category.label(isTaglish: isTaglish),
-                        count: LearnContent.guidesForCategory(category).length,
-                        iconName: category.iconName,
-                        selected: _selectedCategory == category,
-                        hapticsEnabled: haptics,
-                        onTap: () => _selectCategory(category),
-                      ),
-                  ],
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  child: Row(
+                    children: [
+                      for (var i = 0;
+                          i < ScamTopicCategory.values.length;
+                          i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        _LearnFilterPill(
+                          label: ScamTopicCategory.values[i]
+                              .label(isTaglish: isTaglish),
+                          iconName: ScamTopicCategory.values[i].iconName,
+                          selected:
+                              _selectedTopic == ScamTopicCategory.values[i],
+                          hapticsEnabled: haptics,
+                          onTap: () => setState(
+                            () =>
+                                _selectedTopic = ScamTopicCategory.values[i],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
+                for (final track in ScamGuideTrack.values) ...[
+                  if (filteredGuides.any((g) => g.track == track)) ...[
+                    _TrackSectionHeader(
+                      track: track,
+                      guideCount: filteredGuides
+                          .where((g) => g.track == track)
+                          .length,
+                      isTaglish: isTaglish,
+                    ),
+                    const SizedBox(height: 8),
+                    for (final guide in filteredGuides
+                        .where((g) => g.track == track)) ...[
+                      _LessonCard(
+                        guide: guide,
+                        isTaglish: isTaglish,
+                        hapticsEnabled: haptics,
+                        tone: _guideTone(guide),
+                        onTap: () => _openLessonSheet(guide),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    const SizedBox(height: 12),
+                  ],
+                ],
+                const SizedBox(height: 14),
+
+                // 5. Editorial 7 Golden Rules (01-07 mono badges)
+                EditorialSectionHeader(
+                  title: isTaglish
+                      ? '${goldenRules.length} Gintong Paalala'
+                      : '${goldenRules.length} Golden Rules',
+                  countLabel: goldenRules.length < 10
+                      ? '0${goldenRules.length}'
+                      : '${goldenRules.length}',
+                  leadingIcon: 'shield-check',
+                ),
+                const SizedBox(height: 10),
 
                 SurfaceCard(
                   padding: EdgeInsets.zero,
                   radius: AppRadius.lg,
-                  child: ClipRRect(
-                    borderRadius: AppRadius.borderLg,
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < filteredGuides.length; i++) ...[
-                          if (i > 0)
-                            Divider(
-                              height: 1,
-                              indent: 16,
-                              color: palette.line,
-                            ),
-                          _ScamGuideAccordionTile(
-                            key: ValueKey('guide_${filteredGuides[i].id}'),
-                            guide: filteredGuides[i],
-                            isExpanded:
-                                _expandedGuideId == filteredGuides[i].id,
-                            isTaglish: isTaglish,
-                            hapticsEnabled: haptics,
-                            onToggle: () => _toggleGuide(filteredGuides[i].id),
-                            onTrySample: filteredGuides[i].sampleScam != null
-                                ? () => widget.onTrySampleScam(
-                                      filteredGuides[i].sampleScam!,
-                                    )
-                                : null,
-                            onOpenCallGuard: filteredGuides[i].opensCallGuard
-                                ? widget.onOpenCallGuard
-                                : null,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < goldenRules.length; i++) ...[
+                        if (i > 0)
+                          Divider(
+                            height: 1,
+                            indent: 62,
+                            color: palette.line,
                           ),
-                        ],
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  color: palette.brandTint,
+                                  borderRadius: const BorderRadius.all(
+                                    Radius.circular(10),
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.all(2),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    '0${i + 1}',
+                                    style: AppTypography.monoSmall.copyWith(
+                                      color: palette.isDark
+                                          ? palette.brandLight
+                                          : palette.brandDark,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    goldenRules[i],
+                                    style: AppTypography.bodySoft.copyWith(
+                                      fontSize: 14.5,
+                                      height: 1.48,
+                                      color: palette.ink,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
-                    ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 20),
-
-                // 4. Compact Emergency Rescue Banner
-                _EmergencyRescueBanner(
-                  strings: strings,
-                  hapticsEnabled: haptics,
-                  onOpenEmergencyRescue: widget.onOpenEmergencyRescue,
                 ),
                 const SizedBox(height: 26),
 
-                // 5. Verified PH Directory (searchable offline, top 5 collapsed)
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'VERIFIED PH DIRECTORY',
-                        style: AppTypography.eyebrow.copyWith(
-                          color: palette.muted,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '$totalDirectoryCount offline',
-                      style: AppTypography.monoSmall.copyWith(
-                        color: palette.muted,
-                      ),
-                    ),
-                  ],
+                // 6. Verified PH Directory (GuardiaSearchPill + Official vs Fake pills)
+                EditorialSectionHeader(
+                  title: 'VERIFIED PH DIRECTORY',
+                  countLabel: '$totalDirectoryCount offline',
+                  leadingIcon: 'globe',
                 ),
                 const SizedBox(height: 10),
 
-                TextField(
+                GuardiaSearchPill(
                   controller: _searchController,
+                  hintText: isTaglish
+                      ? 'Hanapin ang GCash, BDO, GoTyme, Globe, DFA, LTO...'
+                      : 'Search GCash, BDO, GoTyme, Globe, DFA, LTO...',
+                  clearSemanticLabel: strings.clearButton,
+                  hapticsEnabled: haptics,
                   onChanged: (value) => setState(() => _searchQuery = value),
-                  textInputAction: TextInputAction.search,
-                  style: AppTypography.body.copyWith(
-                    fontSize: 16,
-                    color: palette.ink,
-                  ),
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: palette.surface,
-                    hintText: isTaglish
-                        ? 'Hanapin ang GCash, BDO, LTO, SSS, J&T...'
-                        : 'Search GCash, BDO, LTO, SSS, J&T...',
-                    hintStyle: AppTypography.bodyMuted.copyWith(
-                      fontSize: 15,
-                      color: palette.muted,
-                    ),
-                    prefixIcon: Icon(
-                      Icons.search_rounded,
-                      size: 20,
-                      color: palette.muted,
-                    ),
-                    suffixIcon: isSearching
-                        ? IconButton(
-                            tooltip: strings.clearButton,
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                            icon: PixelIcon(
-                              'x-circle',
-                              size: 18,
-                              color: palette.muted,
-                            ),
-                          )
-                        : null,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 14,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: AppRadius.borderLg,
-                      borderSide: BorderSide(
-                        color: palette.line,
-                        width: palette.cardBorderWidth,
-                      ),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: AppRadius.borderLg,
-                      borderSide: BorderSide(
-                        color: palette.line,
-                        width: palette.cardBorderWidth,
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: AppRadius.borderLg,
-                      borderSide: BorderSide(
-                        color: palette.brand,
-                        width: 1.8,
-                      ),
-                    ),
+                  onClear: () => setState(() => _searchQuery = ''),
+                ),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < directoryCategories.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        _LearnFilterPill(
+                          label: directoryCategories[i] == 'All' && isTaglish
+                              ? 'Lahat'
+                              : directoryCategories[i],
+                          selected: _selectedDirectoryCategory ==
+                              directoryCategories[i],
+                          hapticsEnabled: haptics,
+                          onTap: () => setState(
+                            () => _selectedDirectoryCategory =
+                                directoryCategories[i],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -416,50 +637,26 @@ class _LearnScreenState extends State<LearnScreen> {
                   child: ClipRRect(
                     borderRadius: AppRadius.borderLg,
                     child: matchedDirectory.isEmpty
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 22,
-                            ),
-                            child: Column(
-                              children: [
-                                PixelIcon(
-                                  'globe',
-                                  size: 24,
-                                  color: palette.muted,
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  isTaglish
-                                      ? 'Walang nahanap para sa "$_searchQuery"'
-                                      : 'No verified match for "$_searchQuery"',
-                                  textAlign: TextAlign.center,
-                                  style: AppTypography.label.copyWith(
-                                    color: palette.ink,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  isTaglish
-                                      ? 'I-check ang spelling — madalas gumagawa ng kahawig na pangalan ang scammers.'
-                                      : 'Check the spelling — scammers often invent lookalike domains.',
-                                  textAlign: TextAlign.center,
-                                  style: AppTypography.meta.copyWith(
-                                    color: palette.muted,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                GhostButton(
-                                  label: isTaglish
-                                      ? 'I-clear ang search'
-                                      : 'Clear search',
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    setState(() => _searchQuery = '');
-                                  },
-                                ),
-                              ],
-                            ),
+                        ? GuardiaEmptyState(
+                            compact: true,
+                            iconName: 'globe',
+                            tone: GuardiaTone.neutral,
+                            title: isTaglish
+                                ? 'Walang nahanap para sa "$_searchQuery"'
+                                : 'No verified match for "$_searchQuery"',
+                            description: isTaglish
+                                ? 'I-check ang spelling — madalas gumagawa ng kahawig na pangalan ang scammers.'
+                                : 'Check the spelling — scammers often invent lookalike domains.',
+                            actionLabel: isTaglish
+                                ? 'I-clear ang filter'
+                                : 'Reset filters',
+                            onAction: () {
+                              _searchController.clear();
+                              setState(() {
+                                _searchQuery = '';
+                                _selectedDirectoryCategory = 'All';
+                              });
+                            },
                           )
                         : Column(
                             children: [
@@ -499,6 +696,7 @@ class _LearnScreenState extends State<LearnScreen> {
                                 ),
                               ],
                               if (!isSearching &&
+                                  !isCategoryFiltered &&
                                   totalDirectoryCount >
                                       _collapsedDirectoryCount) ...[
                                 Divider(height: 1, color: palette.line),
@@ -523,7 +721,8 @@ class _LearnScreenState extends State<LearnScreen> {
                                       horizontal: 16,
                                       vertical: 12,
                                     ),
-                                    color: palette.tint.withValues(alpha: 0.45),
+                                    color: palette.surfaceMuted
+                                        .withValues(alpha: 0.5),
                                     alignment: Alignment.center,
                                     child: Text(
                                       _showAllDirectory
@@ -536,7 +735,9 @@ class _LearnScreenState extends State<LearnScreen> {
                                       textAlign: TextAlign.center,
                                       style: AppTypography.label.copyWith(
                                         fontSize: 14,
-                                        color: palette.brandDark,
+                                        color: palette.isDark
+                                            ? palette.brandLight
+                                            : palette.brandDark,
                                       ),
                                     ),
                                   ),
@@ -548,82 +749,13 @@ class _LearnScreenState extends State<LearnScreen> {
                 ),
                 const SizedBox(height: 26),
 
-                // 6. 5 Golden Safety Rules (live bilingual EN / Taglish)
-                Text(
-                  strings.goldenRulesHeading.toUpperCase(),
-                  style: AppTypography.eyebrow.copyWith(color: palette.muted),
-                ),
-                const SizedBox(height: 12),
-
-                SurfaceCard(
-                  padding: EdgeInsets.zero,
-                  radius: AppRadius.lg,
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < goldenRules.length; i++) ...[
-                        if (i > 0)
-                          Divider(
-                            height: 1,
-                            indent: 56,
-                            color: palette.line,
-                          ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 28,
-                                height: 28,
-                                decoration: BoxDecoration(
-                                  color: palette.brand,
-                                  shape: BoxShape.circle,
-                                ),
-                                alignment: Alignment.center,
-                                padding: const EdgeInsets.all(2),
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    '${i + 1}',
-                                    style: AppTypography.monoSmall.copyWith(
-                                      color: onBrandInk,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 2),
-                                  child: Text(
-                                    goldenRules[i],
-                                    style: AppTypography.bodySoft.copyWith(
-                                      fontSize: 14.5,
-                                      height: 1.48,
-                                      color: palette.ink,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 26),
-
                 // 7. Official PH Hotlines
-                Text(
-                  strings.hotlinesHeading.toUpperCase(),
-                  style: AppTypography.eyebrow.copyWith(color: palette.muted),
+                EditorialSectionHeader(
+                  title: strings.hotlinesHeading,
+                  count: LearnContent.officialHotlines.length,
+                  leadingIcon: 'phone-call',
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
 
                 SurfaceCard(
                   padding: EdgeInsets.zero,
@@ -677,13 +809,329 @@ class _LearnScreenState extends State<LearnScreen> {
         ),
       ),
     );
+
+    if (!widget.showBackButton) return body;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness:
+            palette.isDark ? Brightness.light : Brightness.dark,
+        statusBarBrightness:
+            palette.isDark ? Brightness.dark : Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: palette.canvas,
+        body: body,
+      ),
+    );
   }
 }
 
-class _CategoryFilterChip extends StatelessWidget {
-  const _CategoryFilterChip({
+class _SpotterHeroCard extends StatelessWidget {
+  const _SpotterHeroCard({
+    required this.settings,
+    required this.strings,
+    required this.onStartQuiz,
+  });
+
+  final AppSettings settings;
+  final AppStrings strings;
+  final VoidCallback onStartQuiz;
+
+  List<Color> _canopyColors(AppPalette palette) {
+    return switch (palette.id) {
+      AppThemeId.sage => const [Color(0xFF1A1B1F), Color(0xFF0E0F12)],
+      AppThemeId.manila => const [Color(0xFF282320), Color(0xFF161311)],
+      AppThemeId.gabi => const [Color(0xFF141518), Color(0xFF09090B)],
+      AppThemeId.araw => const [Color(0xFF0C0C0E), Color(0xFF000000)],
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final roundLength = RescueAndTrainerData.spotterRoundLength;
+    final totalQuestions = RescueAndTrainerData.spotterQuestions.length;
+    final hasProgress = settings.quizTotalAnswered > 0;
+    final accuracy = hasProgress
+        ? ((settings.quizTotalCorrect / settings.quizTotalAnswered) * 100)
+            .round()
+        : 0;
+
+    final String subtitleLine;
+    if (hasProgress) {
+      subtitleLine = strings.isTaglish
+          ? 'Best streak ${settings.quizBestStreak} · $accuracy% tama · $totalQuestions drills'
+          : 'Best streak ${settings.quizBestStreak} · $accuracy% accuracy · $totalQuestions drills';
+    } else {
+      subtitleLine = strings.isTaglish
+          ? '$roundLength, 15, o lahat ng $totalQuestions PH scam scenarios'
+          : '$roundLength, 15, or all $totalQuestions real PH scam scenarios';
+    }
+
+    final textBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          strings.isTaglish
+              ? '$totalQuestions PH SCAM DRILLS'
+              : '$totalQuestions PH SCAM DRILLS',
+          style: AppTypography.eyebrow.copyWith(
+            fontSize: 10.5,
+            letterSpacing: 1.2,
+            color: GuardiaHeroCanopy.inkMuted,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          'Real or Scam?',
+          style: AppTypography.h1.copyWith(
+            fontSize: 25,
+            color: GuardiaHeroCanopy.ink,
+            height: 1.08,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          subtitleLine,
+          style: AppTypography.meta.copyWith(
+            fontSize: 13.5,
+            color: GuardiaHeroCanopy.ink.withValues(alpha: 0.84),
+          ),
+        ),
+      ],
+    );
+
+    return SurfaceCard(
+      padding: EdgeInsets.zero,
+      radius: AppRadius.xl,
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: _canopyColors(palette),
+      ),
+      borderColor: palette.isDark
+          ? palette.brandBorder.withValues(alpha: 0.45)
+          : null,
+      noBorder: !palette.isDark,
+      child: ClipRRect(
+        borderRadius: AppRadius.borderXl,
+        child: Stack(
+          children: [
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _HeroRadarArcsPainter(),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  textBlock,
+                  const SizedBox(height: 15),
+                  PrimaryButton(
+                    label: strings.isTaglish
+                        ? 'Simulan ang Quiz'
+                        : 'Start Quiz',
+                    trailingIcon: 'arrow-right',
+                    minHeight: 46,
+                    borderRadius: AppRadius.borderPill,
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF0A1512),
+                    onPressed: onStartQuiz,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HeroRadarArcsPainter extends CustomPainter {
+  const _HeroRadarArcsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final origin = Offset(size.width * 0.84, size.height * 0.34);
+    final radii = <double>[
+      size.width * 0.16,
+      size.width * 0.30,
+      size.width * 0.46,
+    ];
+    const alphas = <double>[0.10, 0.08, 0.06];
+    for (var i = 0; i < radii.length; i++) {
+      final paint = Paint()
+        ..color = Colors.white.withValues(alpha: alphas[i])
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..isAntiAlias = true;
+      canvas.drawCircle(origin, radii[i], paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _HeroRadarArcsPainter oldDelegate) => false;
+}
+
+class _QuickActionsBentoPair extends StatelessWidget {
+  const _QuickActionsBentoPair({
+    required this.isTaglish,
+    required this.hapticsEnabled,
+    required this.hasCallGuard,
+    required this.onOpenEmergencyRescue,
+    required this.onOpenCallGuardOrGuide,
+  });
+
+  final bool isTaglish;
+  final bool hapticsEnabled;
+  final bool hasCallGuard;
+  final VoidCallback onOpenEmergencyRescue;
+  final VoidCallback onOpenCallGuardOrGuide;
+
+  @override
+  Widget build(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+
+    final rescueCard = _QuickActionBentoCard(
+      iconName: 'shield-alert',
+      tone: GuardiaTone.danger,
+      title: 'Emergency Kit',
+      subtitle: isTaglish ? 'Na-click o nabayaran?' : 'Clicked or paid?',
+      hapticsEnabled: hapticsEnabled,
+      onTap: onOpenEmergencyRescue,
+    );
+
+    final callCard = _QuickActionBentoCard(
+      iconName: 'video',
+      tone: GuardiaTone.brand,
+      title: hasCallGuard
+          ? 'Call Guard'
+          : (isTaglish ? 'Gabay sa Call' : 'Call Guide'),
+      subtitle: isTaglish ? 'Suriin ang video call' : 'Test video calls',
+      hapticsEnabled: hapticsEnabled,
+      onTap: onOpenCallGuardOrGuide,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final shouldStack = textScale >= 1.5 || constraints.maxWidth < 280;
+        if (shouldStack) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              rescueCard,
+              const SizedBox(height: 10),
+              callCard,
+            ],
+          );
+        }
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: rescueCard),
+              const SizedBox(width: 10),
+              Expanded(child: callCard),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _QuickActionBentoCard extends StatelessWidget {
+  const _QuickActionBentoCard({
+    required this.iconName,
+    required this.tone,
+    required this.title,
+    required this.subtitle,
+    required this.hapticsEnabled,
+    required this.onTap,
+  });
+
+  final String iconName;
+  final GuardiaTone tone;
+  final String title;
+  final String subtitle;
+  final bool hapticsEnabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return SpringButton(
+      onPressed: onTap,
+      haptic: hapticsEnabled,
+      borderRadius: AppRadius.borderLg,
+      semanticLabel: '$title. $subtitle',
+      child: SurfaceCard(
+        padding: const EdgeInsets.all(15),
+        radius: AppRadius.lg,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                TintedIconBadge(
+                  iconName: iconName,
+                  size: 34,
+                  radius: 10,
+                  tone: tone,
+                ),
+                PixelIcon(
+                  'chevron-right',
+                  size: 16,
+                  color: palette.muted,
+                ),
+              ],
+            ),
+            const SizedBox(height: 11),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.title.copyWith(
+                    fontSize: 15,
+                    color: palette.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.meta.copyWith(
+                    fontSize: 12.5,
+                    color: palette.muted,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LearnFilterPill extends StatelessWidget {
+  const _LearnFilterPill({
     required this.label,
-    required this.count,
     required this.selected,
     required this.hapticsEnabled,
     required this.onTap,
@@ -691,356 +1139,241 @@ class _CategoryFilterChip extends StatelessWidget {
   });
 
   final String label;
-  final int count;
+  final String? iconName;
   final bool selected;
   final bool hapticsEnabled;
   final VoidCallback onTap;
-  final String? iconName;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final fg = selected ? palette.ctaInk : palette.ink;
-    final badgeBg = selected
-        ? palette.ctaInk.withValues(alpha: 0.16)
-        : palette.tint;
-    final badgeFg = selected ? palette.ctaInk : palette.muted;
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$label ($count)',
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: AppRadius.borderPill,
-        child: InkWell(
-          borderRadius: AppRadius.borderPill,
-          onTap: () {
-            if (hapticsEnabled) HapticFeedback.selectionClick();
-            onTap();
-          },
-          child: AnimatedContainer(
-            duration: AppDurations.selection,
-            curve: Curves.easeOutCubic,
-            constraints: const BoxConstraints(minHeight: 40),
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-            decoration: BoxDecoration(
-              color: selected ? palette.ctaFill : palette.surface,
-              borderRadius: AppRadius.borderPill,
-              border: !selected && palette.showDefaultCardBorder
-                  ? Border.all(
-                      color: palette.line,
-                      width: palette.cardBorderWidth,
-                    )
-                  : null,
-              boxShadow: selected ? const [] : palette.cardShadows,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (iconName != null) ...[
-                  PixelIcon(
-                    iconName!,
-                    size: 14,
-                    color: selected ? palette.ctaInk : palette.muted,
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    style: AppTypography.label.copyWith(
-                      fontSize: 13,
-                      color: fg,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: AppRadius.borderPill,
-                  ),
-                  child: Text(
-                    '$count',
-                    style: AppTypography.monoSmall.copyWith(
-                      fontSize: 11,
-                      color: badgeFg,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ScamGuideAccordionTile extends StatelessWidget {
-  const _ScamGuideAccordionTile({
-    super.key,
-    required this.guide,
-    required this.isExpanded,
-    required this.isTaglish,
-    required this.hapticsEnabled,
-    required this.onToggle,
-    this.onTrySample,
-    this.onOpenCallGuard,
-  });
-
-  final ScamGuideCard guide;
-  final bool isExpanded;
-  final bool isTaglish;
-  final bool hapticsEnabled;
-  final VoidCallback onToggle;
-  final VoidCallback? onTrySample;
-  final VoidCallback? onOpenCallGuard;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final stackHeader = textScale >= 1.55;
-    final duration = disableAnimations ? Duration.zero : AppDurations.nav;
-    final title = guide.title(isTaglish: isTaglish);
-    final summary = guide.summary(isTaglish: isTaglish);
-
-    final iconBadge = Container(
-      width: 36,
-      height: 36,
-      decoration: BoxDecoration(
-        color: isExpanded ? palette.brand : palette.brandTint,
-        borderRadius: AppRadius.borderSm,
-      ),
-      alignment: Alignment.center,
-      child: PixelIcon(
-        guide.iconName,
-        size: 18,
-        color: isExpanded
-            ? (palette.isDark ? palette.canvas : palette.surface)
-            : palette.brand,
-      ),
-    );
-
-    final chevron = AnimatedRotation(
-      turns: isExpanded ? 0.25 : 0.0,
-      duration: duration,
-      curve: Curves.easeOutCubic,
-      child: PixelIcon(
-        'chevron-right',
-        size: 18,
-        color: isExpanded ? palette.brand : palette.muted,
-      ),
-    );
-
-    final copyBlock = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: AppTypography.title.copyWith(
-            fontSize: 15.5,
-            color: palette.ink,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          summary,
-          maxLines: isExpanded ? null : 2,
-          overflow: isExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
-          style: AppTypography.meta.copyWith(
-            fontSize: 13.5,
-            height: 1.4,
-            color: palette.muted,
-          ),
-        ),
-      ],
-    );
-
-    return AnimatedContainer(
-      duration: duration,
-      curve: Curves.easeOutCubic,
-      color: isExpanded
-          ? palette.tint.withValues(alpha: palette.isDark ? 0.38 : 0.45)
-          : Colors.transparent,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            button: true,
-            expanded: isExpanded,
-            label: title,
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: onToggle,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
+    final fg = selected ? palette.ctaInk : palette.ink;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: SpringButton(
+        onPressed: onTap,
+        haptic: hapticsEnabled,
+        borderRadius: AppRadius.borderPill,
+        child: AnimatedContainer(
+          duration: disableAnimations ? Duration.zero : AppDurations.selection,
+          curve: Curves.easeOutCubic,
+          constraints: const BoxConstraints(minHeight: 38),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? palette.ctaFill : palette.surface,
+            borderRadius: AppRadius.borderPill,
+            border: selected
+                ? null
+                : Border.all(
+                    color: palette.showDefaultCardBorder
+                        ? palette.line
+                        : palette.line.withValues(alpha: 0.8),
+                    width: palette.showDefaultCardBorder
+                        ? palette.cardBorderWidth
+                        : 0.75,
                   ),
-                  child: stackHeader
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                iconBadge,
-                                const Spacer(),
-                                chevron,
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            copyBlock,
-                          ],
-                        )
-                      : Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            iconBadge,
-                            const SizedBox(width: 12),
-                            Expanded(child: copyBlock),
-                            const SizedBox(width: 8),
-                            Padding(
-                              padding: const EdgeInsets.only(top: 7),
-                              child: chevron,
-                            ),
-                          ],
-                        ),
+            boxShadow: selected ? const [] : palette.cardShadows,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (iconName != null) ...[
+                PixelIcon(iconName!, size: 13.5, color: fg),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: AppTypography.label.copyWith(
+                  fontSize: 13,
+                  color: fg,
                 ),
               ),
-            ),
+            ],
           ),
-          AnimatedSize(
-            duration: duration,
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: !isExpanded
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: palette.surface,
-                        borderRadius: AppRadius.borderMd,
-                        border: Border.all(
-                          color: palette.line,
-                          width: palette.cardBorderWidth,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _GuideDetailBlock(
-                            iconName: 'eye',
-                            iconColor: palette.riskMedium,
-                            label: isTaglish
-                                ? 'PAANO MAKIKILALA'
-                                : 'HOW TO SPOT IT',
-                            body: guide.howToSpot(isTaglish: isTaglish),
-                          ),
-                          const SizedBox(height: 12),
-                          Divider(height: 1, color: palette.line),
-                          const SizedBox(height: 12),
-                          _GuideDetailBlock(
-                            iconName: 'shield-check',
-                            iconColor: palette.brand,
-                            label: isTaglish
-                                ? 'ANO ANG DAPAT GAWIN'
-                                : 'WHAT TO DO',
-                            body: guide.whatToDo(isTaglish: isTaglish),
-                          ),
-                          if (onTrySample != null ||
-                              onOpenCallGuard != null) ...[
-                            const SizedBox(height: 14),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                if (onTrySample != null)
-                                  _GuideActionPill(
-                                    label: isTaglish
-                                        ? 'Subukan sa Checker'
-                                        : 'Try in Checker',
-                                    leadingIcon: 'message-square',
-                                    hapticsEnabled: hapticsEnabled,
-                                    onTap: onTrySample!,
-                                  ),
-                                if (onOpenCallGuard != null)
-                                  _GuideActionPill(
-                                    label: isTaglish
-                                        ? 'Buksan ang Call Guard'
-                                        : 'Open Call Guard',
-                                    leadingIcon: 'video',
-                                    hapticsEnabled: hapticsEnabled,
-                                    onTap: onOpenCallGuard!,
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _GuideDetailBlock extends StatelessWidget {
-  const _GuideDetailBlock({
+class _TrackSectionHeader extends StatelessWidget {
+  const _TrackSectionHeader({
+    required this.track,
+    required this.guideCount,
+    required this.isTaglish,
+  });
+
+  final ScamGuideTrack track;
+  final int guideCount;
+  final bool isTaglish;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final isAdvanced = track == ScamGuideTrack.advanced;
+    return Row(
+      children: [
+        PixelIcon(
+          isAdvanced ? 'cpu-ai' : 'book-open',
+          size: 14,
+          color: isAdvanced ? palette.brand : palette.muted,
+        ),
+        const SizedBox(width: 7),
+        Text(
+          track.label(isTaglish: isTaglish).toUpperCase(),
+          style: AppTypography.eyebrow.copyWith(
+            fontSize: 11,
+            letterSpacing: 1.1,
+            color: isAdvanced ? palette.brand : palette.muted,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '$guideCount',
+          style: AppTypography.monoSmall.copyWith(
+            fontSize: 11,
+            color: palette.muted,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Compact lesson card — one line of context, tap pops out the full lesson.
+class _LessonCard extends StatelessWidget {
+  const _LessonCard({
+    required this.guide,
+    required this.isTaglish,
+    required this.hapticsEnabled,
+    required this.tone,
+    required this.onTap,
+  });
+
+  final ScamGuideCard guide;
+  final bool isTaglish;
+  final bool hapticsEnabled;
+  final GuardiaTone tone;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return SpringButton(
+      onPressed: onTap,
+      haptic: hapticsEnabled,
+      borderRadius: AppRadius.borderLg,
+      semanticLabel:
+          '${guide.title(isTaglish: isTaglish)}. ${guide.summary(isTaglish: isTaglish)}',
+      child: SurfaceCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        radius: AppRadius.lg,
+        child: Row(
+          children: [
+            TintedIconBadge(
+              iconName: guide.iconName,
+              size: 38,
+              iconSize: 17,
+              radius: 11,
+              tone: tone,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    guide.title(isTaglish: isTaglish),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.label.copyWith(
+                      fontSize: 14.5,
+                      color: palette.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    guide.summary(isTaglish: isTaglish),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.meta.copyWith(
+                      fontSize: 12.5,
+                      color: palette.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            PixelIcon('chevron-right', size: 16, color: palette.muted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GuideCalloutBox extends StatelessWidget {
+  const _GuideCalloutBox({
     required this.iconName,
-    required this.iconColor,
+    required this.accentColor,
+    required this.fillColor,
+    required this.borderColor,
     required this.label,
     required this.body,
   });
 
   final String iconName;
-  final Color iconColor;
+  final Color accentColor;
+  final Color fillColor;
+  final Color borderColor;
   final String label;
   final String body;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            PixelIcon(iconName, size: 14, color: iconColor),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                label,
-                style: AppTypography.eyebrow.copyWith(
-                  color: palette.muted,
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: fillColor.withValues(alpha: palette.isDark ? 0.72 : 0.8),
+        borderRadius: AppRadius.borderMd,
+        border: Border.all(
+          color: borderColor.withValues(alpha: 0.7),
+          width: 0.75,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              PixelIcon(iconName, size: 13.5, color: accentColor),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  style: AppTypography.eyebrow.copyWith(
+                    color: accentColor,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 5),
-        Text(
-          body,
-          style: AppTypography.bodySoft.copyWith(
-            fontSize: 14,
-            height: 1.48,
-            color: palette.inkSoft,
+            ],
           ),
-        ),
-      ],
+          const SizedBox(height: 5),
+          Text(
+            body,
+            style: AppTypography.bodySoft.copyWith(
+              fontSize: 14,
+              height: 1.48,
+              color: palette.ink,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1061,179 +1394,43 @@ class _GuideActionPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final fg = palette.isDark ? palette.brandLight : palette.brandDark;
+
     return SpringButton(
       onPressed: onTap,
       haptic: hapticsEnabled,
       borderRadius: AppRadius.borderMd,
       semanticLabel: label,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 44),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        constraints: const BoxConstraints(minHeight: 42),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
-          color: palette.brandTint,
+          color: palette.surface,
           borderRadius: AppRadius.borderMd,
           border: Border.all(
             color: palette.brandBorder,
-            width: palette.cardBorderWidth,
+            width: 0.9,
           ),
+          boxShadow: palette.cardShadows,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            PixelIcon(leadingIcon, size: 15, color: palette.brandDark),
+            PixelIcon(leadingIcon, size: 15, color: fg),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
                 label,
                 style: AppTypography.label.copyWith(
                   fontSize: 13.5,
-                  color: palette.brandDark,
+                  color: fg,
                 ),
               ),
             ),
             const SizedBox(width: 6),
-            PixelIcon('arrow-right', size: 14, color: palette.brandDark),
+            PixelIcon('arrow-right', size: 14, color: fg),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _SpotterHeroCard extends StatelessWidget {
-  const _SpotterHeroCard({
-    required this.settings,
-    required this.strings,
-    required this.onBrandInk,
-    required this.onStartQuiz,
-  });
-
-  final AppSettings settings;
-  final AppStrings strings;
-  final Color onBrandInk;
-  final VoidCallback onStartQuiz;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final stackHeader = textScale >= 1.55;
-    final totalQuestions = RescueAndTrainerData.spotterQuestions.length;
-
-    final String statsLine;
-    if (settings.quizTotalAnswered > 0) {
-      final accuracy =
-          ((settings.quizTotalCorrect / settings.quizTotalAnswered) * 100)
-              .round();
-      statsLine = strings.isTaglish
-          ? 'Best streak: ${settings.quizBestStreak} · $accuracy% tama'
-          : 'Best streak: ${settings.quizBestStreak} · $accuracy% accuracy';
-    } else {
-      statsLine = strings.isTaglish
-          ? 'Sanayin ang mata sa $totalQuestions totoong PH scam scenarios'
-          : 'Train your eye on $totalQuestions modern PH scam scenarios';
-    }
-
-    final textBlock = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: AppRadius.borderPill,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PixelIcon('zap', size: 13, color: palette.brand),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(
-                  strings.isTaglish ? '60S HAMON' : '60S CHALLENGE',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.monoSmall.copyWith(
-                    color: palette.brandDark,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Real or Scam?',
-          style: AppTypography.h2.copyWith(
-            fontSize: 21,
-            color: palette.ink,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          statsLine,
-          style: AppTypography.bodySoft.copyWith(
-            fontSize: 14,
-            color: palette.inkSoft,
-          ),
-        ),
-      ],
-    );
-
-    final mascotBadge = settings.showMascot
-        ? Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: palette.surface.withValues(alpha: 0.72),
-              shape: BoxShape.circle,
-            ),
-            child: BantayMascot(
-              size: 58,
-              mood: BantayMood.calm,
-              interactive: false,
-              hapticsEnabled: settings.hapticsEnabled,
-              semanticLabel: 'Bantay ready for Real or Scam quiz',
-            ),
-          )
-        : null;
-
-    return SurfaceCard(
-      padding: const EdgeInsets.all(16),
-      radius: AppRadius.xl,
-      color: palette.brandTint,
-      borderColor: palette.brandBorder,
-      borderWidth: palette.cardBorderWidth,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (stackHeader) ...[
-            if (mascotBadge != null) ...[
-              Align(alignment: Alignment.centerLeft, child: mascotBadge),
-              const SizedBox(height: 10),
-            ],
-            textBlock,
-          ] else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: textBlock),
-                if (mascotBadge != null) ...[
-                  const SizedBox(width: 12),
-                  mascotBadge,
-                ],
-              ],
-            ),
-          const SizedBox(height: 14),
-          PrimaryButton(
-            label: strings.isTaglish ? 'Simulan ang 60s Quiz' : 'Start 60s Quiz',
-            trailingIcon: 'arrow-right',
-            minHeight: 48,
-            backgroundColor: palette.brand,
-            foregroundColor: onBrandInk,
-            onPressed: onStartQuiz,
-          ),
-        ],
       ),
     );
   }
@@ -1258,7 +1455,7 @@ class _VerifiedDirectoryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final stackActions = textScale >= 1.55;
+    final stackActions = textScale >= 1.5;
 
     final infoColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1278,7 +1475,7 @@ class _VerifiedDirectoryRow extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: palette.tint,
+                color: palette.surfaceMuted,
                 borderRadius: AppRadius.borderPill,
               ),
               child: Text(
@@ -1292,39 +1489,29 @@ class _VerifiedDirectoryRow extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 5),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        const SizedBox(height: 7),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: PixelIcon(
-                'check-circle',
-                size: 14,
-                color: palette.riskLow,
-              ),
+            _DomainContrastPill(
+              iconName: 'shield-check',
+              text: institution.officialDomain,
+              fillColor: palette.riskLowTint,
+              borderColor: palette.riskLowBorder,
+              inkColor: palette.riskLow,
             ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                institution.officialDomain,
-                style: AppTypography.mono.copyWith(
-                  fontSize: 13,
-                  color: palette.riskLow,
-                ),
-              ),
+            _DomainContrastPill(
+              iconName: 'shield-ban',
+              text:
+                  '${strings.isTaglish ? 'Peke' : 'Fake'}: ${institution.commonFakeExample}',
+              fillColor: palette.riskHighTint,
+              borderColor: palette.riskHighBorder,
+              inkColor: palette.riskHigh,
             ),
           ],
         ),
-        const SizedBox(height: 3),
-        Text(
-          '${strings.isTaglish ? 'Iwasan' : 'Avoid'}: ${institution.commonFakeExample}',
-          style: AppTypography.monoSmall.copyWith(
-            fontSize: 11.5,
-            color: palette.riskHigh,
-          ),
-        ),
-        const SizedBox(height: 2),
+        const SizedBox(height: 5),
         Text(
           institution.hotline,
           style: AppTypography.meta.copyWith(
@@ -1341,7 +1528,7 @@ class _VerifiedDirectoryRow extends StatelessWidget {
         _ActionIconCircle(
           iconName: 'clipboard-copy',
           tooltip: strings.isTaglish ? 'Kopyahin ang domain' : 'Copy domain',
-          backgroundColor: palette.tint,
+          backgroundColor: palette.surfaceMuted,
           iconColor: palette.inkSoft,
           hapticsEnabled: hapticsEnabled,
           onTap: onCopyDomain,
@@ -1352,7 +1539,7 @@ class _VerifiedDirectoryRow extends StatelessWidget {
             iconName: 'phone-call',
             tooltip: strings.isTaglish ? 'Tawagan' : 'Call official hotline',
             backgroundColor: palette.brandTint,
-            iconColor: palette.brandDark,
+            iconColor: palette.isDark ? palette.brandLight : palette.brandDark,
             hapticsEnabled: hapticsEnabled,
             onTap: onCall,
           ),
@@ -1361,7 +1548,7 @@ class _VerifiedDirectoryRow extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: stackActions
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1372,20 +1559,15 @@ class _VerifiedDirectoryRow extends StatelessWidget {
               ],
             )
           : Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: palette.brandTint,
-                    borderRadius: AppRadius.borderSm,
-                  ),
-                  alignment: Alignment.center,
-                  child: PixelIcon(
-                    institution.iconName,
-                    size: 17,
-                    color: palette.brand,
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: TintedIconBadge(
+                    iconName: institution.iconName,
+                    size: 36,
+                    radius: 10,
+                    tone: GuardiaTone.brand,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -1398,107 +1580,49 @@ class _VerifiedDirectoryRow extends StatelessWidget {
   }
 }
 
-class _EmergencyRescueBanner extends StatelessWidget {
-  const _EmergencyRescueBanner({
-    required this.strings,
-    required this.hapticsEnabled,
-    required this.onOpenEmergencyRescue,
+class _DomainContrastPill extends StatelessWidget {
+  const _DomainContrastPill({
+    required this.iconName,
+    required this.text,
+    required this.fillColor,
+    required this.borderColor,
+    required this.inkColor,
   });
 
-  final AppStrings strings;
-  final bool hapticsEnabled;
-  final VoidCallback onOpenEmergencyRescue;
+  final String iconName;
+  final String text;
+  final Color fillColor;
+  final Color borderColor;
+  final Color inkColor;
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final stackLayout = textScale >= 1.55;
-
-    final iconBox = Container(
-      width: 40,
-      height: 40,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
-        color: palette.surface.withValues(alpha: palette.isDark ? 0.14 : 0.8),
-        borderRadius: AppRadius.borderSm,
+        color: fillColor,
+        borderRadius: AppRadius.borderPill,
+        border: Border.all(
+          color: borderColor.withValues(alpha: 0.75),
+          width: 0.75,
+        ),
       ),
-      alignment: Alignment.center,
-      child: PixelIcon(
-        'shield-alert',
-        size: 20,
-        color: palette.riskHigh,
-      ),
-    );
-
-    final copyBlock = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          strings.isTaglish
-              ? 'Na-click o nakapagbayad na?'
-              : 'Already clicked or paid?',
-          style: AppTypography.title.copyWith(
-            fontSize: 15.5,
-            color: palette.ink,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PixelIcon(iconName, size: 12, color: inkColor),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              text,
+              style: AppTypography.monoSmall.copyWith(
+                fontSize: 11.5,
+                color: inkColor,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: 3),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                strings.isTaglish
-                    ? 'Buksan ang Emergency Rescue'
-                    : 'Open Emergency Rescue',
-                style: AppTypography.label.copyWith(
-                  fontSize: 13.5,
-                  color: palette.riskHigh,
-                ),
-              ),
-            ),
-            const SizedBox(width: 5),
-            PixelIcon(
-              'arrow-right',
-              size: 14,
-              color: palette.riskHigh,
-            ),
-          ],
-        ),
-      ],
-    );
-
-    return SpringButton(
-      onPressed: onOpenEmergencyRescue,
-      haptic: hapticsEnabled,
-      borderRadius: AppRadius.borderLg,
-      semanticLabel: strings.isTaglish
-          ? 'Buksan ang Emergency Rescue'
-          : 'Open Emergency Rescue',
-      child: SurfaceCard(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-        radius: AppRadius.lg,
-        color: palette.riskHighTint,
-        borderColor:
-            palette.showDefaultCardBorder ? palette.riskHighBorder : null,
-        noBorder: !palette.showDefaultCardBorder,
-        shadows: const [],
-        child: stackLayout
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  iconBox,
-                  const SizedBox(height: 10),
-                  copyBlock,
-                ],
-              )
-            : Row(
-                children: [
-                  iconBox,
-                  const SizedBox(width: 12),
-                  Expanded(child: copyBlock),
-                ],
-              ),
+        ],
       ),
     );
   }
@@ -1523,7 +1647,7 @@ class _HotlineListRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final stackActions = textScale >= 1.55;
+    final stackActions = textScale >= 1.5;
 
     final infoColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1540,7 +1664,7 @@ class _HotlineListRow extends StatelessWidget {
           hotline.contactDisplay,
           style: AppTypography.mono.copyWith(
             fontSize: 13,
-            color: palette.brand,
+            color: palette.isDark ? palette.brandLight : palette.brandDark,
           ),
         ),
         const SizedBox(height: 3),
@@ -1560,7 +1684,7 @@ class _HotlineListRow extends StatelessWidget {
         _ActionIconCircle(
           iconName: 'clipboard-copy',
           tooltip: strings.isTaglish ? 'Kopyahin' : 'Copy number',
-          backgroundColor: palette.tint,
+          backgroundColor: palette.surfaceMuted,
           iconColor: palette.inkSoft,
           hapticsEnabled: hapticsEnabled,
           onTap: onCopy,
@@ -1571,7 +1695,7 @@ class _HotlineListRow extends StatelessWidget {
             iconName: 'phone-call',
             tooltip: strings.isTaglish ? 'Tawagan' : 'Call hotline',
             backgroundColor: palette.brandTint,
-            iconColor: palette.brandDark,
+            iconColor: palette.isDark ? palette.brandLight : palette.brandDark,
             hapticsEnabled: hapticsEnabled,
             onTap: onCall,
           ),
@@ -1593,6 +1717,13 @@ class _HotlineListRow extends StatelessWidget {
           : Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
+                const TintedIconBadge(
+                  iconName: 'phone-call',
+                  size: 36,
+                  radius: 10,
+                  tone: GuardiaTone.brand,
+                ),
+                const SizedBox(width: 12),
                 Expanded(child: infoColumn),
                 const SizedBox(width: 12),
                 actionButtons,
@@ -1636,7 +1767,7 @@ class _ActionIconCircle extends StatelessWidget {
             shape: BoxShape.circle,
           ),
           alignment: Alignment.center,
-          child: PixelIcon(iconName, size: 18, color: iconColor),
+          child: PixelIcon(iconName, size: 17, color: iconColor),
         ),
       ),
     );

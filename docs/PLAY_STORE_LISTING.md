@@ -1,70 +1,90 @@
-# Hinto Muna — Google Play Store Listing & Launch Pack (v1.0.0)
+# Guardia — Google Play Store Listing & Launch Pack (v1.2.0+12)
 
-> Before locking the Play Store listing, do one final Play Store search for **"Hinto Muna"** to confirm name availability.
+| Metadata Field | Verified Value |
+| :--- | :--- |
+| **Product Name** | **Guardia** *(formerly Salag)* |
+| **Version / Build** | `1.2.0` (`versionCode: 11`) |
+| **Package ID** | `ph.pixel6.hinto_muna` *(preserved for seamless upgrades)* |
+| **Live Website** | `https://salag.vercel.app` |
+| **Privacy Policy URL** | `https://salag.vercel.app/privacy` |
+| **Terms URL** | `https://salag.vercel.app/terms` |
+| **Support URL** | `https://salag.vercel.app/support` |
+| **Data Deletion URL** | `https://salag.vercel.app/delete-data` |
+| **Closed Testers URL** | `https://salag.vercel.app/testers` |
+| **Changelog URL** | `https://salag.vercel.app/changelog` |
+| **Open-Source Repo** | `https://github.com/b0urbonn/salag` |
+| **Contact Email** | `infotech.dale03@gmail.com` |
 
-## 1. Store Listing Copy
+---
 
-- **App Name (max 30 chars):** `Hinto Muna: Scam Text Checker` *(29 chars)*
-  - Alternate (33 chars — trim if Play enforces 30-char cap): `Hinto Muna: Scam Text Checker PH`
+## 1. Store Listing Copy (Audited Against Google Play Limits)
+
+- **App Name (max 30 chars):** `Guardia: Scam, SMS & Call AI` *(28 chars)*
 - **Short Description (max 80 chars):**
-  `Paste a suspicious text. Check red flags offline. Free, no ads, no account.` *(75 chars)*
-- **Category:** Tools (Secondary tags: Safety, Privacy, Philippines)
-- **Content Rating:** Everyone / PEGI 3
-- **Pricing:** Free (No ads, No in-app purchases)
+  `Offline SMS shield, Web Guard URL blocker, CallBlock, AI & deepfake guard.` *(74 chars)*
+- **Primary Category:** Tools *(or Communication — both support Default SMS Apps; Tools reflects Unified Scam Check, Web Guard local URL blocker, AI Engine, SMS Shield, Offline CallBlock v2, and Video Call Deepfake Guard)*
+- **Tags:** Security, Privacy, Messaging, Utilities
+- **Content Rating (IARC):** Everyone / PEGI 3
+- **Pricing:** Free (No ads, No in-app purchases, No subscriptions)
 
-### Full Description (Taglish + English)
+### Full Description & Release Notes
 
-**Hinto muna. Bago mag-click, bago magbayad.**
+- **Full Description:** Synced 1:1 with [`metadata/android/en-US/full_description.txt`](../metadata/android/en-US/full_description.txt) *(<= 4,000 chars including CRLF)*.
+- **Release Notes (`versionCode 11`):** Synced 1:1 with [`metadata/android/en-US/changelogs/11.txt`](../metadata/android/en-US/changelogs/11.txt) *(<= 500 chars including CRLF)*.
 
-May dumating bang kahina-hinalang text o chat tungkol sa GCash, Maya, bangko, parcel fee, premyo, o "bagong number" ng kamag-anak? I-copy at i-paste — o i-Share direkta sa **Hinto Muna** — para malaman agad sa simpleng Taglish kung may mga red flag at ano ang dapat gawin.
-
-**Bakit Hinto Muna?**
-- **100% Offline:** Walang internet permission ang app. Gumagana kahit naka-Airplane Mode o walang load/data.
-- **Pribado sa Phone Mo:** Walang server, walang AI cloud upload, walang account, walang ads. Lahat ng tsine-check mong text ay nananatili lang sa device mo.
-- **Ginawa para sa Pamilyang Pilipino:** Malalaking letra (may Big-Text Mode para kay Nanay, Tatay, Lolo, at Lola) at malinaw na Taglish explanation.
-- **One-Tap Warning Card para sa Family GC:** Gumagawa ng malinis na warning card image (walang personal data o orihinal na text) na puwedeng i-share agad sa Messenger, Viber, o WhatsApp para balaan ang buong pamilya.
-- **Local History at Matuto:** Balikan o burahin anumang oras ang mga nakaraang check, pag-aralan ang karaniwang modus sa Pilipinas, at tingnan ang mga opisyal na hotline (CICC 1326, PNP-ACG, NBI, NTC, GCash 2882, Maya).
-
-**Paano Gamitin (Wala pang 10 Segundo):**
-1. I-copy ang kahina-hinalang text — o piliin ang **Share → Hinto Muna**.
-2. Tingnan agad ang resulta: **Mataas ang red flags**, **May kahina-hinala**, o **Walang obvious na red flag**.
-3. Basahin ang dahilan at mga hakbang na dapat gawin.
-4. I-tap ang **I-share ang Warning Card sa Family GC** para makaiwas din ang pamilya.
-
-**Tapat na Paalala:**
-Ang Hinto Muna ay gumagamit ng offline rules bilang **second opinion lamang**, hindi 100% garantiya. Hindi nito binabasa nang kusa ang SMS inbox mo. Mag-ingat pa rin at laging i-verify sa opisyal na app o hotline bago mag-click o magbayad.
-
-Gawa ni Raphael Dale Ogbac (Pixel6) · https://b0urbonn.github.io
-May bagong scam pattern na gusto mong idagdag? Mag-email sa `infotech.dale03@gmail.com`.
+> **Play Policy Compliance Note:**
+> - **Default SMS Handler (`ROLE_SMS`):** Guardia declares `READ_SMS`, `RECEIVE_SMS`, `SEND_SMS`, and `RECEIVE_MMS`, so the Play Store listing prominently leads with the Protected Default SMS Inbox (including offline Rules v2.1.0 alerts — 24 rules, 110 official domains, 75 brands — & IMSI-catcher spoofed-thread warning guidance) as a core feature.
+> - **Web Guard (`VpnService` + `FOREGROUND_SERVICE_SPECIAL_USE`):** Core user-facing local on-device website & URL blocker (Home Screen shortcut) routing ONLY local DNS queries (`10.111.222.2/32`) with zero remote VPN servers, zero traffic logging, zero uploaded browsing history, zero ad manipulation, and zero `AccessibilityService` — with prominent disclosure before start and an ongoing notification with 1-tap Stop. Documented explicitly in `full_description.txt` and `docs/PLAY_STORE_DECLARATIONS.md` (Sections 5B & 6).
+> - **Offline CallBlock v2 (`ROLE_CALL_SCREENING`):** Screens incoming calls strictly locally on Android 10+ (API 29+) — with prefix/wildcard blocking (`0917555*`, `+855*`), 1-tap High-Risk Scam Country Codes (`+855`, `+95`, `+856`, `+234`, `+881`/`+882`), Approved override, smarter offline PH carrier/landline/hotline lookup, and 1-tap Clear Blocked Log — with **zero `READ_CALL_LOG` permission** and zero fake logs.
+> - **Video Call Deepfake Guard (`mediaProjection` FGS):** Starts only after explicit user consent via Android's `MediaProjection` dialog and shows an ongoing `"Guardia Call Guard active"` notification.
+> - **AI-Generated Content Policy & Scam Reporting:** Unified Scam Check renders clean structured Markdown with a **Full Breakdown** link to Link X-Ray/Warning Cards, a 1-tap **Report Scam** sheet (CICC `1326`, NTC `1682`, copy redacted summary) on flagged scams, and clear provenance badges + Play-compliant in-app **Flag AI** feedback and email handoff on every generative On-Device LiteRT-LM or opt-in BYOK Cloud Gemini reply.
+> - **Expanded PH Safety Library:** 10 Emergency Rescue panic scenarios (+ NTC `1682` & NBI Cybercrime quick-dial), 20 PH Scam Playbooks (with 1-tap sample scans), 7 Golden Rules, 43 Verified Official PH Institutions, and 34 realistic 2026 Spotter drills (`10 / 15 / All` picker & Missed Questions Review).
 
 ---
 
-## 2. Google Play Data Safety Form (100% Honest)
+## 2. Store Graphics & Screenshots Ready for Upload
 
-- **Does your app collect or share any of the required user data types?** → **No**
-- **Reason (verifiable in APK manifest):** Release APK contains **zero `android.permission.INTERNET`**, zero analytics SDKs, zero ad SDKs, zero accounts, and zero SMS read permissions.
-- **Privacy Policy URL:** Host a concise 1-page static privacy policy on `https://b0urbonn.github.io/hinto-muna-privacy` stating no data is collected, transmitted, or stored off-device.
+All assets follow Guardia's Carbon Minimal Black & White visual identity (`#F6F5F2` warm stone, `#121316` matte carbon, `#09090B` OLED dark) with the Crimson Guard Dog mark (`#D91E2A`) and 5-tab bar (`Home`, `Scam Check`, `Deepfake`, `SMS`, `Calls`):
 
----
-
-## 3. Required Store Graphics & Screenshots Checklist
-
-- [x] **App Icon (512×512 PNG):** Ready at `assets/brand/play_store_512.png`
-- [ ] **Feature Graphic (1024×500 PNG):** Tinted sage `#F3F5F3` backdrop + Shield-Pause mark + `"Hinto muna. Bago mag-click, bago magbayad."` + offline badge.
-- [ ] **Phone Screenshots (real POCO device, 4–6 shots):**
-  1. **Check Screen** (with Shield empty state + Paste box + Fake GCash / Parcel / Prize chips)
-  2. **Red Result Screen** (`Mataas ang red flags` on Fake GCash text + 10-segment risk meter + red flags)
-  3. **Share Warning Card Preview** (clean 1080×1350 card ready for Family GC, showing zero personal data)
-  4. **Big-Text Mode** (same Result/Check screen with `Aa+` turned ON showing senior-friendly typography)
-  5. **Matuto & Official PH Hotlines** (common PH scams + CICC 1326 / PNP-ACG / GCash 2882)
+| Asset | File | Spec | Status |
+| :--- | :--- | :--- | :--- |
+| **App Icon** | `assets/brand/play_store_512.png` | `512×512` 32-bit PNG | Ready |
+| **Feature Graphic** | `docs/screenshots/play_store_feature_graphic_1024x500.png` | `1024×500` RGB PNG (no alpha) | Ready |
+| **Phone Shot 1** | `docs/screenshots/listing_01_home.png` | `1080×1920` PNG (9:16) — Home Hub | Ready |
+| **Phone Shot 2** | `docs/screenshots/listing_02_scam_check_ai.png` | `1080×1920` PNG (9:16) — Unified Scam Check & AI Chat | Ready |
+| **Phone Shot 3** | `docs/screenshots/listing_03_link_xray.png` | `1080×1920` PNG (9:16) — Link X-Ray & Rules v2.1.0 | Ready |
+| **Phone Shot 4** | `docs/screenshots/listing_04_deepfake_guard.png` | `1080×1920` PNG (9:16) — Video Call Deepfake Guard | Ready |
+| **Phone Shot 5** | `docs/screenshots/listing_05_messages.png` | `1080×1920` PNG (9:16) — Protected Default SMS Inbox | Ready |
+| **Phone Shot 6** | `docs/screenshots/listing_06_call_block.png` | `1080×1920` PNG (9:16) — Offline CallBlock v2 (`ROLE_CALL_SCREENING`) | Ready |
+| **Phone Shot 7** | `docs/screenshots/listing_07_ai_engine_settings.png` | `1080×1920` PNG (9:16) — Guardia AI Engine & Settings | Ready |
+| **Promo Video (Optional)** | `docs/video/salag_launch_16x9.mp4` | 16:9 YouTube unlisted/public (legacy archive) | Optional |
 
 ---
 
-## 4. Launch Demo & Community Sharing Angle (Pixel6 / Facebook)
+## 3. Release Build, Signing & Permission Verification Commands
 
-1. **15–25s Screen Recording on POCO (Airplane Mode ON!):**
-   - Show Airplane Mode icon in status bar.
-   - Receive/open fake GCash text → Share → **Hinto Muna**.
-   - Instant `Mataas ang red flags` (80/100) + Taglish explanation.
-   - Tap **I-share ang Warning Card sa Family GC** → show clean card landing in Messenger.
-2. **Call-to-Action:** Ask people to **install it on their parents' phone** and **share the warning card to their family GC** whenever someone asks *"Scam ba 'to?"*.
+See [`docs/PLAY_STORE_DECLARATIONS.md`](PLAY_STORE_DECLARATIONS.md) for Play Console Data Safety entries, Default SMS & `mediaProjection` demo video scripts, Web Guard `VpnService` + `specialUse` FGS declarations, Offline CallBlock v2 notes, AI-Generated Content compliance, and 2026–2027 release gates.
+
+```bash
+# 1. Generate private upload keystore (keep safely backed up; never commit!)
+keytool -genkey -v -keystore ~/guardia-upload-keystore.jks \
+  -keyalg RSA -keysize 2048 -validity 10000 -alias guardia-upload
+
+# 2. Copy template and enter your private passwords (gitignored)
+cp android/key.properties.example android/key.properties
+
+# 3. Run static analysis and unit/widget test suite
+flutter analyze && flutter test
+
+# 4. Build signed Google Play App Bundle (.aab)
+flutter build appbundle --release
+# Output: build/app/outputs/bundle/release/app-release.aab
+
+# 5. Build split release APKs and verify permission allowlist via aapt2
+flutter build apk --release --split-per-abi
+aapt2 dump permissions build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+```
+
+---
+
+Created by **Raphael Dale Ogbac** · [b0urbonn.github.io](https://b0urbonn.github.io) · `infotech.dale03@gmail.com`

@@ -3,10 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Privacy Policy — Salag</title>
-  <meta name="description" content="Official Privacy Policy for Salag (ph.pixel6.hinto_muna). 100% offline Android scam shield and video-call deepfake guard with zero internet permission and zero data collection." />
-  <meta name="theme-color" content="#0C7762" />
-  <link rel="icon" type="image/svg+xml" href="/assets/brand/salag_squircle.svg" />
+  <title>Privacy Policy — Guardia</title>
+  <meta name="description" content="Official Privacy Policy for Guardia (formerly Salag, ph.pixel6.hinto_muna). Offline-first Android scam shield, Web Guard local DNS-only VpnService URL blocker, optional on-device LiteRT-LM AI, opt-in BYOK Cloud Gemini, Default SMS protection, Video Call Deepfake Guard, and Offline CallBlock v2." />
+  <meta name="theme-color" content="#F6F5F2" />
+  <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
+  <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://salag.vercel.app/privacy" />
+  <meta property="og:title" content="Privacy Policy — Guardia" />
+  <meta property="og:description" content="Offline-first Android scam protection with transparent, Play-Console-auditable optional AI disclosures." />
+  <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
+  <link rel="canonical" href="https://salag.vercel.app/privacy" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -18,13 +25,15 @@
   <header class="site-header">
     <div class="nav-shell">
       <a class="brand-link" href="/">
-        <img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="32" height="32" />
-        <span>Salag</span>
+        <img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" />
+        <span>Guardia</span>
+        <span class="brand-ver">v1.2</span>
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
         <a class="nav-link" href="/">Home</a>
+        <a class="nav-link" href="/testers">Closed Beta</a>
+        <a class="nav-link" href="/changelog">Changelog</a>
         <a class="nav-link" href="/privacy" aria-current="page">Privacy</a>
-        <a class="nav-link" href="/terms">Terms</a>
         <a class="nav-link" href="/support">Support</a>
       </nav>
       <div class="nav-actions">
@@ -39,18 +48,21 @@
   <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
   <aside id="mobile-drawer" class="mobile-drawer" aria-label="Mobile menu" aria-hidden="true">
     <div class="drawer-header">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="28" height="28" /><span>Salag</span></a>
+      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="28" height="28" /><span>Guardia</span></a>
       <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="Close menu">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
       </button>
     </div>
-    <nav class="drawer-nav">
+    <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
+      <a href="/testers">Join Closed Beta (PH)</a>
+      <a href="/changelog">Changelog (v1.2.0)</a>
       <a href="/privacy" aria-current="page">Privacy Policy</a>
       <a href="/terms">Terms &amp; Conditions</a>
       <a href="/support">Support &amp; Hotlines</a>
       <a href="/accessibility">Accessibility</a>
       <a href="/delete-data">Data Deletion</a>
+      <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">Source on GitHub &nearr;</a>
     </nav>
     <div class="drawer-footer">Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">Raphael Dale Ogbac</a>.</div>
   </aside>
@@ -58,10 +70,10 @@
   <main id="main">
     <section class="doc-hero">
       <div class="container-narrow">
-        <span class="eyebrow">Privacy Policy</span>
-        <h1>Your messages, contacts, and calls never leave your phone.</h1>
+        <span class="eyebrow">Privacy Policy &middot; Guardia v1.2.0</span>
+        <h1>Offline-first by default. Transparent whenever you opt in to AI.</h1>
         <p class="doc-meta">
-          App: <strong>Salag</strong> · Package ID: <strong>ph.pixel6.hinto_muna</strong> · Developer: <strong>Raphael Dale Ogbac</strong> · Effective Date: <strong>December 24, 2026</strong>
+          App: <strong>Guardia (formerly Salag)</strong> &middot; Version: <strong>1.2.0 (Build 12)</strong> &middot; Package ID: <strong>ph.pixel6.hinto_muna</strong> &middot; Developer: <strong>Raphael Dale Ogbac</strong> &middot; Effective Date: <strong>December 26, 2026</strong>
         </p>
       </div>
     </section>
@@ -70,117 +82,167 @@
       <article class="doc-card card-tint">
         <h2>Summary (Google Play Data Safety Alignment)</h2>
         <ul>
-          <li><strong>Data collected off-device:</strong> None.</li>
-          <li><strong>Data shared with third parties:</strong> None.</li>
-          <li><strong>Network capability:</strong> Release builds strip <span class="mono">android.permission.INTERNET</span> via <span class="mono">tools:node="remove"</span> and disable Android cloud backup (<span class="mono">android:allowBackup="false"</span>).</li>
-          <li><strong>Accounts, ads, and analytics:</strong> None. No login, no ad SDKs, no telemetry, no third-party cloud APIs.</li>
+          <li><strong>Guardia backend servers, remote VPN servers, accounts, ads, or analytics:</strong> None. Guardia operates zero developer servers, zero remote VPN servers, requires zero user accounts, and includes zero ad SDKs or telemetry trackers.</li>
+          <li><strong>Zero data collected for core &amp; local features:</strong> Offline Scam Check (Rules v2.1.0), <strong>Web Guard</strong> local DNS-only URL blocker (<span class="mono">BIND_VPN_SERVICE</span> / <span class="mono">10.111.222.2/32</span>), Link X-Ray, Protected Default SMS Inbox (<span class="mono">ROLE_SMS</span>), Contacts (<span class="mono">READ_CONTACTS</span>), Offline CallBlock v2 (<span class="mono">ROLE_CALL_SCREENING</span>), Video Call Deepfake Guard, Scan History, and On-Device LiteRT-LM AI inference all run <strong>100% locally on your device</strong>. None of that data is collected, logged remotely, or transmitted.</li>
+          <li><strong>Optional Data Processed Off-Device (BYOK Cloud Gemini Opt-In Only):</strong> If — and only if — you explicitly enable <strong>BYOK Cloud Gemini</strong> using your own API key and consent toggle, only the specific message text (<em>Messages</em>) and/or optional attached chat screenshot (<em>Photos</em>) that you manually submit in AI chat is sent directly over encrypted HTTPS to Google&rsquo;s Gemini API (<span class="mono">generativelanguage.googleapis.com</span>) to return your requested reply.</li>
+          <li><strong>Data shared with third parties:</strong> None (zero data selling, zero advertising sharing, zero third-party profiling).</li>
+          <li><strong>Backup &amp; Device Transfer Hardening:</strong> <span class="mono">android:allowBackup="false"</span> and <span class="mono">data_extraction_rules.xml</span> explicitly disable both Google Drive cloud backup and Android 12+ device-to-device (D2D) transfer of app-private data.</li>
         </ul>
       </article>
 
       <article class="doc-card">
         <h2>1. Who We Are</h2>
-        <p>This Privacy Policy governs the Android mobile application <strong>Salag</strong> (Android application ID: <span class="mono">ph.pixel6.hinto_muna</span>) and this companion website, published and maintained by independent developer <strong>Raphael Dale Ogbac</strong>.</p>
-        <p>If you have any questions about this policy or how Salag handles data on your device, email <a href="mailto:infotech.dale03@gmail.com"><strong>infotech.dale03@gmail.com</strong></a>.</p>
+        <p>This Privacy Policy governs the Android mobile application <strong>Guardia</strong> (formerly <em>Salag</em>; Android package ID: <span class="mono">ph.pixel6.hinto_muna</span>) and this companion website (<span class="mono">https://salag.vercel.app</span>), published and maintained by independent developer <strong>Raphael Dale Ogbac</strong>.</p>
+        <p>For any privacy question or verification request, email <a href="mailto:infotech.dale03@gmail.com"><strong>infotech.dale03@gmail.com</strong></a>.</p>
       </article>
 
       <article class="doc-card">
-        <h2>2. Zero Data Collection &amp; Offline Architecture</h2>
-        <p>Salag is engineered to work 100% locally on your Android device. Text scam analysis, Link X-Ray domain inspection, SMS inbox protection, ML Kit face detection, LiteRT deepfake inference, and shareable Warning Card rendering all execute offline on your phone's processor.</p>
-        <p>Because <span class="mono">android.permission.INTERNET</span> is explicitly removed in release builds, Salag cannot transmit your SMS messages, phone numbers, contacts, screen frames, photos, or scan history to any remote server.</p>
-        <p>This website also uses <strong>zero cookies</strong>, zero advertising pixels, and zero analytics trackers.</p>
+        <h2>2. Offline-First Architecture &amp; Scoped Network Use</h2>
+        <p>Guardia is built so every core protection works offline without an internet connection:</p>
+        <ul>
+          <li><strong>Rules v2.1.0 Text Scanner &amp; Link X-Ray</strong> (24 weighted rules, 110 official allowlisted domains, 75 brand entries, offline DGA gibberish burner-domain detection, gambling/scatter/RFID/eTravel/OLA/wrong-send AFASA traps, and IMSI-catcher spoofed-thread warning guidance) execute locally on-device.</li>
+          <li><strong>Web Guard (On-Device Website &amp; URL Blocker)</strong> uses an Android <span class="mono">VpnService</span> local DNS-only sinkhole (<span class="mono">10.111.222.2/32</span>) with <strong>zero remote VPN server</strong>, zero traffic logging, and zero browsing data uploaded. Non-DNS traffic never enters the TUN interface.</li>
+          <li><strong>Protected Default SMS Inbox</strong> (<span class="mono">ROLE_SMS</span>) scans incoming SMS messages strictly on-device.</li>
+          <li><strong>Live Video Call Deepfake Guard</strong> runs bundled Google ML Kit Face Detection (<span class="mono">16.1.7</span>) and local LiteRT FP16 inference locally in memory.</li>
+          <li><strong>Offline CallBlock v2</strong> (<span class="mono">ROLE_CALL_SCREENING</span>) screens incoming calls locally in &lt;1 ms with prefix/wildcard rules, High-Risk Scam Country Codes, offline PH carrier/landline/hotline lookup, and zero <span class="mono">READ_CALL_LOG</span> access.</li>
+        </ul>
+        <p>In v1.2.0, <span class="mono">android.permission.INTERNET</span> is declared <strong>strictly</strong> to support two optional, user-initiated AI features described in Section 4 below: downloading open-weights <span class="mono">.litertlm</span> models from Hugging Face, and sending opt-in BYOK Cloud Gemini requests directly to Google. If you never download a model or enable Cloud Gemini, Guardia makes zero network requests.</p>
+        <p>This companion website uses <strong>zero cookies</strong>, zero advertising pixels, and zero analytics scripts.</p>
       </article>
 
       <article class="doc-card">
-        <h2>3. Android Permissions &amp; On-Device Use</h2>
-        <p>Salag only accesses sensitive Android permissions after showing a prominent in-app explanation and receiving your explicit opt-in. Declining optional permissions never blocks you from using the Check scanner, Link X-Ray, Emergency Rescue Kit, or Learn guides.</p>
+        <h2>3. Android Permissions &amp; Exact On-Device Purpose</h2>
+        <p>Guardia requests sensitive Android roles and permissions only after showing a prominent in-app disclosure and receiving your explicit opt-in. Declining optional roles never blocks you from using Scam Check, Link X-Ray, Emergency Rescue Kit, or Learn guides.</p>
 
         <div class="table-wrap" style="margin-top:16px;">
           <table class="spec-table">
             <thead>
               <tr>
-                <th>Permission</th>
+                <th>Permission / Role</th>
                 <th>When Requested</th>
-                <th>Exact On-Device Purpose</th>
+                <th>Exact Purpose &amp; Boundary</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td><span class="mono">READ_SMS</span><br/><span class="mono">RECEIVE_SMS</span><br/><span class="mono">SEND_SMS</span><br/><span class="mono">RECEIVE_MMS</span></td>
-                <td>Only when you explicitly set Salag as your <strong>Default SMS App</strong> (<span class="mono">ROLE_SMS</span>) after prominent disclosure.</td>
-                <td>Displays your local SMS conversations, lets you send, select, mark as read, and delete messages (individually or in bulk), and scans incoming SMS messages locally to warn you about scams. If you switch your Default SMS App to another app, Salag immediately stops accessing SMS permissions.</td>
+                <td><span class="mono">ROLE_SMS</span><br/><span class="mono">READ_SMS</span><br/><span class="mono">RECEIVE_SMS</span><br/><span class="mono">SEND_SMS</span><br/><span class="mono">RECEIVE_MMS</span></td>
+                <td>Only if you explicitly set Guardia as your optional <strong>Default SMS App</strong> after prominent disclosure.</td>
+                <td>Displays your local SMS conversations, supports two-way texting, bulk select/delete/mark-read, safe 1-tap Copy OTP (only on clean texts), and instant local offline scam alerts. Switching your Default SMS App to another app immediately revokes Guardia&rsquo;s SMS access. SMS messages never leave your device.</td>
+              </tr>
+              <tr>
+                <td><span class="mono">INTERNET</span></td>
+                <td>Declared in manifest for optional AI features only.</td>
+                <td>Used strictly when you explicitly tap to download an optional on-device <span class="mono">.litertlm</span> model from Hugging Face (<span class="mono">huggingface.co</span>) or when you explicitly enable and submit a prompt/screenshot to optional BYOK Cloud Gemini (<span class="mono">generativelanguage.googleapis.com</span>). Never used for SMS, CallBlock, Deepfake Guard, ads, or analytics.</td>
+              </tr>
+              <tr>
+                <td><span class="mono">ROLE_CALL_SCREENING</span><br/>(<span class="mono">CallScreeningService</span>)</td>
+                <td>Only if you explicitly enable optional <strong>Offline CallBlock v2</strong> in the Calls tab.</td>
+                <td>Receives the currently ringing incoming number from Android and screens it locally in &lt;1 ms against your local Blocklist, Prefix/Wildcard rules (<span class="mono">0917555*</span>, <span class="mono">+855*</span>), Approved List (always overrides), 1-tap High-Risk Scam Country Codes (<span class="mono">+855</span>, <span class="mono">+95</span>, <span class="mono">+856</span>, <span class="mono">+234</span>, <span class="mono">+881/+882</span>), Smart Block rules, and offline PH carrier/landline/hotline lookup — with 1-tap Clear Blocked Log and <strong>zero <span class="mono">READ_CALL_LOG</span> permission</strong> requested or declared.</td>
               </tr>
               <tr>
                 <td><span class="mono">READ_CONTACTS</span> (Optional)</td>
-                <td>Optional during Default SMS setup.</td>
-                <td>Matches phone numbers to saved contact names inside your Messages inbox, notifications, and New Message compose screen strictly on-device. All SMS features work if denied.</td>
+                <td>Optional during Default SMS or CallBlock setup.</td>
+                <td>Matches phone numbers to saved contact names inside Messages, notifications, compose, and local CallBlock checks strictly on-device. Never transmitted off-device.</td>
+              </tr>
+              <tr>
+                <td><span class="mono">BIND_VPN_SERVICE</span><br/>(<span class="mono">GuardiaWebGuardVpnService</span>)<br/><span class="mono">FOREGROUND_SERVICE_SPECIAL_USE</span></td>
+                <td>Only if you explicitly turn on optional <strong>Web Guard</strong> after reading the prominent in-app privacy disclosure and approving Android&rsquo;s system VPN prompt.</td>
+                <td>Routes <strong>only</strong> local DNS queries to an on-device virtual DNS sinkhole (<span class="mono">10.111.222.2/32</span>) to block custom domains (<span class="mono">*.domain</span>), Illegal Gambling &amp; Scatter sites, Scam/DGA burner domains (110 official PH domains exempt), and Focus/Distraction packs. Non-DNS traffic never enters the TUN. Operates with <strong>zero remote VPN server</strong>, zero traffic logging, zero uploaded browsing history, zero ad manipulation, and an ongoing foreground notification with 1-tap Stop.</td>
               </tr>
               <tr>
                 <td><span class="mono">FOREGROUND_SERVICE</span><br/><span class="mono">FOREGROUND_SERVICE_MEDIA_PROJECTION</span></td>
-                <td>Only when you tap <strong>Start Call Guard</strong> and approve Android's system screen-capture prompt.</td>
-                <td>Analyzes downscaled frames in memory on-device using bundled ML Kit Face Detection and a local LiteRT FP16 model to spot deepfake indicators during video calls. Stops immediately when you tap Stop. Never records video and never uploads frames.</td>
+                <td>Only when you tap <strong>Start Deepfake Guard</strong> and approve Android&rsquo;s system screen-capture prompt.</td>
+                <td>Analyzes downscaled frames in memory on-device using bundled ML Kit Face Detection (<span class="mono">16.1.7</span>) and local LiteRT FP16 inference during video calls. Stops immediately when you tap Stop. Never records audio or video and never uploads frames.</td>
               </tr>
               <tr>
                 <td><span class="mono">SYSTEM_ALERT_WINDOW</span> (Optional)</td>
                 <td>Only if you opt in to the floating HUD pill.</td>
-                <td>Displays a compact, draggable status pill over your active video call app while Video Call Guard is running. Video Call Guard still works via the foreground notification if declined.</td>
+                <td>Displays a compact draggable status pill over your active video call app while Deepfake Guard is running. Deepfake Guard works via foreground notification even if declined.</td>
               </tr>
               <tr>
                 <td><span class="mono">POST_NOTIFICATIONS</span></td>
-                <td>Android 13+ alerts.</td>
-                <td>Shows instant local scam SMS warnings and the mandatory ongoing indicator while Video Call Guard is active.</td>
-              </tr>
-              <tr>
-                <td><span class="mono">ACCESS_NETWORK_STATE</span> (Transitive)</td>
-                <td>Merged transitively by bundled ML Kit Face Detection.</td>
-                <td>Not actively used by Salag and grants zero network access because <span class="mono">INTERNET</span> is stripped from release builds.</td>
+                <td>Android 13+ local alerts.</td>
+                <td>Displays instant offline scam SMS alerts, active Web Guard &amp; Deepfake Guard ongoing status indicators (each with 1-tap Stop), and local download progress if you download an optional on-device AI brain.</td>
               </tr>
             </tbody>
           </table>
         </div>
+
+        <div class="doc-callout">
+          <strong>Explicitly NOT Declared:</strong> Guardia does <strong>not</strong> declare <span class="mono">READ_CALL_LOG</span>, <span class="mono">AD_ID</span>, <span class="mono">ACCESS_FINE_LOCATION</span>, <span class="mono">ACCESS_COARSE_LOCATION</span>, <span class="mono">CAMERA</span>, <span class="mono">RECORD_AUDIO</span>, or <span class="mono">BIND_ACCESSIBILITY_SERVICE</span> (<span class="mono">AccessibilityService</span> is never used).
+        </div>
+      </article>
+
+      <article id="ai-disclosure" class="doc-card">
+        <h2>4. Optional AI Brains (Hugging Face) &amp; Opt-In BYOK Cloud Gemini</h2>
+        <p>Guardia offers two optional AI tiers in addition to its 100% offline core engine. Both are disabled until you actively choose to set them up:</p>
+        <h3>A. Optional On-Device AI Models via Hugging Face (<span class="mono">huggingface.co</span>)</h3>
+        <ul>
+          <li>You may optionally download open-weights <span class="mono">.litertlm</span> models (such as Qwen 2.5 1.5B, Gemma 3 1B, or Gemma 4 E2B / E4B Vision) hosted on Hugging Face using <span class="mono">litertlm-android:0.21.0</span> (<span class="mono">litert-ynnpack:2.5.0</span>, 16 KB ELF aligned).</li>
+          <li>During download, your device connects directly to <span class="mono">huggingface.co</span> (and if you download a gated model such as Gemma, optionally sends your own user-provided Hugging Face access token directly to Hugging Face over HTTPS). Hugging Face&rsquo;s standard server logs and privacy policy govern the file download itself.</li>
+          <li>Once downloaded to app-private storage, all chat prompts, pasted messages, and attached screenshots are processed <strong>100% offline on your device</strong>. Nothing is transmitted during inference.</li>
+        </ul>
+
+        <h3>B. Optional Opt-In BYOK Cloud Gemini (<span class="mono">generativelanguage.googleapis.com</span>)</h3>
+        <ul>
+          <li>If you choose to bring your own Google Gemini API key and turn on the explicit cloud consent toggle inside Settings, Guardia transmits <strong>only</strong> the text prompt (<em>Messages</em>) and/or optional attached chat screenshot (<em>Photos</em>) that you manually submit in AI chat directly over HTTPS (encrypted in transit) to Google&rsquo;s Gemini API (<span class="mono">generativelanguage.googleapis.com</span>).</li>
+          <li>Your saved API key and optional Hugging Face token are stored locally on your device only, never sent to any Guardia server, and can be cleared anytime.</li>
+          <li>Requests sent to Google&rsquo;s Gemini API are processed under Google&rsquo;s Gemini API terms and privacy policy associated with your API key. Guardia never automatically forwards your SMS inbox, contacts, CallBlock numbers, or live Video Call Deepfake frames to Cloud Gemini.</li>
+        </ul>
+
+        <h3>C. In-App AI Feedback (Flag AI) &amp; 1-Tap Report Scam</h3>
+        <p>Every generative On-Device or Cloud AI chat response includes a Play-compliant in-app <strong>Flag AI</strong> feedback control with optional user-initiated email handoff (in accordance with Google Play&rsquo;s AI-Generated Content policy) so you can mark inaccurate or unsafe outputs locally without silently uploading private conversations. Flagged scam verdicts also surface a 1-tap <strong>Report Scam</strong> sheet that lets you copy a redacted summary or open your dialer to CICC (<span class="mono">1326</span>) or NTC (<span class="mono">1682</span>) only when you explicitly tap.</p>
       </article>
 
       <article class="doc-card">
-        <h2>4. Video Call Guard &amp; Photo Deepfake Scans</h2>
-        <p>When you run Video Call Guard or scan a photo/screenshot:</p>
+        <h2>5. Video Call Deepfake Guard &amp; Photo Scans</h2>
+        <p>When you run Live Video Call Deepfake Guard or scan a photo/screenshot:</p>
         <ul>
-          <li>Face detection (bundled Google ML Kit Face Detection) and deepfake probability scoring (on-device LiteRT) run strictly locally on your device CPU.</li>
-          <li>Salag does <strong>not</strong> extract or store biometric face templates, does <strong>not</strong> identify people, and does <strong>not</strong> record audio or video streams.</li>
-          <li>To show you which region of the frame was analyzed inside your private Unified History, Salag stores a single downscaled JPEG snapshot inside Android app-private storage (<span class="mono">files/call_guard_previews/</span>). You can delete individual entries or wipe all previews anytime.</li>
+          <li>Bundled Google ML Kit Face Detection (<span class="mono">16.1.7</span>) and local LiteRT FP16 deepfake scoring run strictly on your device CPU/accelerator.</li>
+          <li>Guardia does <strong>not</strong> extract or store biometric face templates, does <strong>not</strong> identify individuals, and does <strong>not</strong> record audio or video streams.</li>
+          <li>To show which face region was analyzed inside your private History, Guardia saves a single downscaled JPEG snapshot in Android app-private storage (<span class="mono">files/call_guard_previews/</span>). You can delete individual entries or wipe all previews anytime.</li>
+        </ul>
+      </article>
+
+      <article id="web-guard-disclosure" class="doc-card">
+        <h2>6. Web Guard (Local DNS-Only <span class="mono">VpnService</span> Website Blocker)</h2>
+        <p>Guardia&rsquo;s optional <strong>Web Guard</strong> feature (accessible from a Home Screen shortcut) uses Android&rsquo;s <span class="mono">VpnService</span> (<span class="mono">GuardiaWebGuardVpnService</span>) and <span class="mono">FOREGROUND_SERVICE_SPECIAL_USE</span> solely to provide local on-device website and URL blocking:</p>
+        <ul>
+          <li><strong>Local DNS-Only Sinkhole (<span class="mono">10.111.222.2/32</span>):</strong> Web Guard routes <em>only</em> DNS lookup packets to a local loopback sinkhole on your device. Regular HTTP/HTTPS/app traffic never enters the TUN interface and flows directly over your existing Wi-Fi or mobile data connection.</li>
+          <li><strong>Zero Remote VPN Server &amp; Zero Data Collection:</strong> Guardia operates no remote VPN servers, performs no remote traffic inspection, logs no browsing history to any server, and never redirects, injects, or manipulates ads in other apps.</li>
+          <li><strong>Explicit Consent &amp; Transparent Control:</strong> Before Web Guard starts for the first time, Guardia displays a prominent in-app privacy disclosure prior to Android&rsquo;s system VPN consent prompt. While active, Android displays a persistent foreground notification with a <strong>1-tap Stop</strong> action.</li>
+          <li><strong>Local-Only Rules &amp; Blocked Log:</strong> Your custom blocked domains (<span class="mono">*.domain</span>), Allowlist (exceptions), enabled packs (Illegal Gambling &amp; Scatter, Scam &amp; Burner DGA/TLD Shield with 110 official PH domains exempt, Focus/Distraction Pack), optional 30-second Anti-Impulse Focus Lock setting, and local Blocked Log remain strictly in Android app-private storage and can be cleared in 1 tap anytime.</li>
         </ul>
       </article>
 
       <article class="doc-card">
-        <h2>5. On-Device Storage, Retention &amp; Deletion</h2>
-        <p>All app settings, text scan history (capped locally to the 150 most recent checks), and Call Guard scan summaries are stored exclusively in Android app-private storage with <span class="mono">android:allowBackup="false"</span>.</p>
-        <p>You stay in complete control of your local data:</p>
-        <ul>
-          <li>Delete individual scans, or multi-select and bulk-delete scans, from the <strong>History</strong> screen.</li>
-          <li>Wipe all saved scans and local face-scan preview snapshots immediately via <strong>Settings &rarr; Clear Scan History</strong>.</li>
-          <li>Uninstalling Salag permanently deletes all app-private files from your device.</li>
-        </ul>
-        <p>See our dedicated <a href="/delete-data">Data Deletion page</a> for step-by-step instructions.</p>
+        <h2>7. Local Storage, Backup Blocking &amp; Data Deletion</h2>
+        <p>All app settings, text scan history (capped locally to 150 checks), AI chat history, optional downloaded <span class="mono">.litertlm</span> models, local CallBlock lists, Web Guard blocklists/Allowlist/local Blocked Log, and Deepfake preview thumbnails are stored exclusively in Android app-private storage.</p>
+        <p>Guardia sets <span class="mono">android:allowBackup="false"</span> and ships <span class="mono">data_extraction_rules.xml</span> explicitly excluding app data from both Google Drive cloud backup and Android 12+ device-to-device (D2D) transfer.</p>
+        <p>You can delete scan history, AI chats, downloaded <span class="mono">.litertlm</span> brains, saved API keys/HF tokens, Web Guard logs/lists, or CallBlock lists directly inside Guardia, or clear all local data instantly via Android App Storage or uninstalling. See our step-by-step <a href="/delete-data">Data Deletion Guide</a>.</p>
       </article>
 
       <article class="doc-card">
-        <h2>6. Zero-PII Shareable Warning Cards</h2>
-        <p>When you generate a Warning Card image to warn family members in group chats, Salag strips raw message text, sender phone numbers, and contact names before rendering the PNG locally and handing it to Android's share sheet via a scoped <span class="mono">FileProvider</span>.</p>
+        <h2>8. Zero-PII Shareable Warning Cards</h2>
+        <p>When you generate a Warning Card image to alert family members in group chats, Guardia strips raw message bodies, sender phone numbers, and saved contact names before rendering the PNG locally and passing it to Android&rsquo;s share sheet through a scoped <span class="mono">FileProvider</span>.</p>
       </article>
 
       <article class="doc-card">
-        <h2>7. External Links &amp; User-Initiated Actions</h2>
-        <p>Salag contains optional buttons that open your device's external browser, Google Play Store app, email app, or phone dialer — such as checking for app updates on Google Play, checking a suspicious domain on VirusTotal, opening an official Philippine agency website, visiting GitHub, emailing support, or dialing an official hotline (like CICC 1326). These external apps open only when you explicitly tap a link and are governed by their own privacy policies.</p>
+        <h2>9. External Links &amp; User-Initiated Actions</h2>
+        <p>Guardia provides optional buttons that open external apps only when you tap them — such as checking for updates on Google Play, inspecting a suspicious domain on VirusTotal, visiting official Philippine agency websites, opening GitHub, sending optional Flag AI email feedback, or dialing emergency hotlines (like CICC <span class="mono">1326</span>, NTC <span class="mono">1682</span>, PNP-ACG, NBI Cybercrime, GCash <span class="mono">2882</span>, and Maya via the Report Scam sheet or 10-scenario Emergency Rescue Kit). Those external services are governed by their own privacy policies.</p>
       </article>
 
       <article class="doc-card">
-        <h2>8. Children's Privacy</h2>
-        <p>Salag does not knowingly collect, transmit, or store personal data from anyone of any age, including children under 13, because the app has no accounts, no remote servers, and zero internet permission.</p>
+        <h2>10. Children&rsquo;s Privacy</h2>
+        <p>Guardia does not knowingly collect personal data from children under 13 (or the applicable age of consent in your jurisdiction). Guardia requires no accounts and operates no remote backend servers.</p>
       </article>
 
       <article class="doc-card">
-        <h2>9. Policy Updates &amp; Contact</h2>
-        <p>We may update this Privacy Policy if Salag adds new offline capabilities or regulatory disclosures. The updated effective date will always appear at the top of this page and inside the app under <strong>Settings &rarr; Privacy Policy</strong>.</p>
-        <p><strong>Developer Contact:</strong> Raphael Dale Ogbac<br/>
+        <h2>11. Policy Updates &amp; Contact</h2>
+        <p>We update this Privacy Policy whenever Guardia adds new capabilities or regulatory disclosures. The effective date always appears at the top of this page and inside the app under <strong>Settings &rarr; Privacy Policy</strong>.</p>
+        <p><strong>Developer:</strong> Raphael Dale Ogbac<br/>
         <strong>Email:</strong> <a href="mailto:infotech.dale03@gmail.com">infotech.dale03@gmail.com</a><br/>
+        <strong>Portfolio:</strong> <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">b0urbonn.github.io</a><br/>
         <strong>Source Code:</strong> <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">github.com/b0urbonn/salag</a></p>
       </article>
     </section>
@@ -189,8 +251,8 @@
   <footer class="site-footer">
     <div class="container">
       <div class="footer-bottom" style="border-top:0;padding-top:0;">
-        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> · <a href="/">Home</a> · <a href="/terms">Terms</a> · <a href="/support">Support</a> · <a href="/delete-data">Data Deletion</a></span>
-        <span class="mono" style="font-size:12px;">ph.pixel6.hinto_muna · infotech.dale03@gmail.com</span>
+        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> &middot; <a href="mailto:infotech.dale03@gmail.com">infotech.dale03@gmail.com</a> &middot; <a href="https://www.facebook.com/deyllee" target="_blank" rel="noopener noreferrer">Facebook</a> &middot; MIT Open Source</span>
+        <span class="mono" style="font-size:12px;">Package: ph.pixel6.hinto_muna &middot; Zero Cookies</span>
       </div>
     </div>
   </footer>

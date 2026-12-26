@@ -3,10 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Changelog — Salag</title>
-  <meta name="description" content="Release notes for Salag (ph.pixel6.hinto_muna): v1.1.0 bulk SMS management, offline .apk scam detection, Play Store update check, and more." />
-  <meta name="theme-color" content="#0C7762" />
-  <link rel="icon" type="image/svg+xml" href="/assets/brand/salag_squircle.svg" />
+  <title>Changelog — Guardia</title>
+  <meta name="description" content="Release notes for Guardia (formerly Salag, ph.pixel6.hinto_muna): v1.2.0 Guardia rebrand, Web Guard local DNS URL blocker, Rules v2.1.0, 10 Emergency Rescue scenarios, 20 Playbooks &amp; 34 Spotter drills, optional LiteRT-LM &amp; BYOK Gemini AI, and Offline CallBlock v2." />
+  <meta name="theme-color" content="#F6F5F2" />
+  <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
+  <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://salag.vercel.app/changelog" />
+  <meta property="og:title" content="Changelog — Guardia" />
+  <meta property="og:description" content="Release notes for Guardia v1.2.0 (Build 12) and earlier releases." />
+  <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
   <link rel="canonical" href="https://salag.vercel.app/changelog" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -18,9 +24,10 @@
 
   <header class="site-header">
     <div class="nav-shell">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="32" height="32" /><span>Salag</span></a>
+      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.2</span></a>
       <nav class="nav-links" aria-label="Primary navigation">
         <a class="nav-link" href="/">Home</a>
+        <a class="nav-link" href="/testers">Closed Beta</a>
         <a class="nav-link" href="/changelog" aria-current="page">Changelog</a>
         <a class="nav-link" href="/privacy">Privacy</a>
         <a class="nav-link" href="/support">Support</a>
@@ -37,19 +44,21 @@
   <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
   <aside id="mobile-drawer" class="mobile-drawer" aria-label="Mobile menu" aria-hidden="true">
     <div class="drawer-header">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="28" height="28" /><span>Salag</span></a>
+      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="28" height="28" /><span>Guardia</span></a>
       <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="Close menu">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
       </button>
     </div>
-    <nav class="drawer-nav">
+    <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
-      <a href="/changelog" aria-current="page">Changelog</a>
+      <a href="/testers">Join Closed Beta (PH)</a>
+      <a href="/changelog" aria-current="page">Changelog (v1.2.0)</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/terms">Terms &amp; Conditions</a>
       <a href="/support">Support &amp; Hotlines</a>
       <a href="/accessibility">Accessibility</a>
       <a href="/delete-data">Data Deletion</a>
+      <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">Source on GitHub &nearr;</a>
     </nav>
     <div class="drawer-footer">Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">Raphael Dale Ogbac</a>.</div>
   </aside>
@@ -58,14 +67,43 @@
     <section class="doc-hero">
       <div class="container-narrow">
         <span class="eyebrow">Changelog</span>
-        <h1>What's new in Salag.</h1>
-        <p class="lead">Every release stays 100% offline with zero <span class="mono">INTERNET</span> permission. The same notes are available inside the app under <strong>Settings &rarr; Changelog</strong>.</p>
+        <h1>What&rsquo;s new in Guardia.</h1>
+        <p class="lead">Every release keeps core protections 100% offline with zero accounts and zero ads. The same release notes are viewable inside the app under <strong>Settings &rarr; Changelog</strong>.</p>
       </div>
     </section>
 
     <section class="container-narrow doc-body">
       <article class="doc-card card-tint">
-        <h2>v1.1.0 <span class="mono" style="font-size:13px;">· December 24, 2026 · Latest</span></h2>
+        <h2>v1.2.0 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Latest &mdash; Guardia (Build 12)</span></h2>
+        <p><strong>Guardia Carbon Minimal Rebrand, NEW Web Guard Local URL Blocker, Rules v2.1.0, 10 Rescue Kits, 20 Playbooks &amp; 34 Spotter Drills, Polished AI, and Offline CallBlock v2</strong></p>
+        <ul>
+          <li><strong>Rebrand &amp; 5-Tab Redesign:</strong> Salag is now <strong>Guardia</strong> with the Carbon Minimal Black &amp; White + Crimson Guard Dog identity, a cleaner 5-tab navigation shell (<span class="mono">Home</span>, <span class="mono">Scam Check</span>, <span class="mono">Deepfake</span>, <span class="mono">SMS</span>, <span class="mono">Calls</span>), and a direct <strong>Web Guard</strong> shortcut on the Home screen.</li>
+          <li><strong>NEW &mdash; Web Guard (On-Device Website &amp; URL Blocker):</strong> Local Android <span class="mono">VpnService</span> DNS-only sinkhole (<span class="mono">GuardiaWebGuardVpnService</span> routing ONLY DNS queries to <span class="mono">10.111.222.2/32</span>) directly from a Home Screen shortcut:
+            <ul>
+              <li>Block <strong>custom domains &amp; subdomains</strong> (<span class="mono">*.domain</span>) plus an <strong>Allowlist (Exceptions)</strong> for trusted sites.</li>
+              <li>Built-in 1-tap packs: <strong>Illegal Gambling &amp; Scatter Pack</strong>, <strong>Scam &amp; Burner DGA/TLD Domain Shield</strong> (all <strong>110 official PH domains</strong> always exempt), and <strong>Focus / Distraction Pack</strong> (Facebook, TikTok, Instagram, X/Twitter, Reddit, YouTube).</li>
+              <li>Optional <strong>30-second Anti-Impulse Focus Lock</strong> cooldown before turning off or unblocking, a local <strong>Blocked Log</strong> with 1-tap Clear, and an honest <strong>Chrome Secure DNS (DoH) Tip</strong>.</li>
+              <li><strong>Privacy-First Architecture:</strong> Zero remote VPN server, zero traffic logging, zero browsing data uploaded, zero <span class="mono">AccessibilityService</span>, prominent in-app privacy disclosure before first VPN start, and an ongoing foreground notification (<span class="mono">FOREGROUND_SERVICE_SPECIAL_USE</span>) with 1-tap Stop.</li>
+            </ul>
+          </li>
+          <li><strong>Expanded Emergency Rescue Kit (4 &rarr; 10 PH Panic Scenarios):</strong> Now covers 10 real Philippine emergencies — Clicked Link, Shared OTP, Sent Money, Installed APK, <strong>Gave Remote Access (AnyDesk/TeamViewer/Screen-Share)</strong>, <strong>Shared Valid ID/Selfie/KYC</strong>, <strong>Facebook/Messenger Hacked</strong>, <strong>OLA Debt-Shaming / Sextortion</strong>, <strong>Received &ldquo;Wrong Send&rdquo; GCash/Bank Money (AFASA RA 12010)</strong>, and <strong>Crypto Wallet Drained / Seed Phrase Compromised</strong> — with quick-dial hotlines expanded to include <strong>NTC <span class="mono">1682</span></strong> and <strong>NBI Cybercrime</strong> alongside CICC <span class="mono">1326</span>, PNP-ACG, GCash <span class="mono">2882</span>, and Maya.</li>
+          <li><strong>Expanded Learn Hub &amp; Scam Spotter:</strong> Upgraded Learn Hub to <strong>20 PH Scam Playbooks</strong> (adding IMSI-Catcher Spoofed Threads, AnyDesk Bank Traps, Crypto Drainers, AI Deepfake Calls, FB Marketplace Fake Buyer/Rider, and Fake eTravel/DFA Portals — all with 1-tap sample scans), <strong>7 Golden Rules</strong>, and <strong>43 Verified Official PH Institutions</strong>. Upgraded Scam Spotter to <strong>34 realistic 2026 Real-vs-Scam drills</strong> with a <strong>Round Length Picker (<span class="mono">10 / 15 / All</span>)</strong> and <strong>Missed Questions Review</strong> on the results summary.</li>
+          <li><strong>Rules v2.1.0 Expansion:</strong> Upgraded offline scam heuristics to <strong>24 weighted rules</strong>, <strong>110 official allowlisted domains</strong>, and <strong>75 brand entries</strong> (adding Easytrip, Autosweep, MMDA, eTravel, DFA, PhilSys, PAGCOR + everyday safe allowlist), adding:
+            <ul>
+              <li><strong>Illegal Online Gambling / Scatter / JILI / E-Sabong SMS Spam</strong> (<span class="mono">online_gambling_spam</span>, triggers immediately whenever paired with a link or gambling burner domain).</li>
+              <li><strong>Random / Gibberish Burner Domain Detection</strong> (<span class="mono">dga_gibberish_domain</span>, offline DGA heuristics catching <span class="mono">h92hk2hek.com</span>-style random alphanumeric hostnames on any TLD including <span class="mono">.com</span>/<span class="mono">.net</span> without false-flagging legit sites).</li>
+              <li><strong>Easytrip &amp; Autosweep RFID + Fake eTravel/DFA Smishing</strong>, <strong>Predatory OLA Cash-Loan Blasts &amp; Debt-Shaming Harassment</strong>, <strong>GCash/Bank &ldquo;Wrong Send&rdquo; Refund &amp; Money-Mule Recruitment Traps (AFASA RA 12010)</strong>, and <strong>Unverified Promo/Action Links</strong> + <strong>IMSI-catcher spoofed-thread warning guidance</strong>.</li>
+            </ul>
+          </li>
+          <li><strong>Unified Scam Check &amp; AI Chat Polish:</strong> Clean structured Markdown rendering (headings, bold emphasis, bullet lists, inline defanged domains — zero raw asterisks), context-smart <strong>Full Breakdown</strong> link to Link X-Ray/Warning Cards, 1-tap <strong>Report Scam</strong> sheet (CICC <span class="mono">1326</span>, NTC <span class="mono">1682</span>, copy redacted summary) on flagged scams, and Play-compliant in-app <strong>Flag AI</strong> feedback + email handoff on generative On-Device/Cloud AI replies.</li>
+          <li><strong>Guardia AI Engine (3-Tier Privacy):</strong> Optional user-initiated on-device <span class="mono">.litertlm</span> brains downloaded from Hugging Face (Qwen 2.5 1.5B, Gemma 3 1B, Gemma 4 E2B / E4B Vision) running on <span class="mono">litertlm-android:0.21.0</span> (<span class="mono">litert-ynnpack:2.5.0</span>, 16 KB ELF aligned) plus optional opt-in BYOK Cloud Gemini using your own API key and explicit consent toggle.</li>
+          <li><strong>Offline CallBlock v2 (<span class="mono">ROLE_CALL_SCREENING</span>):</strong> Screens incoming calls locally in &lt;1 ms with Blocklist, <strong>Prefix/Wildcard blocking</strong> (<span class="mono">0917555*</span>, <span class="mono">+855*</span>), Approved List (always overrides), 1-tap <strong>High-Risk Scam Country Codes</strong> Smart Block (<span class="mono">+855</span>, <span class="mono">+95</span>, <span class="mono">+856</span>, <span class="mono">+234</span>, <span class="mono">+881/+882</span>), smarter offline PH caller lookup (Globe/TM, Smart/TNT, Sun, DITO carriers, <span class="mono">02</span>/provincial landlines, verified PH hotlines &amp; scam country warnings), and 1-tap Clear Blocked Log — with <strong>zero <span class="mono">READ_CALL_LOG</span> permission</strong> and zero fake logs.</li>
+          <li><strong>Hardened Privacy &amp; Native Stack:</strong> Scoped <span class="mono">INTERNET</span> strictly to optional AI model downloads and opt-in BYOK Cloud Gemini; reinforced <span class="mono">android:allowBackup="false"</span> with <span class="mono">data_extraction_rules.xml</span> disabling both Google Drive cloud backup and Android 12+ device-to-device transfer; upgraded bundled ML Kit Face Detection to <span class="mono">16.1.7</span>.</li>
+        </ul>
+      </article>
+
+      <article class="doc-card">
+        <h2>v1.1.0 <span class="mono" style="font-size:13px;">&middot; December 24, 2026 &middot; Released as Salag</span></h2>
         <p><strong>Bulk SMS Management, .apk Protection &amp; Speed Upgrades</strong></p>
         <ul>
           <li><strong>New:</strong> Messages multi-select, Select All, bulk Delete, and bulk Mark Read — in the inbox and inside chat threads.</li>
@@ -73,12 +111,12 @@
           <li><strong>Security:</strong> Offline detection of malicious <span class="mono">.apk</span> installer links and Accessibility sideloading traps (Rules v1.1.0), including live SMS alerts.</li>
           <li><strong>New:</strong> Unified History multi-select &amp; bulk delete (including local face-scan previews), in-app Changelog, and a <em>Check for Updates</em> shortcut that opens Google Play.</li>
           <li><strong>Improved:</strong> SMS and contact loading moved off the UI thread, cached scam analysis, and smoother History scrolling.</li>
-          <li><strong>Fixed:</strong> +63 / 09xx conversations now merge into one thread, Call Guard floating pill opens Call Guard directly, GoTyme <span class="mono">#468888</span> dialing, Directory copy icons, and the 5 Golden Rules heading.</li>
+          <li><strong>Fixed:</strong> +63 / 09xx conversations now merge into one thread, Call Guard floating pill opens Deepfake Guard directly, GoTyme <span class="mono">#468888</span> dialing, Directory copy icons, and the 5 Golden Rules heading.</li>
         </ul>
       </article>
 
       <article class="doc-card">
-        <h2>v1.0.0 <span class="mono" style="font-size:13px;">· December 23, 2026</span></h2>
+        <h2>v1.0.0 <span class="mono" style="font-size:13px;">&middot; December 23, 2026 &middot; Initial Release (as Salag)</span></h2>
         <p><strong>Initial offline release</strong></p>
         <ul>
           <li>Offline Philippine scam text checker with Link X-Ray and zero-PII Warning Cards.</li>
@@ -93,8 +131,8 @@
   <footer class="site-footer">
     <div class="container">
       <div class="footer-bottom" style="border-top:0;padding-top:0;">
-        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> · <a href="/">Home</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/support">Support</a></span>
-        <span class="mono" style="font-size:12px;">MIT License · ph.pixel6.hinto_muna</span>
+        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> &middot; <a href="mailto:infotech.dale03@gmail.com">infotech.dale03@gmail.com</a> &middot; <a href="https://www.facebook.com/deyllee" target="_blank" rel="noopener noreferrer">Facebook</a> &middot; MIT Open Source</span>
+        <span class="mono" style="font-size:12px;">Package: ph.pixel6.hinto_muna &middot; Zero Cookies</span>
       </div>
     </div>
   </footer>

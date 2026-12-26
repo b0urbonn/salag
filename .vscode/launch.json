@@ -2,15 +2,15 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Hinto Muna (Live Hot Reload)",
+      "name": "Salag (Live Hot Reload)",
       "request": "launch",
       "type": "dart",
       "program": "lib/main.dart",
       "env": {
         "JAVA_HOME": "/opt/homebrew/opt/openjdk@17",
-        "ANDROID_HOME": "/Users/b0urbon/Library/Android/sdk",
-        "ANDROID_SDK_ROOT": "/Users/b0urbon/Library/Android/sdk",
-        "GRADLE_USER_HOME": "/Users/b0urbon/.gradle-local"
+        "ANDROID_HOME": "${env:HOME}/Library/Android/sdk",
+        "ANDROID_SDK_ROOT": "${env:HOME}/Library/Android/sdk",
+        "GRADLE_USER_HOME": "${env:HOME}/.gradle-local"
       }
     }
   ]

@@ -3,18 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Salag — Offline Android SMS Shield &amp; Video Call Deepfake Guard</title>
-  <meta name="description" content="Deflect scams before they land. Open-source Android Default SMS shield, Philippine Link X-Ray, and on-device video-call deepfake guard with zero internet permission." />
-  <meta name="theme-color" content="#0C7762" />
-  <link rel="icon" type="image/svg+xml" href="/assets/brand/salag_squircle.svg" />
+  <title>Guardia — Offline-First Android Scam Shield, Web Guard, Deepfake Guard &amp; CallBlock</title>
+  <meta name="description" content="Stop scams before they land. Guardia (formerly Salag) is a free, open-source Android scam shield with Web Guard local DNS URL blocker, Rules v2.1.0 Link X-Ray, optional on-device LiteRT-LM AI, protected Default SMS inbox, live video-call deepfake guard, and offline CallBlock v2." />
+  <meta name="theme-color" content="#F6F5F2" />
+  <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
   <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
 
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://salag.vercel.app/" />
-  <meta property="og:title" content="Salag — Deflect scams before they land." />
-  <meta property="og:description" content="100% offline Android Default SMS app, Philippine scam checker with Link X-Ray, and live on-device video-call deepfake guard. Zero internet permission, zero ads." />
-  <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-salag.jpg" />
+  <meta property="og:title" content="Guardia — Stop scams before they land." />
+  <meta property="og:description" content="Offline-first Android scam shield with Web Guard local DNS URL blocker, Rules v2.1.0 Link X-Ray, optional on-device LiteRT-LM AI, protected Default SMS inbox, video-call deepfake guard, and offline CallBlock v2. Free &amp; MIT open source." />
+  <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Guardia — Stop scams before they land." />
+  <meta name="twitter:description" content="Offline-first Android scam shield, Web Guard local URL blocker, optional on-device AI, Default SMS protection, live video-call deepfake guard, and offline CallBlock." />
+  <meta name="twitter:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
   <link rel="canonical" href="https://salag.vercel.app/" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -28,12 +31,14 @@
   <header class="site-header">
     <div class="nav-shell">
       <a class="brand-link" href="/">
-        <img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="32" height="32" />
-        <span>Salag</span>
+        <img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia Guard Dog icon" width="32" height="32" />
+        <span>Guardia</span>
+        <span class="brand-ver">v1.2</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary navigation">
         <a class="nav-link" href="#features">Features</a>
+        <a class="nav-link" href="#ai-engine">AI Engine</a>
         <a class="nav-link" href="#closed-beta">Closed Beta</a>
         <a class="nav-link" href="/changelog">Changelog</a>
         <a class="nav-link" href="/privacy">Privacy</a>
@@ -60,8 +65,8 @@
   <aside id="mobile-drawer" class="mobile-drawer" aria-label="Mobile menu" aria-hidden="true">
     <div class="drawer-header">
       <a class="brand-link" href="/">
-        <img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="28" height="28" />
-        <span>Salag</span>
+        <img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="28" height="28" />
+        <span>Guardia</span>
       </a>
       <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="Close menu">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
@@ -69,8 +74,10 @@
     </div>
     <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/" aria-current="page">Home</a>
+      <a href="#features">Features</a>
+      <a href="#ai-engine">Guardia AI Engine</a>
       <a href="/testers">Join Closed Beta (PH)</a>
-      <a href="/changelog">Changelog (v1.1.0)</a>
+      <a href="/changelog">Changelog (v1.2.0)</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/terms">Terms &amp; Conditions</a>
       <a href="/support">Support &amp; Hotlines</a>
@@ -79,7 +86,7 @@
       <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">Source on GitHub &nearr;</a>
     </nav>
     <div class="drawer-footer">
-      Zero <span class="mono">INTERNET</span> permission · Built in the Philippines by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">Raphael Dale Ogbac</a>.
+      Offline-first core &middot; Optional on-device AI &middot; Built in the Philippines by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">Raphael Dale Ogbac</a>.
     </div>
   </aside>
 
@@ -90,149 +97,248 @@
         <div class="hero-grid">
           <div class="hero-copy reveal" data-delay="0">
             <span class="eyebrow">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-              <span>100% OFFLINE · ANDROID</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              <span>GUARDIA v1.2.0 &middot; OFFLINE-FIRST ANDROID</span>
             </span>
 
             <h1 class="display-title"
-              data-en="Deflect scams before they land."
+              data-en="Stop scams before they land."
               data-tl="Salagin ang scam bago mag-click, bago magbayad.">
-              Deflect scams before they land.
+              Stop scams before they land.
             </h1>
 
             <p class="hero-subline"
               data-en="Salagin ang scam bago mag-click, bago magbayad."
-              data-tl="Deflect scams before they land — 100% offline sa phone mo.">
+              data-tl="Stop scams before they land — offline-first sa Android phone mo.">
               Salagin ang scam bago mag-click, bago magbayad.
             </p>
 
             <p class="lead"
-              data-en="Salag is a free, open-source Android Default SMS shield, Philippine scam text checker with Link X-Ray, and live on-device video-call deepfake guard. Built with zero INTERNET permission, no accounts, and no ads."
-              data-tl="Ang Salag ay libre at open-source na Default SMS app, Philippine scam text checker na may Link X-Ray, at live video-call deepfake guard. Gumagana nang 100% offline — walang internet permission, walang account, at walang ads.">
-              Salag is a free, open-source Android Default SMS shield, Philippine scam text checker with Link X-Ray, and live on-device video-call deepfake guard. Built with zero INTERNET permission, no accounts, and no ads.
+              data-en="Guardia (formerly Salag) is a free, open-source Android scam shield combining Web Guard on-device URL blocking, Rules v2.1.0 text &amp; Link X-Ray analysis, protected Default SMS inbox, live video-call deepfake guard, offline CallBlock v2, and optional on-device AI. Zero accounts, zero ads, zero Guardia servers."
+              data-tl="Ang Guardia (dating Salag) ay libre at open-source na Android scam shield na may Web Guard on-device website blocker, Rules v2.1.0 text &amp; Link X-Ray scanner, protected Default SMS inbox, live video-call deepfake guard, offline CallBlock v2, at opsyonal na on-device AI. Walang account, walang ads, walang Guardia server.">
+              Guardia (formerly Salag) is a free, open-source Android scam shield combining Web Guard on-device URL blocking, Rules v2.1.0 text &amp; Link X-Ray analysis, protected Default SMS inbox, live video-call deepfake guard, offline CallBlock v2, and optional on-device AI. Zero accounts, zero ads, zero Guardia servers.
             </p>
 
             <div class="hero-cta-row">
               <a class="btn btn-primary" href="https://groups.google.com/g/salag-testers" target="_blank" rel="noopener noreferrer"
                 data-en="Join the Closed Test"
                 data-tl="Sumali sa Closed Test">
-                Join the Closed Test
+                <span data-i18n-label>Join the Closed Test</span>
                 <span class="btn-arrow" aria-hidden="true">&rarr;</span>
               </a>
-              <a class="btn btn-secondary" href="https://play.google.com/apps/testing/ph.pixel6.hinto_muna" target="_blank" rel="noopener noreferrer">
-                Tester Opt-in
+              <a class="btn btn-secondary" href="https://play.google.com/apps/testing/ph.pixel6.hinto_muna" target="_blank" rel="noopener noreferrer"
+                data-en="Tester Opt-in"
+                data-tl="Play Store Opt-in">
+                <span data-i18n-label>Tester Opt-in</span>
               </a>
             </div>
 
             <div class="proof-strip">
-              <div class="proof-item"><span class="proof-dot"></span><span>Zero <span class="mono">INTERNET</span> permission</span></div>
-              <div class="proof-item"><span class="proof-dot"></span><span>On-device LiteRT deepfake AI</span></div>
-              <div class="proof-item"><span class="proof-dot"></span><span>Full Default SMS shield</span></div>
+              <div class="proof-item"><span class="proof-dot"></span><span>Core shields 100% offline</span></div>
+              <div class="proof-item"><span class="proof-dot"></span><span>Web Guard &middot; zero remote VPN</span></div>
+              <div class="proof-item"><span class="proof-dot"></span><span>CallBlock &middot; zero <span class="mono">READ_CALL_LOG</span></span></div>
               <div class="proof-item"><span class="proof-dot"></span><span>Free &amp; MIT open source</span></div>
             </div>
           </div>
 
-          <div class="hero-stage reveal" data-delay="120">
+          <div class="hero-stage reveal" data-delay="110">
             <div class="phone-bezel">
               <div class="phone-screen">
-                <img class="active" data-screen="check" src="/assets/screens/screen-check.jpg" alt="Salag offline scam text scanner home screen" width="540" height="1200" />
-                <img data-screen="xray" src="/assets/screens/screen-xray.jpg" alt="Salag Scan Result screen showing 80/100 High Scam Risk and Link X-Ray domain breakdown" width="540" height="1200" />
-                <img data-screen="callguard" src="/assets/screens/screen-callguard.jpg" alt="Salag Video Call Deepfake Guard showing on-device face detection bounding box and synthetic risk meter" width="540" height="1200" />
-                <img data-screen="messages" src="/assets/screens/screen-messages.jpg" alt="Salag Default SMS Messages inbox flagging fake GCash and PHLPost scam messages" width="540" height="1200" />
+                <img class="active" data-screen="home" src="/assets/screens/screen-home.jpg" alt="Guardia Home protection hub showing Web Guard shortcut, Scam Check, Deepfake, SMS, and CallBlock status" width="540" height="1200" />
+                <img data-screen="webguard" src="/assets/screens/screen-webguard.jpg" alt="Guardia Web Guard local DNS-only website blocker with custom domains and Gambling and Scam shield packs" width="540" height="1200" />
+                <img data-screen="scamcheck" src="/assets/screens/screen-scamcheck.jpg" alt="Guardia unified Scam Check and optional AI chat screen" width="540" height="1200" />
+                <img data-screen="deepfake" src="/assets/screens/screen-deepfake.jpg" alt="Guardia Video Call Deepfake Guard showing on-device face detection bounding box and risk meter" width="540" height="1200" />
+                <img data-screen="callblock" src="/assets/screens/screen-callblock.jpg" alt="Guardia Offline CallBlock screen showing Blocklist, Approved List, and Smart Block controls" width="540" height="1200" />
               </div>
             </div>
 
-            <div class="screen-tabs" role="tablist" aria-label="App preview screens">
-              <button type="button" class="screen-tab active" role="tab" aria-selected="true" data-screen="check">Check</button>
-              <button type="button" class="screen-tab" role="tab" aria-selected="false" data-screen="xray">Link X-Ray</button>
-              <button type="button" class="screen-tab" role="tab" aria-selected="false" data-screen="callguard">Call Guard</button>
-              <button type="button" class="screen-tab" role="tab" aria-selected="false" data-screen="messages">Messages</button>
+            <div class="screen-tabs-wrap">
+              <div class="screen-tabs" role="tablist" aria-label="Guardia preview screens">
+                <button type="button" class="screen-tab active" role="tab" aria-selected="true" tabindex="0" data-screen="home">Home</button>
+                <button type="button" class="screen-tab" role="tab" aria-selected="false" tabindex="-1" data-screen="webguard">Web Guard</button>
+                <button type="button" class="screen-tab" role="tab" aria-selected="false" tabindex="-1" data-screen="scamcheck">Scam Check</button>
+                <button type="button" class="screen-tab" role="tab" aria-selected="false" tabindex="-1" data-screen="deepfake">Deepfake</button>
+                <button type="button" class="screen-tab" role="tab" aria-selected="false" tabindex="-1" data-screen="callblock">CallBlock</button>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Features -->
+    <!-- 6-Card Bento Grid: Complete Protection Stack -->
     <section id="features" class="section">
       <div class="container">
         <div class="section-header reveal">
-          <p class="eyebrow-plain">Four Offline Defenses</p>
+          <p class="eyebrow-plain">Complete Protection Stack</p>
           <h2 class="section-title"
-            data-en="Built for how Filipino families actually get targeted."
-            data-tl="Ginawa para sa totoong modus na pumapasok sa phone ng pamilyang Pilipino.">
-            Built for how Filipino families actually get targeted.
+            data-en="Five carbon-clean tabs built for real Filipino &amp; global threats."
+            data-tl="Limang malinaw na tab para sa totoong modus sa Pilipinas at buong mundo.">
+            Five carbon-clean tabs built for real Filipino &amp; global threats.
           </h2>
           <p class="lead"
-            data-en="From fake GCash suspension links and PHLPost redelivery texts to AI face-swapped video calls — every check runs locally in milliseconds."
-            data-tl="Mula sa pekeng GCash suspension link at PHLPost parcel fee hanggang sa AI deepfake video call — lahat ng pagsusuri ay lokal at mabilis.">
-            From fake GCash suspension links and PHLPost redelivery texts to AI face-swapped video calls — every check runs locally in milliseconds.
+            data-en="From illegal gambling/scatter blasts, gibberish burner domains, fake Easytrip/Autosweep RFID, eTravel, OLA debt-shaming, and wrong-send traps to AI deepfake video calls and scam callers — core detection runs locally in milliseconds."
+            data-tl="Mula sa gambling/scatter spam, gibberish burner domains, pekeng Easytrip/Autosweep RFID, eTravel, OLA harassment, at wrong-send modus hanggang sa AI deepfake video calls at spam callers — mabilis at lokal ang core protection.">
+            From illegal gambling/scatter blasts, gibberish burner domains, fake Easytrip/Autosweep RFID, eTravel, OLA debt-shaming, and wrong-send traps to AI deepfake video calls and scam callers — core detection runs locally in milliseconds.
           </p>
         </div>
 
         <div class="bento-grid">
           <article class="card feature-card reveal" data-delay="0">
-            <div class="feature-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <div class="feature-icon feature-icon-accent" aria-hidden="true">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
             </div>
-            <h3>Offline Text Scanner &amp; Link X-Ray</h3>
-            <p>Paste any suspicious SMS or forward it via Android Share. Salag scores Philippine scam signals in English or Taglish — including fake .apk installer lures — and dissects lookalike domains without ever opening the link.</p>
+            <h3>Unified Scam Check &amp; Rules v2.1.0</h3>
+            <p>Paste or share any suspicious text, link, or screenshot. Scores <strong>24 weighted rules</strong> against <strong>110 official domains</strong> and <strong>75 brand entries</strong> — catching illegal online gambling/scatter/JILI/e-sabong spam, offline DGA gibberish burner domains (like <span class="mono">h92hk2hek.com</span> on any TLD), Easytrip/Autosweep RFID &amp; fake eTravel/DFA smishing, predatory OLA cash-loan blasts, wrong-send/money-mule traps (AFASA RA 12010), <span class="mono">.apk</span> lures, and AnyDesk traps. Clean zero-asterisk Markdown with <strong>Full Breakdown</strong>, 1-tap <strong>Report Scam</strong> (CICC 1326 / NTC 1682), and Play-compliant <strong>Flag AI</strong> on optional generative replies.</p>
             <div class="feature-meta">
-              <span class="pill-tag pill-tag-brand">40 Official PH Domains</span>
-              <span class="pill-tag">Defanged Copy</span>
-              <span class="pill-tag">Zero-PII Warning Cards</span>
+              <span class="pill-tag pill-tag-brand">Rules v2.1.0</span>
+              <span class="pill-tag">24 Rules &middot; 110 Domains</span>
+              <span class="pill-tag">1-Tap Report Scam</span>
             </div>
           </article>
 
-          <article class="card feature-card reveal" data-delay="70">
+          <article class="card feature-card reveal" data-delay="60">
+            <div class="feature-icon feature-icon-accent" aria-hidden="true">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            </div>
+            <h3>NEW &mdash; Web Guard (Local URL Blocker)</h3>
+            <p>One-tap Home shortcut powered by an on-device Android <span class="mono">VpnService</span> DNS-only sinkhole (<span class="mono">10.111.222.2/32</span>). Block custom domains &amp; subdomains (<span class="mono">*.domain</span>), <strong>Illegal Gambling &amp; Scatter Pack</strong>, <strong>Scam &amp; Burner DGA/TLD Shield</strong> (110 official PH domains exempt), and <strong>Focus Pack</strong> (Facebook, TikTok, Instagram, X, Reddit, YouTube) — with optional <strong>30s Anti-Impulse Focus Lock</strong>, Allowlist, local Blocked Log, and Chrome Secure DNS tip. <strong>Zero remote VPN server</strong>, zero traffic logging, zero <span class="mono">AccessibilityService</span>.</p>
+            <div class="feature-meta">
+              <span class="pill-tag pill-tag-brand">Local DNS Sinkhole</span>
+              <span class="pill-tag pill-tag-safe">Zero Remote VPN</span>
+              <span class="pill-tag">30s Focus Lock</span>
+            </div>
+          </article>
+
+          <article class="card feature-card reveal" data-delay="120">
             <div class="feature-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
             </div>
             <h3>Protected Default SMS Inbox</h3>
-            <p>Optional full Default SMS App (<span class="mono">ROLE_SMS</span>) with two-way texting, local contact lookup, thread search, unread and scam-alert filters, multi-select with Select All for bulk delete or mark-read, and instant offline warnings on incoming texts.</p>
+            <p>Optional full Default SMS App (<span class="mono">ROLE_SMS</span>) with two-way texting, local contact lookup, thread search, unread &amp; scam-alert filters, safe 1-tap <em>Copy OTP</em> (never shown on flagged texts), bulk Select All / Delete / Mark Read, IMSI-catcher spoofed-thread warning guidance, and instant offline Rules v2.1.0 warnings.</p>
             <div class="feature-meta">
-              <span class="pill-tag pill-tag-brand">Default SMS Handler</span>
-              <span class="pill-tag">Bulk Select &amp; Delete</span>
-              <span class="pill-tag">Instant Alerts</span>
+              <span class="pill-tag pill-tag-safe">100% Offline</span>
+              <span class="pill-tag">IMSI-Catcher Guidance</span>
               <span class="pill-tag">Optional &amp; Reversible</span>
             </div>
           </article>
 
-          <article class="card feature-card reveal" data-delay="140">
+          <article class="card feature-card reveal" data-delay="180">
             <div class="feature-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
             </div>
             <h3>Live Video Call Deepfake Guard</h3>
-            <p>One-tap on-device deepfake inspection during Messenger, WhatsApp, Viber, or Zoom calls. Combines Android single-app MediaProjection, bundled ML Kit Face Detection, and a local LiteRT FP16 model.</p>
+            <p>One-tap on-device deepfake inspection during Messenger, WhatsApp, Viber, or Zoom calls. Combines single-app MediaProjection, bundled ML Kit Face Detection (<span class="mono">16.1.7</span>), and local LiteRT FP16 inference — plus photo/screenshot scanning. Never records audio or video.</p>
             <div class="feature-meta">
-              <span class="pill-tag pill-tag-brand">No Recording</span>
+              <span class="pill-tag pill-tag-safe">No Recording</span>
               <span class="pill-tag">Floating HUD Pill</span>
               <span class="pill-tag">Photo / Screenshot Scan</span>
             </div>
           </article>
 
-          <article class="card feature-card reveal" data-delay="210">
-            <div class="feature-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <article class="card feature-card reveal" data-delay="240">
+            <div class="feature-icon feature-icon-accent" aria-hidden="true">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" y1="2" x2="2" y2="22"/></svg>
             </div>
-            <h3>Emergency Rescue Kit &amp; Senior-Friendly UI</h3>
-            <p>Step-by-step action checklists if someone already clicked a link, shared an OTP, or sent money — paired with verified PH agency hotlines, Big-Text <span class="mono">Aa+</span> mode, and 4 readable themes.</p>
+            <h3>Offline CallBlock v2 (<span class="mono" style="font-size:0.86em;">ROLE_CALL_SCREENING</span>)</h3>
+            <p>Screens incoming calls locally in <strong>&lt;1 ms</strong> with Blocklist, <strong>Prefix/Wildcard blocking</strong> (<span class="mono">0917555*</span>, <span class="mono">+855*</span>), Approved List (always overrides), 1-tap <strong>High-Risk Scam Country Codes</strong> (<span class="mono">+855</span>, <span class="mono">+95</span>, <span class="mono">+856</span>, <span class="mono">+234</span>, <span class="mono">+881/+882</span>), offline PH caller lookup (Globe/TM, Smart/TNT, Sun, DITO, <span class="mono">02</span>/provincial landlines, PH hotlines &amp; scam country warnings), and 1-tap Clear Blocked Log — with <strong>zero <span class="mono">READ_CALL_LOG</span> permission</strong>.</p>
             <div class="feature-meta">
-              <span class="pill-tag pill-tag-brand">CICC 1326 · PNP-ACG</span>
-              <span class="pill-tag">Big-Text Aa+</span>
-              <span class="pill-tag">Spotter Quiz</span>
+              <span class="pill-tag pill-tag-safe">Prefix Wildcards</span>
+              <span class="pill-tag">Scam Country Codes</span>
+              <span class="pill-tag">Zero READ_CALL_LOG</span>
+            </div>
+          </article>
+
+          <article class="card feature-card reveal" data-delay="300">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
+            <h3>10 Rescue Kits, 20 Playbooks &amp; 34 Drills</h3>
+            <p><strong>10 PH Emergency Rescue checklists</strong> (clicked link, shared OTP, sent money, APK, AnyDesk remote access, valid ID/KYC leak, FB/Messenger hacked, OLA/sextortion, AFASA wrong-send, crypto drainer) with quick-dial CICC 1326, NTC 1682, PNP-ACG, NBI, GCash 2882 &amp; Maya. Plus <strong>20 PH Scam Playbooks</strong> (1-tap sample scans), <strong>7 Golden Rules</strong>, <strong>43 Verified Official PH Institutions</strong>, <strong>34 Spotter drills</strong> (<span class="mono">10 / 15 / All</span> + Missed Review), Big-Text <span class="mono">Aa+</span> (200%), and 4 Carbon themes.</p>
+            <div class="feature-meta">
+              <span class="pill-tag pill-tag-brand">10 Rescue Kits</span>
+              <span class="pill-tag">20 Playbooks &middot; 43 Official</span>
+              <span class="pill-tag">34 Spotter Drills</span>
             </div>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- Link X-Ray Anatomy + Zero Internet Proof -->
+    <!-- 3-Tier Guardia AI Engine Strip -->
+    <section id="ai-engine" class="section">
+      <div class="container">
+        <div class="section-header reveal">
+          <p class="eyebrow-plain">Guardia AI Engine &middot; 3 Privacy Tiers</p>
+          <h2 class="section-title"
+            data-en="You decide how smart — and how offline — Guardia runs."
+            data-tl="Ikaw ang pipili kung gaano ka-offline o gaano ka-talino ang Guardia.">
+            You decide how smart — and how offline — Guardia runs.
+          </h2>
+          <p class="lead"
+            data-en="Core scam, SMS, deepfake, and call shields never touch the internet. Optional AI upgrades are strictly opt-in, transparent, and work without any Guardia backend server."
+            data-tl="Lahat ng pangunahing proteksyon ay 100% offline. Ang AI upgrades ay opsyonal, malinaw, at walang Guardia server na nangongolekta ng data mo.">
+            Core scam, SMS, deepfake, and call shields never touch the internet. Optional AI upgrades are strictly opt-in, transparent, and work without any Guardia backend server.
+          </p>
+        </div>
+
+        <div class="ai-tier-grid">
+          <article class="tier-card tier-card-featured reveal" data-delay="0">
+            <div class="tier-top">
+              <span class="tier-step">Tier 01</span>
+              <span class="pill-tag pill-tag-safe">Default &middot; Always On</span>
+            </div>
+            <h3>Offline Core</h3>
+            <p class="tier-desc">Instant Rules v2.1.0 text &amp; DGA burner-domain scoring, Web Guard local DNS URL blocker, Link X-Ray forensics, Default SMS shield, Video Call Deepfake Guard, and &lt;1 ms CallBlock v2.</p>
+            <ul class="tier-specs">
+              <li><span class="tier-spec-label">Network used</span><span class="tier-spec-val">0 bytes (Offline)</span></li>
+              <li><span class="tier-spec-label">Engine</span><span class="tier-spec-val">Rules v2.1.0 + ML Kit</span></li>
+              <li><span class="tier-spec-label">Account / API key</span><span class="tier-spec-val">None required</span></li>
+            </ul>
+          </article>
+
+          <article class="tier-card reveal" data-delay="70">
+            <div class="tier-top">
+              <span class="tier-step">Tier 02</span>
+              <span class="pill-tag pill-tag-carbon">Optional Local LLM</span>
+            </div>
+            <h3>On-Device AI (LiteRT-LM)</h3>
+            <p class="tier-desc">Download an open-weights <span class="mono">.litertlm</span> brain directly from Hugging Face (Qwen 2.5 1.5B, Gemma 3 1B, or Gemma 4 E2B / E4B Vision) for private conversational scam analysis and screenshot inspection right on your phone.</p>
+            <ul class="tier-specs">
+              <li><span class="tier-spec-label">Network used</span><span class="tier-spec-val">1-time HF download</span></li>
+              <li><span class="tier-spec-label">Runtime</span><span class="tier-spec-val">litertlm 0.21 &middot; 16 KB ELF</span></li>
+              <li><span class="tier-spec-label">Chat inference</span><span class="tier-spec-val">100% offline local</span></li>
+            </ul>
+          </article>
+
+          <article class="tier-card reveal" data-delay="140">
+            <div class="tier-top">
+              <span class="tier-step">Tier 03</span>
+              <span class="pill-tag pill-tag-brand">Opt-In BYOK</span>
+            </div>
+            <h3>BYOK Cloud Gemini</h3>
+            <p class="tier-desc">Bring your own Google Gemini API key with an explicit consent toggle to get cloud second opinions on pasted messages or chat screenshots directly via <span class="mono">generativelanguage.googleapis.com</span>.</p>
+            <ul class="tier-specs">
+              <li><span class="tier-spec-label">Network used</span><span class="tier-spec-val">Only on manual send</span></li>
+              <li><span class="tier-spec-label">Guardia servers</span><span class="tier-spec-val">None (Direct HTTPS)</span></li>
+              <li><span class="tier-spec-label">SMS / Calls / Deepfake</span><span class="tier-spec-val">Never transmitted</span></li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="ai-footnote reveal" data-delay="180">
+          <span><strong>Built-in AI Safety:</strong> Every generative On-Device or Cloud AI reply includes an in-app <strong>Flag AI</strong> feedback + email handoff control (Google Play AI-Generated Content compliant), plus 1-tap <strong>Report Scam</strong> (CICC 1326 / NTC 1682) on flagged scams.</span>
+          <a href="/privacy#ai-disclosure"><strong>Read full AI privacy disclosure &rarr;</strong></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Link X-Ray Anatomy + Auditable Offline-First Privacy Card -->
     <section id="offline-proof" class="section">
       <div class="container">
         <div class="split-grid">
           <div class="card xray-demo reveal" data-delay="0">
-            <p class="eyebrow-plain" style="margin:0;">How Salag Explains Risk</p>
+            <p class="eyebrow-plain" style="margin:0;">How Guardia Explains Risk</p>
             <h2 style="font-size:26px;letter-spacing:-0.025em;">Clear second opinion, never vague fear.</h2>
 
             <div class="xray-verdict">
@@ -243,7 +349,7 @@
               <div class="segmented-bar" aria-label="Risk score 8 out of 10">
                 <span class="seg filled"></span><span class="seg filled"></span><span class="seg filled"></span><span class="seg filled"></span><span class="seg filled"></span><span class="seg filled"></span><span class="seg filled"></span><span class="seg filled"></span><span class="seg"></span><span class="seg"></span>
               </div>
-              <p style="margin:0;font-size:14px;color:var(--ink-soft);">Strong scam indicators detected: lookalike brand domain + account suspension urgency + OTP request. Second opinion only — verify in the official app.</p>
+              <p style="margin:0;font-size:14px;color:var(--ink-soft);">Strong scam indicators detected: lookalike brand domain + account suspension urgency + OTP request. Second opinion only — verify inside the official app.</p>
             </div>
 
             <div class="xray-box xray-box-danger">
@@ -255,88 +361,119 @@
               <span class="xray-box-label">Verified Official Domain</span>
               <span class="xray-domain xray-domain-safe">gcash.com</span>
             </div>
+
+            <div class="rules-stats" aria-label="Rules v2.1.0 coverage highlights">
+              <div class="rules-stat">
+                <span class="rules-stat-num">110</span>
+                <span class="rules-stat-lbl">Official domains</span>
+              </div>
+              <div class="rules-stat">
+                <span class="rules-stat-num">24</span>
+                <span class="rules-stat-lbl">Weighted rules</span>
+              </div>
+              <div class="rules-stat">
+                <span class="rules-stat-num">75</span>
+                <span class="rules-stat-lbl">Brand entries</span>
+              </div>
+            </div>
           </div>
 
           <div class="code-card reveal" data-delay="90">
             <div class="code-top">
-              <span class="code-badge">AUDITABLE ZERO-INTERNET GUARANTEE</span>
+              <span class="code-badge">AUDITABLE OFFLINE-FIRST PRIVACY</span>
               <button type="button" class="copy-btn" data-copy="aapt2 dump permissions app-arm64-v8a-release.apk">Copy command</button>
             </div>
-            <h2 style="color:#FFFFFF;font-size:25px;letter-spacing:-0.025em;">Don't take our word for it — inspect the release binary.</h2>
-            <p style="margin:0;font-size:14.5px;color:#B2C2BB;">
-              Salag's release manifest explicitly strips <span class="mono" style="color:#63E3C0;">android.permission.INTERNET</span> with <span class="mono" style="color:#63E3C0;">tools:node="remove"</span> and disables Android Auto Backup (<span class="mono">allowBackup="false"</span>). Your texts and video call frames physically cannot leave your device.
+            <h2 style="color:var(--code-ink);font-size:25px;letter-spacing:-0.025em;">Inspect the release binary yourself.</h2>
+            <p style="margin:0;font-size:14.5px;color:var(--code-muted);">
+              Core protections run locally on-device with zero Guardia servers, zero remote VPN servers, zero ads, and <span class="mono" style="color:#FAFAFA;">allowBackup="false"</span> + <span class="mono" style="color:#FAFAFA;">data_extraction_rules.xml</span> disabling cloud &amp; D2D backups. Web Guard uses local DNS-only <span class="mono" style="color:#FAFAFA;">VpnService</span> (<span class="mono" style="color:#FAFAFA;">10.111.222.2/32</span>) + <span class="mono" style="color:#FAFAFA;">FOREGROUND_SERVICE_SPECIAL_USE</span>. <span class="mono" style="color:#FBBF24;">INTERNET</span> is strictly for optional HF <span class="mono">.litertlm</span> downloads &amp; opt-in BYOK Gemini.
             </p>
-            <pre class="code-pre"><code><span class="code-comment"># Verify compiled release APK / AAB directly with Android SDK</span>
+            <pre class="code-pre"><code><span class="code-comment"># Audit compiled Guardia v1.2.0 release APK directly</span>
 $ aapt2 dump permissions app-arm64-v8a-release.apk
 
 package: <span class="code-accent">ph.pixel6.hinto_muna</span>
-<span class="code-comment"># Confirm android.permission.INTERNET does NOT appear.</span>
-<span class="code-accent">✓ Zero network permission · Zero trackers · Zero ads</span></code></pre>
-            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px;">
+<span class="code-accent">&#10003; Zero READ_CALL_LOG &middot; Zero AD_ID &middot; Zero LOCATION</span>
+<span class="code-accent">&#10003; Zero CAMERA / RECORD_AUDIO / AccessibilityService</span>
+<span class="code-accent">&#10003; Web Guard: local DNS 10.111.222.2/32 (no remote VPN)</span>
+<span class="code-warn">i INTERNET: optional HF brains &amp; BYOK Gemini only</span></code></pre>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:4px;">
               <a class="btn btn-brand btn-sm" href="/privacy">Full Permission Breakdown</a>
-              <a class="btn btn-sm" style="background:rgba(255,255,255,0.08);color:#FFFFFF;border-color:rgba(255,255,255,0.16);" href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">Audit Source Code</a>
+              <a class="btn btn-ghost-dark btn-sm" href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">Audit Source Code</a>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- App Gallery -->
-    <section class="section">
+    <!-- App Gallery (6 Screens) -->
+    <section id="gallery" class="section">
       <div class="container">
         <div class="section-header reveal">
-          <p class="eyebrow-plain">Inside Salag</p>
-          <h2 class="section-title">Calm design built for everyone in the family.</h2>
+          <p class="eyebrow-plain">Inside Guardia v1.2.0</p>
+          <h2 class="section-title">Calm Carbon Minimal design built for everyone in the family.</h2>
         </div>
 
         <div class="gallery-grid">
-          <figure class="gallery-item reveal" data-delay="0" style="margin:0;">
+          <figure class="gallery-item reveal" data-delay="0">
             <div class="gallery-frame">
-              <img src="/assets/screens/screen-check.jpg" alt="Salag Check home screen" loading="lazy" width="540" height="1200" />
+              <img src="/assets/screens/screen-home.jpg" alt="Guardia Home screen showing live protection overview" loading="lazy" width="540" height="1200" />
             </div>
-            <figcaption class="gallery-caption">Offline Text Scanner</figcaption>
-            <p class="gallery-sub">Paste or forward suspicious messages with 1-tap sample demos.</p>
+            <figcaption class="gallery-caption">Home Protection Hub</figcaption>
+            <p class="gallery-sub">At-a-glance status across Web Guard shortcut, Scam Check, Deepfake, SMS, CallBlock, and AI.</p>
           </figure>
-          <figure class="gallery-item reveal" data-delay="60" style="margin:0;">
+          <figure class="gallery-item reveal" data-delay="50">
             <div class="gallery-frame">
-              <img src="/assets/screens/screen-xray.jpg" alt="Salag Link X-Ray and Risk Meter" loading="lazy" width="540" height="1200" />
+              <img src="/assets/screens/screen-scamcheck.jpg" alt="Guardia unified Scam Check and AI chat screen" loading="lazy" width="540" height="1200" />
+            </div>
+            <figcaption class="gallery-caption">Unified Scam Check &amp; AI</figcaption>
+            <p class="gallery-sub">Clean Markdown verdicts, Full Breakdown, 1-tap Report Scam (CICC 1326/NTC 1682) &amp; Rules v2.1.0 + AI.</p>
+          </figure>
+          <figure class="gallery-item reveal" data-delay="100">
+            <div class="gallery-frame">
+              <img src="/assets/screens/screen-xray.jpg" alt="Guardia Link X-Ray and segmented Risk Meter" loading="lazy" width="540" height="1200" />
             </div>
             <figcaption class="gallery-caption">Link X-Ray &amp; Risk Meter</figcaption>
-            <p class="gallery-sub">Exposes fake subdomains against 40 official Philippine domains.</p>
+            <p class="gallery-sub">Exposes spoofed &amp; DGA gibberish burner domains against 110 official domains and 75 brands.</p>
           </figure>
-          <figure class="gallery-item reveal" data-delay="120" style="margin:0;">
+          <figure class="gallery-item reveal" data-delay="150">
             <div class="gallery-frame">
-              <img src="/assets/screens/screen-callguard.jpg" alt="Salag Video Call Deepfake Guard" loading="lazy" width="540" height="1200" />
+              <img src="/assets/screens/screen-deepfake.jpg" alt="Guardia Video Call Deepfake Guard screen" loading="lazy" width="540" height="1200" />
             </div>
-            <figcaption class="gallery-caption">Video Call Guard</figcaption>
-            <p class="gallery-sub">On-device face detection and neural deepfake check on live calls.</p>
+            <figcaption class="gallery-caption">Video Call Deepfake Guard</figcaption>
+            <p class="gallery-sub">Bundled ML Kit face detection and local LiteRT deepfake inspection on calls.</p>
           </figure>
-          <figure class="gallery-item reveal" data-delay="180" style="margin:0;">
+          <figure class="gallery-item reveal" data-delay="200">
             <div class="gallery-frame">
-              <img src="/assets/screens/screen-messages.jpg" alt="Salag Protected SMS Inbox" loading="lazy" width="540" height="1200" />
+              <img src="/assets/screens/screen-messages.jpg" alt="Guardia Protected Default SMS Inbox screen" loading="lazy" width="540" height="1200" />
             </div>
             <figcaption class="gallery-caption">Protected SMS Inbox</figcaption>
-            <p class="gallery-sub">Full Default SMS client with automatic offline scam flagging.</p>
+            <p class="gallery-sub">Optional Default SMS client with live offline alerts, safe OTP copy, and bulk delete.</p>
+          </figure>
+          <figure class="gallery-item reveal" data-delay="250">
+            <div class="gallery-frame">
+              <img src="/assets/screens/screen-callblock.jpg" alt="Guardia Offline CallBlock screen" loading="lazy" width="540" height="1200" />
+            </div>
+            <figcaption class="gallery-caption">Offline CallBlock v2</figcaption>
+            <p class="gallery-sub">&lt;1 ms screening with prefix wildcards, scam country codes &amp; PH carrier lookup.</p>
           </figure>
         </div>
       </div>
     </section>
 
-    <!-- Closed Beta Testing (Philippines) + FAQ -->
+    <!-- Closed Beta Testing (Philippines) + Open Source + Honest FAQ -->
     <section id="closed-beta" class="section">
       <div class="container">
-        <div class="beta-card reveal" style="margin-bottom:56px;">
-          <span class="eyebrow">CLOSED TESTING ON GOOGLE PLAY · PHILIPPINES</span>
+        <div class="beta-card reveal" style="margin-bottom:32px;">
+          <span class="eyebrow">CLOSED TESTING ON GOOGLE PLAY &middot; PHILIPPINES</span>
 
           <h2 class="section-title" style="margin-top:14px;font-size:clamp(26px,3.6vw,36px);"
-            data-en="Now in closed testing on Google Play."
-            data-tl="Live na sa closed testing sa Google Play.">
-            Now in closed testing on Google Play.
+            data-en="Guardia is live in closed testing on Google Play."
+            data-tl="Live na ang Guardia sa closed testing sa Google Play.">
+            Guardia is live in closed testing on Google Play.
           </h2>
           <p class="lead" style="margin-top:8px;max-width:660px;"
-            data-en="Google Play requires at least 12 testers opted in for 14 days in the Philippines before public release."
-            data-tl="Kailangan ng Google Play ng hindi bababa sa 12 tester sa loob ng 14 araw sa Pilipinas bago ang public release.">
-            Google Play requires at least 12 testers opted in for 14 days in the Philippines before public release.
+            data-en="Google Play requires at least 12 testers opted in for 14 days in the Philippines before public release. Guardia (formerly Salag) uses the same package ID and tester group."
+            data-tl="Kailangan ng Google Play ng hindi bababa sa 12 tester sa loob ng 14 araw sa Pilipinas bago ang public release. Pareho pa rin ang tester group at Play opt-in link ng Guardia (dating Salag).">
+            Google Play requires at least 12 testers opted in for 14 days in the Philippines before public release. Guardia (formerly Salag) uses the same package ID and tester group.
           </p>
 
           <div class="beta-notice beta-notice-live" role="status">
@@ -357,22 +494,22 @@ package: <span class="code-accent">ph.pixel6.hinto_muna</span>
             <li class="beta-step">
               <span class="beta-step-num">2</span>
               <div>
-                <strong>Open opt-in link &amp; install Salag</strong>
-                <p>Tap <em>Become a tester</em>, then install Salag from Google Play.</p>
+                <strong>Open opt-in link &amp; install Guardia</strong>
+                <p>Tap <em>Become a tester</em>, then install Guardia from Google Play.</p>
               </div>
             </li>
             <li class="beta-step">
               <span class="beta-step-num">3</span>
               <div>
-                <strong>Try the app &amp; keep installed 14+ days</strong>
-                <p>Try the scanner (Default SMS in Messages is optional; switch back anytime) and open it occasionally for at least 14 days.</p>
+                <strong>Try the shields &amp; keep installed 14+ days</strong>
+                <p>Try Scam Check, CallBlock, or optional Default SMS (switch back anytime) and open occasionally for at least 14 days.</p>
               </div>
             </li>
             <li class="beta-step">
               <span class="beta-step-num">4</span>
               <div>
                 <strong>Send feedback or bugs</strong>
-                <p>Email <a href="mailto:infotech.dale03@gmail.com"><strong>infotech.dale03@gmail.com</strong></a>.</p>
+                <p>Email <a href="mailto:infotech.dale03@gmail.com"><strong>infotech.dale03@gmail.com</strong></a> or open a GitHub issue.</p>
               </div>
             </li>
           </ol>
@@ -386,29 +523,30 @@ package: <span class="code-accent">ph.pixel6.hinto_muna</span>
               Tester Opt-in
               <span class="btn-arrow" aria-hidden="true">&rarr;</span>
             </a>
+            <a class="btn btn-secondary" href="/testers">Full Tester Guide</a>
           </div>
         </div>
 
         <div class="beta-card reveal" style="margin-bottom:56px;">
-          <span class="eyebrow">OPEN SOURCE · MIT LICENSE</span>
+          <span class="eyebrow eyebrow-carbon">OPEN SOURCE &middot; MIT LICENSE</span>
 
           <h2 class="section-title" style="margin-top:14px;font-size:clamp(26px,3.6vw,36px);"
             data-en="Open for contributors."
-            data-tl="Open for contributors.">
+            data-tl="Bukas para sa mga contributor.">
             Open for contributors.
           </h2>
-          <p class="lead" style="margin-top:8px;max-width:660px;"
-            data-en="Salag is 100% open source — Flutter app, offline scam rules, and this website. Audit the code, report bugs, or send a pull request."
-            data-tl="100% open source ang Salag — Flutter app, offline scam rules, at website na 'to. I-audit ang code, mag-report ng bugs, o mag-submit ng pull request.">
-            Salag is 100% open source — Flutter app, offline scam rules, and this website. Audit the code, report bugs, or send a pull request.
+            <p class="lead" style="margin-top:8px;max-width:660px;"
+            data-en="Guardia is 100% open source — Flutter app, Rules v2.1.0 offline scam heuristics, native Android Web Guard DNS filter, CallBlock v2 &amp; LiteRT-LM bridge, and this website. Audit the code, report bugs, or submit a pull request."
+            data-tl="100% open source ang Guardia — Flutter app, Rules v2.1.0 offline scam heuristics, native Android Web Guard DNS filter, CallBlock v2 at LiteRT-LM bridge, at ang website na ito. I-audit ang code, mag-report ng bug, o magpadala ng pull request.">
+            Guardia is 100% open source — Flutter app, Rules v2.1.0 offline scam heuristics, native Android Web Guard DNS filter, CallBlock v2 &amp; LiteRT-LM bridge, and this website. Audit the code, report bugs, or submit a pull request.
           </p>
 
-          <div class="beta-actions">
+          <div class="beta-actions" style="margin-top:20px;">
             <a class="btn btn-primary" href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">
               View on GitHub
               <span class="btn-arrow" aria-hidden="true">&rarr;</span>
             </a>
-            <a class="btn btn-brand" href="https://github.com/b0urbonn/salag/issues" target="_blank" rel="noopener noreferrer">
+            <a class="btn btn-secondary" href="https://github.com/b0urbonn/salag/issues" target="_blank" rel="noopener noreferrer">
               Report a Bug
               <span class="btn-arrow" aria-hidden="true">&rarr;</span>
             </a>
@@ -416,26 +554,34 @@ package: <span class="code-accent">ph.pixel6.hinto_muna</span>
         </div>
 
         <div class="section-header reveal">
-          <p class="eyebrow-plain">Questions</p>
-          <h2 class="section-title">Honest answers before you install.</h2>
+          <p class="eyebrow-plain">Honest FAQ</p>
+          <h2 class="section-title">Straight answers before you install.</h2>
         </div>
 
         <div class="faq-list">
           <details class="faq-item reveal" data-delay="0">
-            <summary>Does Salag really work with zero internet connection?</summary>
-            <p class="faq-body">Yes. Salag removes <span class="mono">android.permission.INTERNET</span> at release build time. All scam pattern rules, 40 verified Philippine official domains, Link X-Ray parsing, ML Kit Face Detection, and the LiteRT deepfake neural model are bundled directly inside the app and run 100% offline.</p>
+            <summary>How does Guardia&rsquo;s Offline-First + Optional AI privacy model work?</summary>
+            <p class="faq-body">All core protections — Rules v2.1.0 text &amp; DGA burner-domain scanning, Web Guard local DNS-only blocker, Link X-Ray, Default SMS Shield, Video Call Deepfake Guard, and Offline CallBlock v2 — run locally on your phone with zero Guardia servers, zero remote VPN servers, zero user accounts, and zero telemetry. Starting in v1.2.0, <span class="mono">android.permission.INTERNET</span> is declared strictly for two optional, user-initiated features: downloading open-weights <span class="mono">.litertlm</span> AI brains from Hugging Face (<span class="mono">huggingface.co</span>) to run locally offline, or opting into BYOK Cloud Gemini (<span class="mono">generativelanguage.googleapis.com</span>) using your own API key and explicit consent toggle. Cloud and device-to-device backups are disabled via <span class="mono">allowBackup="false"</span> and <span class="mono">data_extraction_rules.xml</span>.</p>
+          </details>
+          <details class="faq-item reveal" data-delay="40">
+            <summary>How does Web Guard block websites without a remote VPN server or AccessibilityService?</summary>
+            <p class="faq-body">Web Guard uses Android&rsquo;s built-in <span class="mono">VpnService</span> (<span class="mono">GuardiaWebGuardVpnService</span>) strictly as a local on-device DNS sinkhole routing ONLY DNS queries to <span class="mono">10.111.222.2/32</span>. Non-DNS traffic never enters the TUN interface, zero remote VPN server exists, zero browsing history leaves your phone, and <span class="mono">AccessibilityService</span> is never used. Before first start, Guardia shows a prominent privacy disclosure and keeps an ongoing notification (<span class="mono">FOREGROUND_SERVICE_SPECIAL_USE</span>) with a 1-tap Stop button. <strong>Chrome tip:</strong> If a blocked domain still opens in Chrome, turn off Chrome&rsquo;s built-in Secure DNS (DoH) under <em>Chrome &rarr; Settings &rarr; Privacy and security &rarr; Use secure DNS</em>.</p>
           </details>
           <details class="faq-item reveal" data-delay="50">
-            <summary>Do I have to make Salag my Default SMS App to use it?</summary>
-            <p class="faq-body">No. Setting Salag as your Default SMS App is completely optional and only needed if you want to use the built-in Messages inbox and live incoming SMS scam alerts. If you decline, you can still paste or share suspicious texts into the Check tab, run Link X-Ray, use Video Call Guard, access the Emergency Rescue Kit, and browse the Learn directory.</p>
+            <summary>Do I have to make Guardia my Default SMS App to use it?</summary>
+            <p class="faq-body">No. Setting Guardia as your Default SMS App (<span class="mono">ROLE_SMS</span>) is completely optional and only needed if you want to use the built-in SMS inbox and live incoming SMS scam warnings. If you decline — or switch back to Google Messages or Samsung Messages anytime — you can still use Scam Check, Link X-Ray, Video Call Deepfake Guard, Offline CallBlock v2, optional AI chat, and the Emergency Rescue Kit.</p>
           </details>
           <details class="faq-item reveal" data-delay="100">
-            <summary>Does Video Call Guard record my video calls or upload my screen?</summary>
-            <p class="faq-body">Never. Video Call Guard analyzes downscaled frames in memory on your phone while you explicitly keep it turned on, and stops immediately when you tap Stop. It cannot upload anything because Salag has no internet permission. Only compact local scan snapshots stay in Android app-private storage so you can review them in Unified History, and you can delete them anytime.</p>
+            <summary>How does Offline CallBlock v2 work without READ_CALL_LOG permission?</summary>
+            <p class="faq-body">Guardia uses Android&rsquo;s official <span class="mono">ROLE_CALL_SCREENING</span> (<span class="mono">CallScreeningService</span>) role, which passes only the currently ringing incoming number directly to Guardia in real time. Guardia checks it locally in &lt;1 ms against your personal Blocklist, Prefix/Wildcard rules (<span class="mono">0917555*</span>, <span class="mono">+855*</span>), Approved List (always overrides), 1-tap High-Risk Scam Country Codes (<span class="mono">+855</span>, <span class="mono">+95</span>, <span class="mono">+856</span>, <span class="mono">+234</span>, <span class="mono">+881/+882</span>), Smart Block rules, and offline PH carrier/landline/hotline lookup — without ever requesting or reading your historical call log.</p>
           </details>
           <details class="faq-item reveal" data-delay="150">
-            <summary>Is Salag a 100% guarantee against scams or deepfakes?</summary>
-            <p class="faq-body">No. Salag is an offline second opinion designed to help you pause and spot common red flags. Scam scripts and AI tools evolve quickly — always verify OTP requests, fund transfers, or urgent family emergencies directly inside official bank apps or by calling back on a trusted number.</p>
+            <summary>Does Video Call Deepfake Guard record my calls or upload my screen?</summary>
+            <p class="faq-body">Never. Video Call Deepfake Guard inspects downscaled frames strictly in memory on your phone using bundled Google ML Kit Face Detection (<span class="mono">16.1.7</span>) and a local LiteRT FP16 model while you keep it active, and stops immediately when you tap Stop. It never records audio or video and never uploads frames over the network. Only compact local scan snapshots stay in Android app-private storage for your History, and you can delete them anytime.</p>
+          </details>
+          <details class="faq-item reveal" data-delay="200">
+            <summary>What are Guardia&rsquo;s honest limits?</summary>
+            <p class="faq-body">Guardia is an automated second opinion — not a 100% guarantee against every scam or synthetic video. Heuristic rules, DGA burner-domain checks, on-device LLMs, cloud AI models, and deepfake classifiers can produce false positives or miss newly invented tactics. Always verify OTP requests, fund transfers, and urgent emergencies inside official bank/e-wallet apps or by calling back on a trusted number. If a generative AI reply ever looks inaccurate or unhelpful, tap the built-in <strong>Flag AI</strong> feedback &amp; email handoff control right on the message.</p>
           </details>
         </div>
       </div>
@@ -447,22 +593,22 @@ package: <span class="code-accent">ph.pixel6.hinto_muna</span>
       <div class="footer-grid">
         <div class="footer-brand">
           <a class="brand-link" href="/">
-            <img class="brand-mark" src="/assets/brand/salag_squircle.svg" alt="Salag icon" width="30" height="30" />
-            <span>Salag</span>
+            <img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="30" height="30" />
+            <span>Guardia</span>
           </a>
-          <p>Offline Android SMS shield, Philippine scam text checker, and on-device video-call deepfake guard. Zero internet permission, no ads, MIT open source.</p>
+          <p>Offline-first Android scam shield, Web Guard local URL blocker, optional on-device LiteRT-LM AI, Default SMS protection, video-call deepfake guard, and offline CallBlock. Formerly Salag. Free &amp; MIT open source.</p>
         </div>
 
         <div class="footer-col">
           <h4>Product</h4>
           <ul>
             <li><a href="/#features">Features</a></li>
-            <li><a href="/changelog">Changelog</a></li>
+            <li><a href="/#ai-engine">Guardia AI Engine</a></li>
+            <li><a href="/changelog">Changelog (v1.2.0)</a></li>
             <li><a href="/testers">Join Closed Beta (PH)</a></li>
-            <li><a href="/#offline-proof">Offline Proof</a></li>
+            <li><a href="/#offline-proof">Privacy Audit</a></li>
             <li><a href="/support">Support &amp; Hotlines</a></li>
             <li><a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
-            <li><a href="https://github.com/b0urbonn/salag/issues" target="_blank" rel="noopener noreferrer">Contribute / Report Bugs</a></li>
           </ul>
         </div>
 
@@ -482,13 +628,14 @@ package: <span class="code-accent">ph.pixel6.hinto_muna</span>
             <li><a href="mailto:infotech.dale03@gmail.com">infotech.dale03@gmail.com</a></li>
             <li><a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">b0urbonn.github.io</a></li>
             <li><a href="https://www.facebook.com/deyllee" target="_blank" rel="noopener noreferrer">Facebook</a></li>
+            <li><a href="https://github.com/b0urbonn/salag/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a></li>
           </ul>
         </div>
       </div>
 
       <div class="footer-bottom">
-        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> · MIT Open Source</span>
-        <span class="mono" style="font-size:12px;">Package: ph.pixel6.hinto_muna · Zero Cookies</span>
+        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> &middot; <a href="mailto:infotech.dale03@gmail.com">infotech.dale03@gmail.com</a> &middot; <a href="https://www.facebook.com/deyllee" target="_blank" rel="noopener noreferrer">Facebook</a> &middot; MIT Open Source</span>
+        <span class="mono" style="font-size:12px;">Package: ph.pixel6.hinto_muna &middot; Zero Cookies</span>
       </div>
     </div>
   </footer>

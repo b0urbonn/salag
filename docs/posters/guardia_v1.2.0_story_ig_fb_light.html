@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Guardia v1.2.0 — IG &amp; FB Story Poster Light (1080x1920)</title>
+<style>
+  @font-face { font-family: 'Inter Tight'; src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/InterTight-600.ttf') format('truetype'); font-weight: 600; font-style: normal; }
+  @font-face { font-family: 'Inter Tight'; src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/InterTight-700.ttf') format('truetype'); font-weight: 700; font-style: normal; }
+  @font-face { font-family: 'Inter Tight'; src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/InterTight-800.ttf') format('truetype'); font-weight: 800; font-style: normal; }
+  @font-face { font-family: 'Inter'; src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/Inter-400.ttf') format('truetype'); font-weight: 400; font-style: normal; }
+  @font-face { font-family: 'Inter'; src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/Inter-500.ttf') format('truetype'); font-weight: 500; font-style: normal; }
+  @font-face { font-family: 'Inter'; src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/Inter-600.ttf') format('truetype'); font-weight: 600; font-style: normal; }
+  @font-face { font-family: 'Inter'; src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/Inter-700.ttf') format('truetype'); font-weight: 700; font-style: normal; }
+  @font-face { font-family: 'JetBrains Mono'; src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/JetBrainsMono-500.ttf') format('truetype'); font-weight: 500; font-style: normal; }
+  @font-face { font-family: 'JetBrains Mono'; src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/JetBrainsMono-600.ttf') format('truetype'); font-weight: 600; font-style: normal; }
+  @font-face { font-family: 'JetBrains Mono'; src: url('file:///Users/b0urbon/hinto-muna/assets/fonts/JetBrainsMono-700.ttf') format('truetype'); font-weight: 700; font-style: normal; }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; }
+
+  body {
+    font-family: 'Inter', -apple-system, sans-serif;
+    background-color: #F6F5F1;
+    background-image:
+      radial-gradient(760px 620px at 85% 12%, rgba(217, 30, 42, 0.085), transparent 64%),
+      radial-gradient(660px 580px at 14% 86%, rgba(18, 19, 22, 0.045), transparent 66%);
+    color: #121316;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: 235px 72px 250px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .frame-glow {
+    position: absolute;
+    inset: 44px;
+    border-radius: 42px;
+    border: 1.2px solid rgba(18, 19, 22, 0.075);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .brand-row {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .brand-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .brand-left img {
+    width: 62px;
+    height: 62px;
+    border-radius: 16px;
+    box-shadow: 0 12px 24px -6px rgba(217, 30, 42, 0.34);
+  }
+
+  .brand-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .brand-name {
+    font-family: 'Inter Tight', sans-serif;
+    font-weight: 800;
+    font-size: 38px;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    color: #121316;
+  }
+
+  .brand-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 500;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #6B6F7A;
+  }
+
+  .ver-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 20px;
+    border-radius: 999px;
+    background: #121316;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: 0.06em;
+    color: #FFFFFF;
+    text-transform: uppercase;
+    box-shadow: 0 10px 24px -8px rgba(18, 19, 22, 0.35);
+  }
+
+  .ver-badge .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #D91E2A;
+  }
+
+  .hero {
+    position: relative;
+    z-index: 2;
+    margin-top: 34px;
+    text-align: center;
+  }
+
+  .eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 600;
+    font-size: 16px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #D91E2A;
+  }
+
+  h1 {
+    margin-top: 12px;
+    font-family: 'Inter Tight', sans-serif;
+    font-weight: 800;
+    font-size: 80px;
+    line-height: 0.96;
+    letter-spacing: -0.04em;
+    color: #121316;
+  }
+
+  h1 .accent {
+    color: #D91E2A;
+  }
+
+  .lede {
+    margin: 16px auto 0;
+    max-width: 780px;
+    font-size: 24px;
+    line-height: 1.4;
+    font-weight: 400;
+    color: #545864;
+  }
+
+  .stage {
+    position: relative;
+    z-index: 2;
+    margin-top: 22px;
+    height: 560px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .stage-glow {
+    position: absolute;
+    width: 620px;
+    height: 380px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(217, 30, 42, 0.14) 0%, rgba(217, 30, 42, 0) 70%);
+    filter: blur(18px);
+    z-index: 0;
+  }
+
+  .phone {
+    position: absolute;
+    width: 276px;
+    height: 550px;
+    padding: 8px;
+    border-radius: 37px;
+    background: linear-gradient(155deg, #2D3038 0%, #14151A 18%, #0E0F13 84%, #252830 100%);
+    box-shadow:
+      0 34px 68px -18px rgba(18, 19, 22, 0.34),
+      0 14px 28px -10px rgba(18, 19, 22, 0.18),
+      0 0 0 1.2px rgba(18, 19, 22, 0.85),
+      inset 0 0 0 1.2px rgba(255, 255, 255, 0.18);
+  }
+
+  .phone-left {
+    left: 146px;
+    top: 10px;
+    transform: rotate(-4.0deg) scale(0.95);
+    z-index: 1;
+  }
+
+  .phone-right {
+    right: 146px;
+    top: -4px;
+    transform: rotate(3.0deg) scale(0.98);
+    z-index: 3;
+  }
+
+  .screen {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 30px;
+    overflow: hidden;
+    background: #111216;
+  }
+
+  .screen img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    display: block;
+  }
+
+  .cam {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #060709;
+    z-index: 4;
+  }
+
+  .grid {
+    position: relative;
+    z-index: 3;
+    margin-top: 26px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  .card {
+    background: #FFFFFF;
+    border: 1.2px solid rgba(18, 19, 22, 0.09);
+    border-radius: 24px;
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    box-shadow: 0 12px 28px -16px rgba(18, 19, 22, 0.14);
+  }
+
+  .card.featured {
+    background: linear-gradient(145deg, #FFF5F5 0%, #FFFFFF 100%);
+    border-color: rgba(217, 30, 42, 0.28);
+  }
+
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .num {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.1em;
+    color: #777B87;
+  }
+
+  .card.featured .num {
+    color: #D91E2A;
+  }
+
+  .chip {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(18, 19, 22, 0.06);
+    color: #363942;
+  }
+
+  .card.featured .chip {
+    background: rgba(217, 30, 42, 0.12);
+    color: #B61722;
+  }
+
+  .card h3 {
+    margin-top: 2px;
+    font-family: 'Inter Tight', sans-serif;
+    font-weight: 700;
+    font-size: 25px;
+    letter-spacing: -0.02em;
+    color: #121316;
+  }
+
+  .card p {
+    font-size: 16.5px;
+    line-height: 1.38;
+    color: #545864;
+  }
+
+  .card p code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14.5px;
+    color: #121316;
+    background: rgba(18, 19, 22, 0.07);
+    padding: 1px 6px;
+    border-radius: 5px;
+  }
+
+  .cta-bar {
+    position: relative;
+    z-index: 3;
+    margin-top: auto;
+    padding-top: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .cta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    padding: 15px 30px;
+    border-radius: 999px;
+    background: #121316;
+    color: #FFFFFF;
+    box-shadow: 0 16px 36px -12px rgba(18, 19, 22, 0.38);
+  }
+
+  .cta-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #FF3B48;
+  }
+
+  .cta-url {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 23px;
+    letter-spacing: -0.02em;
+    color: #FFFFFF;
+  }
+
+  .cta-sep {
+    color: #5C606C;
+    font-size: 20px;
+  }
+
+  .cta-tag {
+    font-family: 'Inter Tight', sans-serif;
+    font-weight: 700;
+    font-size: 19px;
+    color: #FF858E;
+    letter-spacing: -0.01em;
+  }
+
+  .credit {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 500;
+    font-size: 14px;
+    letter-spacing: 0.04em;
+    color: #6B6F7A;
+  }
+
+  .credit strong {
+    color: #121316;
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+  <div class="frame-glow"></div>
+
+  <div class="brand-row">
+    <div class="brand-left">
+      <img src="file:///Users/b0urbon/hinto-muna/assets/brand/guardia_squircle.svg" alt="Guardia" />
+      <div class="brand-meta">
+        <span class="brand-name">Guardia</span>
+        <span class="brand-sub">Formerly Salag</span>
+      </div>
+    </div>
+    <span class="ver-badge"><span class="dot"></span>v1.2.0 Update</span>
+  </div>
+
+  <div class="hero">
+    <div class="eyebrow">OFFLINE-FIRST ANDROID SCAM SHIELD</div>
+    <h1>Your phone&rsquo;s new<br/><span class="accent">guard dog.</span></h1>
+    <p class="lede">Block scam &amp; distracting websites, catch gibberish links, silence scam calls &amp; spot deepfakes &mdash; 100% private.</p>
+  </div>
+
+  <div class="stage">
+    <div class="stage-glow"></div>
+    <div class="phone phone-left">
+      <div class="screen">
+        <div class="cam"></div>
+        <img src="file:///Users/b0urbon/hinto-muna/docs/screenshots/raw/01_home.png" alt="Guardia Home" />
+      </div>
+    </div>
+    <div class="phone phone-right">
+      <div class="screen">
+        <div class="cam"></div>
+        <img src="file:///Users/b0urbon/hinto-muna/docs/screenshots/raw/08_web_guard.png" alt="Guardia Web Guard" />
+      </div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card featured">
+      <div class="card-top">
+        <span class="num">01</span>
+        <span class="chip">NEW</span>
+      </div>
+      <h3>Web Guard Blocker</h3>
+      <p>Block custom sites, gambling/scatter &amp; social apps system-wide + 30s Focus Lock. Zero VPN server.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-top">
+        <span class="num">02</span>
+        <span class="chip">RULES v2.1</span>
+      </div>
+      <h3>Smarter Scam Check</h3>
+      <p>Catches scatter blasts, gibberish <code>h92hk2hek</code> links, 110 official PH domains &amp; 1-tap Report Scam.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-top">
+        <span class="num">03</span>
+        <span class="chip">ZERO CALL LOG</span>
+      </div>
+      <h3>CallBlock v2</h3>
+      <p>Silence scam country codes (<code>+855</code>, <code>+95</code>), wildcard prefixes &amp; lookup PH numbers offline.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-top">
+        <span class="num">04</span>
+        <span class="chip">EXPANDED</span>
+      </div>
+      <h3>Rescue &amp; Learn Hub</h3>
+      <p>10 PH panic checklists (+ NTC 1682 &amp; NBI), 20 playbooks, 43 Official PH Directory &amp; 34 Spotter drills.</p>
+    </div>
+  </div>
+
+  <div class="cta-bar">
+    <div class="cta-pill">
+      <span class="cta-dot"></span>
+      <span class="cta-url">salag.vercel.app</span>
+      <span class="cta-sep">&middot;</span>
+      <span class="cta-tag">Free &amp; Open Source</span>
+    </div>
+    <div class="credit">Built by <strong>Raphael Dale Ogbac</strong> &middot; MIT &middot; Offline-First Core</div>
+  </div>
+</body>
+</html>

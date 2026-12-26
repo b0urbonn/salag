@@ -13,19 +13,19 @@ class WarningCardRenderer {
 
   static const ui.Color _canvasBg = ui.Color(0xFFF3F5F3);
   static const ui.Color _surfaceBg = ui.Color(0xFFFFFFFF);
-  static const ui.Color _cardHairline = ui.Color(0xFFE3E8E3);
-  static const ui.Color _dividerLine = ui.Color(0xFFE8EDE9);
-  static const ui.Color _bulletCardBg = ui.Color(0xFFF7F9F8);
-  static const ui.Color _bulletCardBorder = ui.Color(0xFFE6ECE8);
-  static const ui.Color _pillBg = ui.Color(0xFFEBF0ED);
-  static const ui.Color _pillBorder = ui.Color(0xFFD5DFD9);
-  static const ui.Color _brandTeal = ui.Color(0xFF0A6B52);
-  static const ui.Color _ink = ui.Color(0xFF101613);
-  static const ui.Color _bodyInk = ui.Color(0xFF1A241F);
-  static const ui.Color _mutedInk = ui.Color(0xFF55615A);
-  static const ui.Color _footerMetaInk = ui.Color(0xFF64726A);
-  static const ui.Color _calloutEyebrow = ui.Color(0xFF7FE3CC);
-  static const ui.Color _calloutSubtitle = ui.Color(0xFFC9D4CE);
+  static const ui.Color _cardHairline = ui.Color(0xFFE6E6EA);
+  static const ui.Color _dividerLine = ui.Color(0xFFEBEBEF);
+  static const ui.Color _bulletCardBg = ui.Color(0xFFF6F6F7);
+  static const ui.Color _bulletCardBorder = ui.Color(0xFFE6E6EA);
+  static const ui.Color _pillBg = ui.Color(0xFFEFEFF2);
+  static const ui.Color _pillBorder = ui.Color(0xFFDADAE0);
+  static const ui.Color _brandTeal = ui.Color(0xFFD91E2A);
+  static const ui.Color _ink = ui.Color(0xFF0E0E11);
+  static const ui.Color _bodyInk = ui.Color(0xFF1F1F24);
+  static const ui.Color _mutedInk = ui.Color(0xFF5D5D66);
+  static const ui.Color _footerMetaInk = ui.Color(0xFF6B6B74);
+  static const ui.Color _calloutEyebrow = ui.Color(0xFFFF8A93);
+  static const ui.Color _calloutSubtitle = ui.Color(0xFFD2D2D8);
 
   Future<Uint8List> renderPng(WarningCardPayload payload) async {
     final recorder = ui.PictureRecorder();
@@ -87,9 +87,9 @@ class WarningCardRenderer {
     const contentWidth = width - 208.0; // 872px
     const contentRight = contentLeft + contentWidth;
 
-    // 3. Top brand bar: Salag deflection mark + "SALAG" + "OFFLINE SCAM CHECK" pill.
+    // 3. Top brand bar: Guardia deflection mark + "GUARDIA" + "OFFLINE SCAM CHECK" pill.
     const topBarTop = 94.0;
-    _drawSalagMark(
+    _drawGuardiaMark(
       canvas,
       origin: const ui.Offset(contentLeft, topBarTop),
       size: 56,
@@ -97,7 +97,7 @@ class WarningCardRenderer {
     );
 
     final brandParagraph = _buildParagraph(
-      text: 'SALAG',
+      text: 'GUARDIA',
       fontFamily: 'InterTight',
       fontSize: 25,
       fontWeight: ui.FontWeight.w800,
@@ -671,8 +671,8 @@ class WarningCardRenderer {
     return noticeTop;
   }
 
-  /// Hand-drawn Salag geometric deflection emblem matching `assets/brand/salag_mark.svg`.
-  void _drawSalagMark(
+  /// Hand-drawn Guardia rounded-square guard-dog emblem matching `assets/brand/guardia_mark.svg`.
+  void _drawGuardiaMark(
     ui.Canvas canvas, {
     required ui.Offset origin,
     required double size,
@@ -684,35 +684,34 @@ class WarningCardRenderer {
     canvas.scale(scale, scale);
 
     final path = ui.Path()
-      // Upper deflection blade
-      ..moveTo(416, 152)
-      ..lineTo(256, 60)
-      ..lineTo(96, 152)
-      ..lineTo(96, 248)
-      ..lineTo(164, 287)
-      ..lineTo(196, 232)
-      ..lineTo(160, 211)
-      ..lineTo(160, 189)
-      ..lineTo(256, 134)
-      ..lineTo(384, 208)
+      ..fillType = ui.PathFillType.evenOdd
+      ..moveTo(140, 24)
+      ..cubicTo(48, 24, 24, 48, 24, 140)
+      ..lineTo(24, 372)
+      ..cubicTo(24, 464, 48, 488, 140, 488)
+      ..lineTo(372, 488)
+      ..cubicTo(464, 488, 488, 464, 488, 372)
+      ..lineTo(488, 140)
+      ..cubicTo(488, 48, 464, 24, 372, 24)
       ..close()
-      // Lower shelter blade
-      ..moveTo(96, 360)
-      ..lineTo(256, 452)
-      ..lineTo(416, 360)
-      ..lineTo(416, 264)
-      ..lineTo(348, 225)
-      ..lineTo(316, 280)
-      ..lineTo(352, 301)
-      ..lineTo(352, 323)
-      ..lineTo(256, 378)
-      ..lineTo(128, 304)
+      ..moveTo(123.5, 386.8)
+      ..cubicTo(127.2, 307.7, 149.3, 241.4, 182.4, 193.6)
+      ..lineTo(178.7, 118.2)
+      ..cubicTo(178.7, 103.4, 195.3, 97.9, 206.3, 109)
+      ..lineTo(261.5, 166)
+      ..cubicTo(292.8, 167.8, 320.4, 184.4, 338.8, 217.5)
+      ..lineTo(384.8, 224.9)
+      ..cubicTo(399.5, 228.6, 405, 243.3, 399.5, 259.8)
+      ..cubicTo(392.2, 281.9, 370.1, 298.5, 337, 300.3)
+      ..lineTo(307.5, 300.3)
+      ..cubicTo(298.3, 327.9, 298.3, 357.4, 305.7, 386.8)
+      ..lineTo(248.6, 410.7)
       ..close()
-      // Central vigilance eye core
-      ..moveTo(256, 228)
-      ..lineTo(304, 256)
-      ..lineTo(256, 284)
-      ..lineTo(208, 256)
+      ..moveTo(268.9, 145.8)
+      ..lineTo(291, 110.8)
+      ..cubicTo(298.3, 99.8, 313, 105.3, 314.9, 118.2)
+      ..lineTo(316.7, 162.3)
+      ..cubicTo(300.2, 154, 284.5, 148.5, 268.9, 145.8)
       ..close();
 
     canvas.drawPath(path, ui.Paint()..color = color);

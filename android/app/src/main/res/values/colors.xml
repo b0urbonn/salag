@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#0A6B52</color>
-    <color name="splash_canvas">#F3F5F3</color>
-    <color name="brand_teal">#0A6B52</color>
+    <color name="ic_launcher_background">#D91E2A</color>
+    <color name="splash_canvas">#F6F6F7</color>
+    <color name="brand_teal">#D91E2A</color>
 </resources>

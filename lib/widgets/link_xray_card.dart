@@ -7,6 +7,7 @@ import '../core/platform/android_bridge.dart';
 import '../core/rules/link_xray.dart';
 import '../theme/app_tokens.dart';
 import 'pixel_icon.dart';
+import 'guardia_ui_kit.dart';
 import 'spring_button.dart';
 import 'surface_card.dart';
 
@@ -148,15 +149,31 @@ class _LinkXrayCardState extends State<LinkXrayCard> {
             ),
           ],
           const SizedBox(height: 12),
-          Text(
-            isTaglish
-                ? 'Bubuksan ang VirusTotal sa browser mo.'
-                : 'VirusTotal opens in your browser.',
-            style: AppTypography.meta.copyWith(
-              fontSize: 12,
-              height: 1.4,
-              color: palette.muted,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: PixelIcon(
+                  'info',
+                  size: 13,
+                  color: palette.muted,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  isTaglish
+                      ? 'Bubuksan ang VirusTotal sa browser mo.'
+                      : 'VirusTotal opens in your browser.',
+                  style: AppTypography.meta.copyWith(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: palette.muted,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -237,7 +254,7 @@ class _DissectedLinkSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Header badge + verdict pill (wraps cleanly at 200% font scale)
+        // Header badge + risk verdict pill (wraps cleanly at 200% font scale)
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -246,10 +263,16 @@ class _DissectedLinkSection extends StatelessWidget {
             if (showHeaderBadge)
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
                 decoration: BoxDecoration(
                   color: palette.tint,
                   borderRadius: AppRadius.borderPill,
+                  border: palette.showDefaultCardBorder
+                      ? Border.all(
+                          color: palette.lineStrong,
+                          width: palette.cardBorderWidth,
+                        )
+                      : null,
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -277,21 +300,22 @@ class _DissectedLinkSection extends StatelessWidget {
                 ),
               ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
               decoration: BoxDecoration(
                 color: tint,
                 borderRadius: AppRadius.borderPill,
-                border: palette.showDefaultCardBorder
-                    ? Border.all(
-                        color: border,
-                        width: palette.cardBorderWidth,
-                      )
-                    : null,
+                border: Border.all(
+                  color: border,
+                  width: palette.showDefaultCardBorder
+                      ? palette.cardBorderWidth
+                      : 1.0,
+                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  PixelIcon(iconName, size: 13, color: accent),
+                  PixelIcon(iconName, size: 13.5, color: accent),
                   const SizedBox(width: 5),
                   Flexible(
                     child: Text(
@@ -307,21 +331,19 @@ class _DissectedLinkSection extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
 
-        // Domain anatomy autopsy block
+        // Domain anatomy comparison box
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(13),
           decoration: BoxDecoration(
             color: palette.canvas,
             borderRadius: AppRadius.borderMd,
-            border: palette.showDefaultCardBorder
-                ? Border.all(
-                    color: palette.line,
-                    width: palette.cardBorderWidth,
-                  )
-                : null,
+            border: Border.all(
+              color: palette.line,
+              width: palette.cardBorderWidth,
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -329,7 +351,7 @@ class _DissectedLinkSection extends StatelessWidget {
               if (subdomainDisplay != null) ...[
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
                   decoration: BoxDecoration(
                     color: palette.tint,
                     borderRadius: AppRadius.borderSm,
@@ -338,7 +360,11 @@ class _DissectedLinkSection extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'SUBDOMAIN:',
+                        report.isOfficial
+                            ? 'SUBDOMAIN'
+                            : (isTaglish
+                                ? 'SUBDOMAIN (PANG-LITO)'
+                                : 'DECOY SUBDOMAIN'),
                         style: AppTypography.eyebrow.copyWith(
                           fontSize: 10,
                           color: palette.muted,
@@ -358,10 +384,10 @@ class _DissectedLinkSection extends StatelessWidget {
                 const SizedBox(height: 8),
               ],
 
-              // Highlighted actual domain owner pill
+              // Highlighted REAL DESTINATION block (defanged mono)
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                 decoration: BoxDecoration(
                   color: tint,
                   borderRadius: AppRadius.borderSm,
@@ -373,20 +399,47 @@ class _DissectedLinkSection extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      isTaglish
-                          ? 'ACTUAL DOMAIN OWNER (TOTOONG MAY-ARI):'
-                          : 'ACTUAL DOMAIN OWNER:',
-                      style: AppTypography.eyebrow.copyWith(
-                        fontSize: 10,
-                        color: accent,
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          isTaglish
+                              ? 'REAL DESTINATION (TOTOONG MAY-ARI)'
+                              : 'REAL DESTINATION',
+                          style: AppTypography.eyebrow.copyWith(
+                            fontSize: 10,
+                            color: accent,
+                          ),
+                        ),
+                        if (!report.isOfficial)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: accent.withValues(
+                                alpha: palette.isDark ? 0.22 : 0.12,
+                              ),
+                              borderRadius: AppRadius.borderPill,
+                            ),
+                            child: Text(
+                              isTaglish ? 'HINDI NAKI-CLICK' : 'DEFANGED',
+                              style: AppTypography.monoSmall.copyWith(
+                                fontSize: 9.5,
+                                color: accent,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                     Text(
                       ownerDisplay,
                       style: AppTypography.mono.copyWith(
-                        fontSize: 14.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
                         color: accent,
                       ),
@@ -395,39 +448,59 @@ class _DissectedLinkSection extends StatelessWidget {
                 ),
               ),
 
+              // Official brand comparison block when impersonation is caught
               if (hasOfficialComparison) ...[
-                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Container(height: 1, color: palette.line),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(
+                          'VS',
+                          style: AppTypography.monoSmall.copyWith(
+                            fontSize: 10,
+                            color: palette.muted,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Container(height: 1, color: palette.line),
+                      ),
+                    ],
+                  ),
+                ),
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
                     color: palette.riskLowTint,
                     borderRadius: AppRadius.borderSm,
-                    border: palette.showDefaultCardBorder
-                        ? Border.all(
-                            color: palette.riskLowBorder,
-                            width: palette.cardBorderWidth,
-                          )
-                        : null,
+                    border: Border.all(
+                      color: palette.riskLowBorder,
+                      width: palette.cardBorderWidth,
+                    ),
                   ),
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: PixelIcon(
-                          'shield-check',
-                          size: 15,
-                          color: palette.riskLow,
-                        ),
+                      const TintedIconBadge(
+                        iconName: 'shield-check',
+                        size: 30,
+                        iconSize: 15,
+                        radius: 9,
+                        tone: GuardiaTone.success,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'OFFICIAL ${report.impersonatedBrand!.toUpperCase()}:',
+                              'OFFICIAL DOMAIN · ${report.impersonatedBrand!.toUpperCase()}',
                               style: AppTypography.eyebrow.copyWith(
                                 fontSize: 10,
                                 color: palette.riskLow,
@@ -437,7 +510,7 @@ class _DissectedLinkSection extends StatelessWidget {
                             Text(
                               report.officialDomain!,
                               style: AppTypography.mono.copyWith(
-                                fontSize: 13.5,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w700,
                                 color: palette.riskLow,
                               ),
@@ -452,20 +525,20 @@ class _DissectedLinkSection extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 11),
 
         // 1-sentence plain explanation
         Text(
           explanationText,
           style: AppTypography.bodySoft.copyWith(
             fontSize: 13.5,
-            height: 1.45,
+            height: 1.48,
             color: palette.inkSoft,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 13),
 
-        // Compact action wrap
+        // Cleaner VirusTotal / Copy defanged action row
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -475,8 +548,15 @@ class _DissectedLinkSection extends StatelessWidget {
               label: copied
                   ? (isTaglish ? 'Nakopya' : 'Copied')
                   : (isTaglish ? 'Kopyahin (ligtas)' : 'Copy safe'),
-              accent: copied ? palette.brand : palette.ink,
+              accent: copied
+                  ? (palette.isDark ? palette.brandLight : palette.brandDark)
+                  : palette.ink,
               backgroundColor: copied ? palette.brandTint : palette.tint,
+              borderColor: copied
+                  ? palette.brandBorder
+                  : (palette.showDefaultCardBorder
+                      ? palette.lineStrong
+                      : palette.line),
               hapticsEnabled: hapticsEnabled,
               onTap: onCopySafe,
             ),
@@ -484,8 +564,9 @@ class _DissectedLinkSection extends StatelessWidget {
               iconName: 'external-link',
               label:
                   isTaglish ? 'Suriin sa VirusTotal' : 'Check on VirusTotal',
-              accent: palette.brandDark,
+              accent: palette.isDark ? palette.brandLight : palette.brandDark,
               backgroundColor: palette.brandTint,
+              borderColor: palette.brandBorder,
               hapticsEnabled: hapticsEnabled,
               onTap: onCheckVirusTotal,
             ),
@@ -502,6 +583,7 @@ class _XrayActionPill extends StatelessWidget {
     required this.label,
     required this.accent,
     required this.backgroundColor,
+    required this.borderColor,
     required this.hapticsEnabled,
     required this.onTap,
   });
@@ -510,6 +592,7 @@ class _XrayActionPill extends StatelessWidget {
   final String label;
   final Color accent;
   final Color backgroundColor;
+  final Color borderColor;
   final bool hapticsEnabled;
   final VoidCallback onTap;
 
@@ -523,22 +606,20 @@ class _XrayActionPill extends StatelessWidget {
       borderRadius: AppRadius.borderPill,
       semanticLabel: label,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        constraints: const BoxConstraints(minHeight: 42),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         decoration: BoxDecoration(
           color: backgroundColor,
           borderRadius: AppRadius.borderPill,
-          border: palette.showDefaultCardBorder
-              ? Border.all(
-                  color: palette.lineStrong,
-                  width: palette.cardBorderWidth,
-                )
-              : null,
+          border: Border.all(
+            color: borderColor,
+            width: palette.cardBorderWidth,
+          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            PixelIcon(iconName, size: 14, color: accent),
+            PixelIcon(iconName, size: 14.5, color: accent),
             const SizedBox(width: 6),
             Flexible(
               child: Text(

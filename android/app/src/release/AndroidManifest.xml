@@ -1,5 +1,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- Hard guarantee: strip INTERNET permission in release APK even if any transitive library declares it. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- Guardia offline-first + optional AI posture:
+         Core SMS, link, call-screening, and video-call deepfake scanning run 100% offline.
+         android.permission.INTERNET (declared in main manifest) is preserved in release
+         builds strictly for user-initiated LiteRT-LM (.litertlm) on-device brain downloads
+         and optional BYOK Cloud Gemini AI chat.
+         Explicitly block unwanted transitive permissions from Play Services / libraries. -->
+    <uses-permission
+        android:name="com.google.android.gms.permission.AD_ID"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.READ_CALL_LOG"
+        tools:node="remove" />
 </manifest>

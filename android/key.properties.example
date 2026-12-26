@@ -1,0 +1,7 @@
+# Copy this file to android/key.properties (gitignored) and fill in your Play Store upload keystore values.
+# Generate an upload keystore once with:
+#   keytool -genkey -v -keystore ~/guardia-upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias guardia-upload
+storePassword=REPLACE_WITH_KEYSTORE_PASSWORD
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+keyAlias=guardia-upload
+storeFile=/path/to/guardia-upload-keystore.jks

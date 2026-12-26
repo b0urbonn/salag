@@ -44,7 +44,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Foreground MediaProjection service for Hinto Muna Video Call Guard.
+ * Foreground MediaProjection service for Guardia Video Call Guard.
  *
  * Captures downscaled frames every ~950ms on a dedicated HandlerThread, runs
  * on-device ScrollShield Stage-1 FP16 deepfake detection, streams telemetry to
@@ -607,7 +607,7 @@ class CallGuardService : Service() {
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 background = closeBg
-                contentDescription = "Stop Salag Call Guard"
+                contentDescription = "Stop Guardia Call Guard"
                 layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
                     marginStart = dp(8)
                 }
@@ -745,7 +745,7 @@ class CallGuardService : Service() {
             }
             startActivity(openIntent)
         } catch (e: Exception) {
-            Log.w(TAG, "Could not launch Hinto Muna from floating pill", e)
+            Log.w(TAG, "Could not launch Guardia from floating pill", e)
         }
     }
 
@@ -756,7 +756,7 @@ class CallGuardService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Salag Call Guard",
+            "Guardia Call Guard",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
             description = "Shows live on-device deepfake protection status during video calls."
@@ -814,7 +814,7 @@ class CallGuardService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_splash_mark)
-            .setContentTitle("Salag Call Guard active")
+            .setContentTitle("Guardia Call Guard active")
             .setContentText(statusText)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
