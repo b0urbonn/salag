@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import '../core/models/call_block_models.dart';
 import '../core/models/scam_models.dart';
 import '../core/models/web_guard_models.dart';
 import '../core/platform/android_bridge.dart';
+import '../core/pro/pro_entitlement.dart';
 import '../core/storage/local_store.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/confirm_modal.dart';
@@ -23,6 +25,7 @@ import '../widgets/surface_card.dart';
 import 'changelog_screen.dart';
 import 'directory_hotlines_screen.dart';
 import 'info_document_screen.dart';
+import 'pro_paywall_screen.dart';
 
 /// Dedicated Settings Screen (`Tab 4: Settings`) opening with a sleek compact
 /// [GuardiaHeroCanopy] brand header followed by 5 Apple-style inset-grouped
@@ -108,6 +111,44 @@ class _SettingsScreenState extends State<SettingsScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  int _proSecretTaps = 0;
+  DateTime _proSecretWindowStart = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Guardia Lifetime row: opens the paywall on Play builds.
+  /// In debug builds only, 7 taps within 3 seconds grants a local Pro unlock.
+  Future<void> _handleProRowTap() async {
+    final pro = ProEntitlement.instance;
+    await pro.ensureInitialized();
+    if (!mounted) return;
+    if (pro.isDirectEdition) return;
+    if (kDebugMode) {
+      final now = DateTime.now();
+      if (now.difference(_proSecretWindowStart) > const Duration(seconds: 3)) {
+        _proSecretTaps = 0;
+        _proSecretWindowStart = now;
+      }
+      _proSecretTaps++;
+      if (!pro.isPro && _proSecretTaps >= 7) {
+        _proSecretTaps = 0;
+        await pro.grantLocalPro();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Guardia Lifetime unlocked (debug).'),
+            ),
+          );
+        return;
+      }
+    }
+    if (!mounted) return;
+    await showProPaywall(
+      context,
+      isTaglish: widget.settings.language == AppLanguage.taglish,
+    );
   }
 
   Future<void> _loadStatuses() async {
@@ -683,9 +724,79 @@ class _SettingsScreenState extends State<SettingsScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // 1. PROTECTION (SMS & CALL GUARD)
+                    // 0. GUARDIA LIFETIME (one-time unlock)
                     StaggeredBlurReveal(
                       index: 0,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const EditorialSectionHeader(
+                            title: 'GUARDIA LIFETIME',
+                            leadingIcon: 'sparkles',
+                            padding:
+                                EdgeInsets.only(left: 6, right: 6, bottom: 8),
+                          ),
+                          SurfaceCard(
+                            padding: EdgeInsets.zero,
+                            child: ClipRRect(
+                              borderRadius: AppRadius.borderLg,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: ListenableBuilder(
+                                  listenable: ProEntitlement.instance,
+                                  builder: (context, _) {
+                                    final pro = ProEntitlement.instance;
+                                    final isPro = pro.isPro;
+                                    final isDirect = pro.isDirectEdition;
+                                    final palette = context.palette;
+                                    return Column(
+                                      children: [
+                                        _SettingsActionRow(
+                                          iconName: 'sparkles',
+                                          iconTone: GuardiaTone.brand,
+                                          title: 'Guardia Lifetime',
+                                          subtitle: isDirect
+                                              ? (isTl
+                                                  ? 'Direct Edition · lahat ng features unlocked'
+                                                  : 'Direct Edition · all features unlocked')
+                                              : isPro
+                                                  ? (isTl
+                                                      ? 'Aktibo · lahat ng premium features unlocked'
+                                                      : 'Active · all premium features unlocked')
+                                                  : (isTl
+                                                      ? 'Isang beses · deepfake guard, AI brains, Adware Cleaner, extended history'
+                                                      : 'One-time · deepfake guard, AI brains, Adware Cleaner, extended history'),
+                                          trailing: _statusPill(
+                                            palette,
+                                            label: isDirect
+                                                ? 'DIRECT'
+                                                : (isPro
+                                                    ? 'LIFETIME'
+                                                    : (isTl
+                                                        ? 'Libre'
+                                                        : 'Free')),
+                                            active: isPro,
+                                          ),
+                                          stackTrailingOnLargeText: true,
+                                          onTap: isDirect
+                                              ? null
+                                              : () =>
+                                                  unawaited(_handleProRowTap()),
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    // 1. PROTECTION (SMS & CALL GUARD)
+                    StaggeredBlurReveal(
+                      index: 1,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -870,10 +981,30 @@ class _SettingsScreenState extends State<SettingsScreen>
                                         subtitle: isTl
                                             ? 'OEM bloat at pop-up apps'
                                             : 'OEM bloat & pop-up apps',
-                                        trailing: PixelIcon(
-                                          'chevron-right',
-                                          size: 16,
-                                          color: palette.muted,
+                                        trailing: ListenableBuilder(
+                                          listenable: ProEntitlement.instance,
+                                          builder: (context, _) => Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (!ProEntitlement
+                                                  .instance.isPro)
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                          right: 6),
+                                                  child: PixelIcon(
+                                                    'lock',
+                                                    size: 14,
+                                                    color: palette.muted,
+                                                  ),
+                                                ),
+                                              PixelIcon(
+                                                'chevron-right',
+                                                size: 16,
+                                                color: palette.muted,
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                         onTap: widget.onOpenAdwareGuard!,
                                       ),
@@ -910,7 +1041,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                     // 2. APPEARANCE (4 Micro-UI Theme Swatches + Language + Large Text)
                     StaggeredBlurReveal(
-                      index: 1,
+                      index: 2,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -973,7 +1104,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                     // 3. PREFERENCES
                     StaggeredBlurReveal(
-                      index: 2,
+                      index: 3,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -1041,7 +1172,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                     // 4. DATA & GUIDE
                     StaggeredBlurReveal(
-                      index: 3,
+                      index: 4,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -1119,7 +1250,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                     // 5. HELP, LEGAL & ABOUT
                     StaggeredBlurReveal(
-                      index: 4,
+                      index: 5,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [

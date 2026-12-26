@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.CallLog
 import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
@@ -62,6 +63,8 @@ class MainActivity : FlutterActivity() {
         private const val REQ_PICK_CHAT_IMAGE = 4105
         private const val REQ_CALL_SCREENING_ROLE = 4106
         private const val REQ_WEB_GUARD_VPN = 4107
+        private const val REQ_CALL_LOG_PERMISSION = 4108
+        private const val MAX_DEVICE_CALL_LOGS = 500
         private const val MAX_DECODE_PIXELS = 1_500_000L
         const val CALL_GUARD_PREVIEWS_DIR = "call_guard_previews"
         const val CHAT_IMAGES_DIR = "chat_images"
@@ -88,6 +91,8 @@ class MainActivity : FlutterActivity() {
                 callGuardEventSink?.success(payload)
             }
         }
+
+        fun hasCallGuardEventListener(): Boolean = callGuardEventSink != null
 
         fun saveCallGuardPreviewJpeg(
             context: Context,
@@ -162,17 +167,20 @@ class MainActivity : FlutterActivity() {
 
     private val imageScanExecutor = Executors.newSingleThreadExecutor()
     private val smsIoExecutor = Executors.newSingleThreadExecutor()
-    private var llmEngine: GuardiaLlmEngine? = null
+    private val webGuardIoExecutor = Executors.newSingleThreadExecutor()
     @Volatile
     private var initialSharedText: String? = null
     @Volatile
     private var initialSharedImagePath: String? = null
+    @Volatile
+    private var initialSmsAlertInspect: Map<String, String?>? = null
     private var initialSmsTarget: String? = null
     private var initialOpenCallGuard: Boolean = false
     private var sharedTextEventSink: EventChannel.EventSink? = null
     private var sharedImageEventSink: EventChannel.EventSink? = null
     private var navEventSink: EventChannel.EventSink? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingCallLogPermissionResult: MethodChannel.Result? = null
     private var pendingRoleResult: MethodChannel.Result? = null
     private var pendingMediaProjectionResult: MethodChannel.Result? = null
     private var pendingPickImageResult: MethodChannel.Result? = null
@@ -182,15 +190,29 @@ class MainActivity : FlutterActivity() {
     private var pendingWebGuardVpnResult: MethodChannel.Result? = null
 
     private fun getOrCreateLlmEngine(): GuardiaLlmEngine {
-        val existing = llmEngine
-        if (existing != null) return existing
-        val created = GuardiaLlmEngine(applicationContext) { payload ->
+        val engine = GuardiaLlmEngine.getInstance(applicationContext)
+        engine.setEventEmitter { payload ->
             mainHandler.post {
                 llmEventSink?.success(payload)
             }
         }
-        llmEngine = created
-        return created
+        return engine
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val inMultiWindow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode
+        CallGuardService.isAppForegroundFullScreen = !inMultiWindow
+    }
+
+    override fun onPause() {
+        CallGuardService.isAppForegroundFullScreen = false
+        super.onPause()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        GuardiaLlmEngine.getInstance(applicationContext).onLowMemoryTrim(level)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -231,6 +253,22 @@ class MainActivity : FlutterActivity() {
                         initialOpenCallGuard = false
                         result.success(open)
                     }
+                    "consumeInitialSmsAlertInspect" -> {
+                        val payload = initialSmsAlertInspect
+                        initialSmsAlertInspect = null
+                        result.success(payload)
+                    }
+                    "moveTaskToBack" -> {
+                        val moved = runCatching { moveTaskToBack(true) }.getOrDefault(false)
+                        result.success(moved)
+                    }
+                    "loadNativeSmsAlerts" -> runAsyncOnSmsIo(result, emptyList<Map<String, Any?>>()) {
+                        SmsReceiver.loadNativeSmsAlerts(applicationContext)
+                    }
+                    "clearNativeSmsAlerts" -> {
+                        SmsReceiver.clearNativeSmsAlerts(applicationContext)
+                        result.success(true)
+                    }
                     "shareWarningCardPng" -> handleShareWarningCardPng(call, result)
                     "openDialer" -> handleOpenDialer(call, result)
                     "openSystemDialer" -> handleOpenSystemDialer(result)
@@ -238,6 +276,7 @@ class MainActivity : FlutterActivity() {
                     "openExternalUrl" -> handleOpenExternalUrl(call, result)
                     "openPlayStoreListing" -> handleOpenPlayStoreListing(result)
                     "getSmsStatus" -> result.success(buildSmsStatusMap())
+                    "getDistributionChannel" -> result.success(BuildConfig.DISTRIBUTION_CHANNEL)
                     "requestSmsPermissions" -> handleRequestSmsPermissions(result)
                     "requestDefaultSmsRole" -> handleRequestDefaultSmsRole(result)
                     "setAutoAlertEnabled" -> {
@@ -361,14 +400,57 @@ class MainActivity : FlutterActivity() {
                         getOrCreateLlmEngine().cancelGeneration()
                         result.success(true)
                     }
+                    "llmResetConversation" -> {
+                        getOrCreateLlmEngine().resetConversation()
+                        result.success(true)
+                    }
                     "getCallScreeningStatus" -> result.success(buildCallScreeningStatusMap())
                     "requestCallScreeningRole" -> handleRequestCallScreeningRole(result)
                     "syncCallBlockConfig" -> handleSyncCallBlockConfig(call, result)
                     "loadNativeBlockedCallLogs" -> result.success(loadNativeBlockedCallLogs())
                     "clearNativeBlockedCallLogs" -> result.success(clearNativeBlockedCallLogs())
-                    "getWebGuardStatus" -> result.success(
+                    "getCallLogStatus" -> result.success(buildCallLogStatusMap())
+                    "requestCallLogPermission" -> handleRequestCallLogPermission(result)
+                    "loadDeviceCallLogs" -> runAsyncOnSmsIo(result, emptyList<Map<String, Any?>>()) {
+                        loadDeviceCallLogs()
+                    }
+                    "getWebGuardStatus" -> runAsyncOnWebGuardIo(result, emptyMap<String, Any>()) {
                         GuardiaWebGuardVpnService.getStatusMap(applicationContext)
+                    }
+                    "getWebGuardFilterLists" -> result.success(
+                        WebGuardFilterListManager.getAllListsInfo(applicationContext)
                     )
+                    "toggleWebGuardFilterList" -> {
+                        val listId = call.argument<String>("id").orEmpty()
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        runAsyncOnWebGuardIo(result, emptyList<Map<String, Any>>()) {
+                            WebGuardFilterListManager.toggleList(applicationContext, listId, enabled)
+                        }
+                    }
+                    "refreshWebGuardFilterLists" -> {
+                        val targetId = call.argument<String>("id")?.trim()?.ifEmpty { null }
+                        val onlyIfStaleMs = (call.argument<Number>("onlyIfStaleMs"))?.toLong() ?: 0L
+                        runAsyncOnWebGuardIo(result, emptyMap<String, Any>()) {
+                            WebGuardFilterListManager.refreshLists(
+                                context = applicationContext,
+                                targetListId = targetId,
+                                onlyIfStaleMs = onlyIfStaleMs
+                            )
+                        }
+                    }
+                    "addCustomWebGuardFilterList" -> {
+                        val name = call.argument<String>("name").orEmpty()
+                        val url = call.argument<String>("url").orEmpty()
+                        runAsyncOnWebGuardIo(result, mapOf("ok" to false, "error" to "Failed to add list")) {
+                            WebGuardFilterListManager.addCustomList(applicationContext, name, url)
+                        }
+                    }
+                    "removeCustomWebGuardFilterList" -> {
+                        val listId = call.argument<String>("id").orEmpty()
+                        runAsyncOnWebGuardIo(result, emptyList<Map<String, Any>>()) {
+                            WebGuardFilterListManager.removeCustomList(applicationContext, listId)
+                        }
+                    }
                     "startWebGuard" -> handleStartWebGuard(result)
                     "stopWebGuard" -> {
                         GuardiaWebGuardVpnService.stop(applicationContext)
@@ -440,6 +522,14 @@ class MainActivity : FlutterActivity() {
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
                     callGuardEventSink = events
+                    val missedDetections = CallGuardService.drainPendingDetectionEvents()
+                    if (missedDetections.isNotEmpty()) {
+                        mainHandler.post {
+                            for (evt in missedDetections) {
+                                events?.success(evt)
+                            }
+                        }
+                    }
                     if (CallGuardService.isRunning()) {
                         CallGuardService.latestUpdate()?.let { latest ->
                             mainHandler.post { events?.success(latest) }
@@ -487,12 +577,38 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        CallGuardService.isAppForegroundFullScreen = false
         takePendingWebGuardVpnResult()
-        llmEngine?.destroy()
-        llmEngine = null
+        // Keep GuardiaLlmEngine singleton alive across Activity recreations so loaded
+        // multi-GB on-device weights stay warm; only detach the stale EventSink.
+        llmEventSink = null
         imageScanExecutor.shutdownNow()
         smsIoExecutor.shutdownNow()
+        webGuardIoExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+    private fun <T> runAsyncOnWebGuardIo(
+        result: MethodChannel.Result,
+        fallback: T,
+        block: () -> T
+    ) {
+        try {
+            webGuardIoExecutor.execute {
+                val value = try {
+                    block()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Background Web Guard I/O failed", e)
+                    fallback
+                }
+                mainHandler.post {
+                    runCatching { result.success(value) }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not enqueue Web Guard I/O task", e)
+            runCatching { result.success(fallback) }
+        }
     }
 
     private fun <T> runAsyncOnSmsIo(
@@ -529,12 +645,13 @@ class MainActivity : FlutterActivity() {
             return
         }
 
-        // 1. Tap on Guardia scam alert notification -> inspect SMS body immediately
+        // 1. Tap on Guardia scam alert notification -> inspect SMS body with preserved sender & sms source
         val alertBody = intent.getStringExtra(SmsReceiver.EXTRA_ALERT_SMS_BODY)?.trim()
         if (!alertBody.isNullOrEmpty()) {
+            val sender = intent.getStringExtra(SmsReceiver.EXTRA_ALERT_SMS_SENDER)?.trim()
             intent.removeExtra(SmsReceiver.EXTRA_ALERT_SMS_BODY)
             intent.removeExtra(SmsReceiver.EXTRA_ALERT_SMS_SENDER)
-            deliverIncomingText(alertBody, isColdStart)
+            deliverSmsAlertInspectNav(alertBody, sender, isColdStart)
             return
         }
 
@@ -606,6 +723,23 @@ class MainActivity : FlutterActivity() {
                     mapOf(
                         "type" to "open_sms_thread",
                         "address" to target
+                    )
+                )
+            }
+        }
+    }
+
+    private fun deliverSmsAlertInspectNav(body: String, sender: String?, isColdStart: Boolean) {
+        val sink = navEventSink
+        if (isColdStart || sink == null) {
+            initialSmsAlertInspect = mapOf("body" to body, "sender" to sender)
+        } else {
+            mainHandler.post {
+                navEventSink?.success(
+                    mapOf(
+                        "type" to "inspect_sms_alert",
+                        "body" to body,
+                        "sender" to sender
                     )
                 )
             }
@@ -781,10 +915,17 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_SMS_PERMISSIONS) {
-            val pending = pendingPermissionResult
-            pendingPermissionResult = null
-            pending?.success(buildSmsStatusMap())
+        when (requestCode) {
+            REQ_SMS_PERMISSIONS -> {
+                val pending = pendingPermissionResult
+                pendingPermissionResult = null
+                pending?.success(buildSmsStatusMap())
+            }
+            REQ_CALL_LOG_PERMISSION -> {
+                val pending = pendingCallLogPermissionResult
+                pendingCallLogPermissionResult = null
+                pending?.success(buildCallLogStatusMap())
+            }
         }
     }
 
@@ -946,20 +1087,22 @@ class MainActivity : FlutterActivity() {
                 ?: WebGuardRulePacks.isFullAdBlockSupported
             val pauseUntilEpochMs = (call.argument<Number>("pauseUntilEpochMs"))?.toLong()
 
-            GuardiaWebGuardVpnService.saveConfig(
-                context = applicationContext,
-                customDomains = customDomains,
-                gamblingDomains = gamblingDomains,
-                focusDomains = focusDomains,
-                allowlistDomains = allowlistDomains,
-                blockGamblingPack = blockGamblingPack,
-                blockScamDgaPack = blockScamDgaPack,
-                blockAutoInstallPack = blockAutoInstallPack,
-                blockMalvertisingPack = blockMalvertisingPack,
-                blockAdsTrackersPack = blockAdsTrackersPack,
-                pauseUntilEpochMs = pauseUntilEpochMs
-            )
-            result.success(true)
+            runAsyncOnWebGuardIo(result, false) {
+                GuardiaWebGuardVpnService.saveConfig(
+                    context = applicationContext,
+                    customDomains = customDomains,
+                    gamblingDomains = gamblingDomains,
+                    focusDomains = focusDomains,
+                    allowlistDomains = allowlistDomains,
+                    blockGamblingPack = blockGamblingPack,
+                    blockScamDgaPack = blockScamDgaPack,
+                    blockAutoInstallPack = blockAutoInstallPack,
+                    blockMalvertisingPack = blockMalvertisingPack,
+                    blockAdsTrackersPack = blockAdsTrackersPack,
+                    pauseUntilEpochMs = pauseUntilEpochMs
+                )
+                true
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to sync Web Guard config", e)
             result.success(false)
@@ -973,7 +1116,7 @@ class MainActivity : FlutterActivity() {
         return try {
             val roleManager = getSystemService(RoleManager::class.java)
             val available = roleManager?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
-            val held = available && roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
+            val held = available && roleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
             mapOf("available" to available, "isDefaultScreening" to held)
         } catch (_: Exception) {
             mapOf("available" to false, "isDefaultScreening" to false)
@@ -1047,45 +1190,168 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun clearNativeBlockedCallLogs(): Boolean {
-        return try {
-            val prefs = getSharedPreferences(
-                GuardiaCallScreeningService.PREFS_NAME,
-                Context.MODE_PRIVATE
-            )
-            prefs.edit()
-                .putString(GuardiaCallScreeningService.KEY_BLOCKED_LOGS_JSON, "[]")
-                .apply()
-            true
-        } catch (_: Exception) {
-            false
-        }
+        return GuardiaCallScreeningService.clearLogs(applicationContext)
     }
 
     private fun loadNativeBlockedCallLogs(): List<Map<String, Any?>> {
-        return try {
-            val prefs = getSharedPreferences(
-                GuardiaCallScreeningService.PREFS_NAME,
-                Context.MODE_PRIVATE
-            )
-            val raw = prefs.getString(GuardiaCallScreeningService.KEY_BLOCKED_LOGS_JSON, "[]") ?: "[]"
-            val arr = org.json.JSONArray(raw)
-            val out = mutableListOf<Map<String, Any?>>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                out.add(
-                    mapOf(
-                        "id" to obj.optString("id"),
-                        "number" to obj.optString("number"),
-                        "reason" to obj.optString("reason"),
-                        "timestamp" to obj.optLong("timestamp"),
-                        "wasBlocked" to obj.optBoolean("wasBlocked", true)
-                    )
-                )
-            }
-            out
-        } catch (_: Exception) {
-            emptyList()
+        return GuardiaCallScreeningService.loadLogs(applicationContext)
+    }
+
+    private fun buildCallLogStatusMap(): Map<String, Any> {
+        val supported = BuildConfig.ENABLE_FULL_CALL_LOG
+        val hasPermission = supported &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
+        val hasContacts = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+        return mapOf(
+            "supported" to supported,
+            "hasPermission" to hasPermission,
+            "hasContactsPermission" to hasContacts
+        )
+    }
+
+    private fun handleRequestCallLogPermission(result: MethodChannel.Result) {
+        if (!BuildConfig.ENABLE_FULL_CALL_LOG) {
+            result.success(buildCallLogStatusMap())
+            return
         }
+        val perms = mutableListOf(Manifest.permission.READ_CALL_LOG)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            perms.add(Manifest.permission.READ_CONTACTS)
+        }
+        val missing = perms.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            result.success(buildCallLogStatusMap())
+            return
+        }
+        pendingCallLogPermissionResult?.success(buildCallLogStatusMap())
+        pendingCallLogPermissionResult = result
+        try {
+            ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQ_CALL_LOG_PERMISSION)
+        } catch (e: Exception) {
+            pendingCallLogPermissionResult = null
+            result.success(buildCallLogStatusMap())
+        }
+    }
+
+    private fun loadDeviceCallLogs(): List<Map<String, Any?>> {
+        if (!BuildConfig.ENABLE_FULL_CALL_LOG) return emptyList()
+        if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.READ_CALL_LOG
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return emptyList()
+        }
+
+        val canReadContacts = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+        val contactCache = HashMap<String, String>()
+        val results = ArrayList<Map<String, Any?>>(128)
+        val projection = arrayOf(
+            CallLog.Calls._ID,
+            CallLog.Calls.NUMBER,
+            CallLog.Calls.CACHED_NAME,
+            CallLog.Calls.TYPE,
+            CallLog.Calls.DATE,
+            CallLog.Calls.DURATION,
+            CallLog.Calls.NUMBER_PRESENTATION
+        )
+
+        try {
+            contentResolver.query(
+                CallLog.Calls.CONTENT_URI,
+                projection,
+                null,
+                null,
+                "${CallLog.Calls.DATE} DESC"
+            )?.use { cursor ->
+                val idxId = cursor.getColumnIndex(CallLog.Calls._ID)
+                val idxNumber = cursor.getColumnIndex(CallLog.Calls.NUMBER)
+                val idxName = cursor.getColumnIndex(CallLog.Calls.CACHED_NAME)
+                val idxType = cursor.getColumnIndex(CallLog.Calls.TYPE)
+                val idxDate = cursor.getColumnIndex(CallLog.Calls.DATE)
+                val idxDuration = cursor.getColumnIndex(CallLog.Calls.DURATION)
+                val idxPresentation = cursor.getColumnIndex(CallLog.Calls.NUMBER_PRESENTATION)
+
+                while (cursor.moveToNext() && results.size < MAX_DEVICE_CALL_LOGS) {
+                    val rowId = if (idxId >= 0) cursor.getLong(idxId) else results.size.toLong()
+                    val rawNumber = if (idxNumber >= 0) cursor.getString(idxNumber)?.trim().orEmpty() else ""
+                    val presentation = if (idxPresentation >= 0) {
+                        cursor.getInt(idxPresentation)
+                    } else {
+                        CallLog.Calls.PRESENTATION_ALLOWED
+                    }
+                    val displayNumber = when {
+                        presentation == CallLog.Calls.PRESENTATION_RESTRICTED -> "Private / Hidden Number"
+                        presentation == CallLog.Calls.PRESENTATION_UNKNOWN -> "Unknown Caller"
+                        presentation == CallLog.Calls.PRESENTATION_PAYPHONE -> "Payphone"
+                        rawNumber.isEmpty() -> "Unknown / Hidden Number"
+                        else -> rawNumber
+                    }
+
+                    val typeInt = if (idxType >= 0) cursor.getInt(idxType) else CallLog.Calls.INCOMING_TYPE
+                    val callType = when (typeInt) {
+                        CallLog.Calls.INCOMING_TYPE -> "incoming"
+                        CallLog.Calls.OUTGOING_TYPE -> "outgoing"
+                        CallLog.Calls.MISSED_TYPE -> "missed"
+                        CallLog.Calls.REJECTED_TYPE -> "rejected"
+                        CallLog.Calls.BLOCKED_TYPE -> "blocked"
+                        CallLog.Calls.VOICEMAIL_TYPE -> "voicemail"
+                        else -> "incoming"
+                    }
+                    val wasBlocked = typeInt == CallLog.Calls.BLOCKED_TYPE
+                    val dateMs = if (idxDate >= 0) cursor.getLong(idxDate) else 0L
+                    val durationSec = if (idxDuration >= 0) cursor.getInt(idxDuration).coerceAtLeast(0) else 0
+
+                    var contactName = if (idxName >= 0) cursor.getString(idxName)?.trim()?.ifEmpty { null } else null
+                    if (contactName == null && canReadContacts && rawNumber.any { it.isDigit() }) {
+                        val key = normalizePhoneKey(rawNumber)
+                        val cached = contactCache[key]
+                        contactName = if (cached != null) {
+                            cached.ifEmpty { null }
+                        } else {
+                            val resolved = SmsReceiver.resolveContactName(this, rawNumber).orEmpty()
+                            contactCache[key] = resolved
+                            resolved.ifEmpty { null }
+                        }
+                    }
+
+                    val defaultReason = when (callType) {
+                        "blocked" -> "Blocked call"
+                        "missed" -> "Missed call"
+                        "rejected" -> "Declined call"
+                        "outgoing" -> "Outgoing call"
+                        "voicemail" -> "Voicemail"
+                        else -> "Incoming call"
+                    }
+
+                    results.add(
+                        mapOf(
+                            "id" to "devcall_$rowId",
+                            "number" to displayNumber,
+                            "contactName" to contactName,
+                            "callType" to callType,
+                            "durationSeconds" to durationSec,
+                            "timestamp" to dateMs,
+                            "wasBlocked" to wasBlocked,
+                            "reason" to defaultReason,
+                            "source" to "device_call_log"
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed reading Android device call log", e)
+            return emptyList()
+        }
+        return results
     }
 
     private fun canDrawOverlays(): Boolean {
@@ -1254,11 +1520,17 @@ class MainActivity : FlutterActivity() {
                         } else {
                             bitmap
                         }
-                        FileOutputStream(target).use { out ->
-                            toSave.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                        val ok = FileOutputStream(target).use { out ->
+                            val compressed = toSave.compress(Bitmap.CompressFormat.JPEG, 88, out)
                             out.flush()
+                            compressed
                         }
-                        target.absolutePath
+                        if (ok) {
+                            target.absolutePath
+                        } else {
+                            runCatching { target.delete() }
+                            null
+                        }
                     } else {
                         null
                     }

@@ -8,16 +8,16 @@ import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 /**
- * Lazy-loaded, immutable offline DNS rule packs for Guardia Web Guard.
+ * Lazy-loaded, reloadable offline + online DNS rule packs for Guardia Web Guard.
  *
  * Uses O(labels) suffix-walk HashSet lookups (typically 2-4 hash probes per query)
- * regardless of pack size (from 140 OEM rules up to 30,000+ ad/tracker roots).
+ * regardless of pack size (from 140 OEM rules up to 300,000+ community ad/tracker roots).
  *
  * Play vs Direct flavor isolation:
  * - `autoinstall.txt` & `malvertising.txt` live in `src/main/assets/web_guard/` (Play + Direct)
- * - `ads_full.txt` lives ONLY in `src/direct/assets/web_guard/` and is guarded by
- *   [BuildConfig.ENABLE_FULL_ADBLOCK] so the Play Store `.aab` physically contains zero
- *   general ad-network blocking rules.
+ * - `ads_full.txt` AND zero-server online filterlists (`WebGuardFilterListManager`)
+ *   are guarded by [BuildConfig.ENABLE_FULL_ADBLOCK] so the Play Store `.aab`
+ *   physically contains zero general ad-network blocking rules.
  */
 object WebGuardRulePacks {
     private const val TAG = "WebGuardRulePacks"
@@ -29,12 +29,19 @@ object WebGuardRulePacks {
     data class PackBundle(
         val autoInstallDomains: Set<String> = emptySet(),
         val malvertisingDomains: Set<String> = emptySet(),
-        val adsFullDomains: Set<String> = emptySet()
+        val adsFullDomains: Set<String> = emptySet(),
+        val adsExceptionDomains: Set<String> = emptySet()
     ) {
         companion object {
             val EMPTY = PackBundle()
         }
     }
+
+    private data class CachedAdsPack(
+        val blockedDomains: Set<String>,
+        val exceptionDomains: Set<String>,
+        val onlineListCount: Int
+    )
 
     private val loadLock = Any()
 
@@ -45,13 +52,22 @@ object WebGuardRulePacks {
     private var cachedMalvertising: Set<String>? = null
 
     @Volatile
-    private var cachedAdsFull: Set<String>? = null
+    private var cachedBundledAdsBaseline: Set<String>? = null
+
+    @Volatile
+    private var cachedMergedAds: CachedAdsPack? = null
 
     val isFullAdBlockSupported: Boolean
         get() = BuildConfig.ENABLE_FULL_ADBLOCK
 
     val distributionChannel: String
         get() = BuildConfig.DISTRIBUTION_CHANNEL
+
+    fun invalidateAdsPackCache() {
+        synchronized(loadLock) {
+            cachedMergedAds = null
+        }
+    }
 
     fun loadForConfig(
         context: Context,
@@ -61,26 +77,28 @@ object WebGuardRulePacks {
     ): PackBundle {
         val autoSet = if (needAutoInstall) getAutoInstallDomains(context) else emptySet()
         val malSet = if (needMalvertising) getMalvertisingDomains(context) else emptySet()
-        val adsSet = if (needAdsFull && isFullAdBlockSupported) {
-            getAdsFullDomains(context)
+        val adsPack = if (needAdsFull && isFullAdBlockSupported) {
+            getMergedAdsPack(context)
         } else {
-            emptySet()
+            null
         }
         return PackBundle(
             autoInstallDomains = autoSet,
             malvertisingDomains = malSet,
-            adsFullDomains = adsSet
+            adsFullDomains = adsPack?.blockedDomains ?: emptySet(),
+            adsExceptionDomains = adsPack?.exceptionDomains ?: emptySet()
         )
     }
 
     fun getPackCounts(context: Context): Map<String, Int> {
         val auto = getAutoInstallDomains(context).size
         val mal = getMalvertisingDomains(context).size
-        val ads = if (isFullAdBlockSupported) getAdsFullDomains(context).size else 0
+        val adsPack = if (isFullAdBlockSupported) getMergedAdsPack(context) else null
         return mapOf(
             "autoInstallCount" to auto,
             "malvertisingCount" to mal,
-            "adsFullCount" to ads
+            "adsFullCount" to (adsPack?.blockedDomains?.size ?: 0),
+            "onlineFilterListCount" to (adsPack?.onlineListCount ?: 0)
         )
     }
 
@@ -106,12 +124,41 @@ object WebGuardRulePacks {
 
     fun getAdsFullDomains(context: Context): Set<String> {
         if (!isFullAdBlockSupported) return emptySet()
-        cachedAdsFull?.let { return it }
+        return getMergedAdsPack(context).blockedDomains
+    }
+
+    private fun getMergedAdsPack(context: Context): CachedAdsPack {
+        cachedMergedAds?.let { return it }
         synchronized(loadLock) {
-            cachedAdsFull?.let { return it }
-            val loaded = readAssetDomainSet(context, ASSET_ADS_FULL, expectedCapacity = 36000)
-            cachedAdsFull = loaded
-            return loaded
+            cachedMergedAds?.let { return it }
+            val baseline = cachedBundledAdsBaseline ?: readAssetDomainSet(
+                context,
+                ASSET_ADS_FULL,
+                expectedCapacity = 36_000
+            ).also { cachedBundledAdsBaseline = it }
+
+            val overlay = WebGuardFilterListManager.loadEnabledOnlineOverlay(context)
+            val merged = if (overlay.blockedDomains.isEmpty() && overlay.exceptionDomains.isEmpty()) {
+                CachedAdsPack(
+                    blockedDomains = baseline,
+                    exceptionDomains = emptySet(),
+                    onlineListCount = 0
+                )
+            } else {
+                val combined = HashSet<String>(baseline.size + overlay.blockedDomains.size)
+                combined.addAll(baseline)
+                combined.addAll(overlay.blockedDomains)
+                if (overlay.exceptionDomains.isNotEmpty()) {
+                    combined.removeAll(overlay.exceptionDomains)
+                }
+                CachedAdsPack(
+                    blockedDomains = combined,
+                    exceptionDomains = overlay.exceptionDomains,
+                    onlineListCount = overlay.enabledDownloadedListCount
+                )
+            }
+            cachedMergedAds = merged
+            return merged
         }
     }
 
@@ -188,19 +235,28 @@ object WebGuardRulePacks {
             GuardiaWebGuardVpnService.REASON_AD_TRACKER -> when {
                 d.contains("doubleclick") || d.contains("googlesyndication") ||
                     d.contains("googleadservices") || d.contains("admob") ||
-                    d.contains("adservice.google") -> "Google Ads / AdMob"
+                    d.contains("adservice.google") || d.contains("adtrafficquality.google") ||
+                    d.contains("fundingchoicesmessages") || d.contains("imasdk.googleapis") ->
+                    "Google Ads / AdMob"
                 d.contains("applovin") || d.contains("applvn") -> "AppLovin In-App Ads"
                 d.contains("unityads") || d.contains("unity3d") -> "Unity In-App Ads"
-                d.contains("pangle") || d.contains("tiktok") -> "Pangle / TikTok Ads"
+                d.contains("pangle") || d.contains("tiktok") || d.contains("pglstatp") ->
+                    "Pangle / TikTok Ads"
                 d.contains("mintegral") || d.contains("rayjump") -> "Mintegral In-App Ads"
                 d.contains("vungle") || d.contains("liftoff") -> "Vungle / Liftoff Ads"
-                d.contains("taboola") || d.contains("outbrain") -> "Clickbait Native Ads"
+                d.contains("inmobi") || d.contains("bigo") || d.contains("moloco") ->
+                    "Mobile Ad SDK"
+                d.contains("taboola") || d.contains("outbrain") || d.contains("mgid") ||
+                    d.contains("innity") -> "Clickbait Native Ads"
                 d.contains("facebook") || d.contains("criteo") ||
                     d.contains("amazon-adsystem") -> "Cross-Site Ad Network"
+                d.contains("shopee") || d.contains("lazada") || d.contains("grab") ->
+                    "E-Commerce Ad Tracker"
                 d.contains("adjust") || d.contains("appsflyer") ||
                     d.contains("branch") || d.contains("mixpanel") ||
                     d.contains("amplitude") || d.contains("hotjar") ||
-                    d.contains("google-analytics") || d.contains("app-measurement") ->
+                    d.contains("google-analytics") || d.contains("app-measurement") ||
+                    d.contains("doubleverify") ->
                     "Cross-App Tracker"
                 else -> "Website / In-App Ad"
             }

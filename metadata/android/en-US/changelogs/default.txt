@@ -1,5 +1,4 @@
-Guardia v1.3.0:
-- NEW OEM Auto-Installer (141 roots: Digital Turbine, AppCloud, Palm Store, Xiaomi MSA) & Pop-Up Malvertising (219 roots) DNS Shields; 110 PH domains exempt
-- NEW Phone Adware & Auto-Install Cleaner: ~44 OEM inspector, 3-step pop-up/unknown-app/browser audit & brand guides
-- Upgraded Web Guard: O(labels) DNS, Quick Pause (5m/15m), Private DNS Self-Test & 1-tap Allow in Log
-- Upgraded Conversational AI: natural intent-aware chat, Taglish/EN mirroring & live streaming
+Guardia v1.4.0:
+- NEW Guardia Lifetime (one-time unlock): unlimited Deepfake Call Guard (10 free/day), On-Device AI brain downloads, Phone Adware Cleaner & extended history (1,000 scans / 500 calls)
+- NEW Scam Check sidebar: saved chats, New Chat & live RAM donut
+- FIXED SMS alert score parity & history, AI engine stability, Alerts bell & distinct deepfake frames

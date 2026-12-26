@@ -16,19 +16,19 @@ Before opening a pull request, keep these invariants intact:
 
 If you encountered a new SMS, chat, or link scam and do not want to edit code, open an issue using the [Report a New PH Scam Pattern](.github/ISSUE_TEMPLATE/scam_pattern.md) template with an anonymized text sample and defanged link (for example, `gcash-verify[.]xyz`).
 
-## Updating Scam Patterns & Official Domains (Rules v2.0.0)
+## Updating Scam Patterns & Official Domains (Rules v2.1.0)
 
-Guardia's bundled detection rules live in `assets/rules/scam_rules_ph.json` (**Rules v2.0.0**) and are evaluated in two places:
+Guardia's bundled detection rules live in `assets/rules/scam_rules_ph.json` (**Rules v2.1.0**) and are evaluated in two places:
 
 - **In-app Dart engine:** `lib/core/rules/scam_analyzer.dart`, `lib/core/rules/url_inspector.dart`, and `lib/core/rules/link_xray.dart`
 - **Background Android SMS evaluator:** `android/app/src/main/kotlin/ph/pixel6/hinto_muna/OfflineScamEvaluator.kt`
 
 ### Schema of `assets/rules/scam_rules_ph.json`
 
-Alongside `version` (`"2.0.0"`), the bundled JSON ruleset contains **seven** data sections:
+Alongside `version` (`"2.1.0"`), the bundled JSON ruleset contains **seven** data sections:
 
-1. `official_domains` (**78** entries): Verified registrable domains owned by Philippine banks, e-wallets, couriers, telcos, utilities, government agencies, and global services (for example, `"gcash.com"`, `"bdo.com.ph"`, `"phlpost.gov.ph"`).
-2. `brand_domains` (**68** entries): Structured brand mappings linking aliases and domain tokens to verified official domains:
+1. `official_domains` (**110** entries): Verified registrable domains owned by Philippine banks, e-wallets, couriers, telcos, utilities, government agencies, and global services (for example, `"gcash.com"`, `"bdo.com.ph"`, `"phlpost.gov.ph"`).
+2. `brand_domains` (**75** entries): Structured brand mappings linking aliases and domain tokens to verified official domains:
    ```json
    "gotyme": {
      "display_name": "GoTyme",
@@ -43,7 +43,7 @@ Alongside `version` (`"2.0.0"`), the bundled JSON ruleset contains **seven** dat
 4. `offplatform_redirect_hosts` (**10** entries): Chat redirect hosts frequently abused in task/job scams (`"t.me"`, `"wa.me"`, `"invite.viber.com"`, etc.).
 5. `abused_free_hosts` (**18** entries): Free static hosting, tunnel, and form domains frequently abused to host phishing pages (`"ngrok.io"`, `"trycloudflare.com"`, `"workers.dev"`, `"pages.dev"`, `"firebaseapp.com"`, etc.).
 6. `suspicious_tlds` (**38** entries): High-abuse TLDs flagged when paired with non-official links (`".xyz"`, `".top"`, `".click"`, etc.).
-7. `rules` (**19** weighted rules covering 58+ PH & global threat patterns): Rule definitions rendered in Scam Check, Result, and Zero-PII Warning Cards:
+7. `rules` (**24** weighted rules covering PH & global threat patterns): Rule definitions rendered in Scam Check, Result, and Zero-PII Warning Cards:
    ```json
    {
      "id": "parcel_fee_link",
@@ -76,13 +76,15 @@ Run static analysis and the full test suite before opening a pull request:
 flutter pub get
 flutter analyze
 flutter test
+(cd android && ./gradlew testPlayDebugUnitTest testDirectDebugUnitTest --no-daemon)
+python3 scripts/build_web_guard_lists.py --verify
 ```
 
-If your changes touch `android/`, `pubspec.yaml`, or native Kotlin code, also build the split release APKs and verify the permission allowlist (see [SECURITY.md](SECURITY.md) for the full allowlist script):
+If your changes touch `android/`, `pubspec.yaml`, or native Kotlin code, also build the Play-flavor split release APKs and verify the permission allowlist (see [SECURITY.md](SECURITY.md) for the full allowlist script):
 
 ```bash
-flutter build apk --release --split-per-abi
-aapt2 dump permissions build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+flutter build apk --release --flavor play --split-per-abi
+aapt2 dump permissions build/app/outputs/flutter-apk/app-arm64-v8a-play-release.apk
 ```
 
 Confirm zero unauthorized permissions (such as `READ_CALL_LOG`, location, camera, microphone, or ad IDs) were introduced.

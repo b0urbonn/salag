@@ -20,6 +20,7 @@ import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
 import '../widgets/web_guard/web_guard_extensions.dart';
 import 'phone_adware_guard_screen.dart';
+import 'pro_paywall_screen.dart';
 
 /// Guardia **Web Guard** — 100% on-device Android `VpnService` DNS sinkhole
 /// for blocking distracting sites, PH illegal gambling/scatter domains, and
@@ -62,12 +63,14 @@ class _WebGuardScreenState extends State<WebGuardScreen>
   List<WebGuardRule> _customRules = const [];
   List<String> _allowlist = const [];
   List<WebGuardLogEntry> _logs = const [];
+  List<WebGuardFilterListInfo> _filterLists = const [];
   Set<String> _officialDomains = const <String>{};
 
   String? _normalizedPreview;
   String? _allowlistPreview;
   bool _isToggling = false;
   bool _isTestingDns = false;
+  bool _isRefreshingLists = false;
   WebGuardDnsSelfTestResult? _dnsSelfTestResult;
   int _selectedTab = 0; // 0 = Blocked, 1 = Packs, 2 = Log
   bool _allowlistExpanded = false;
@@ -161,6 +164,10 @@ class _WebGuardScreenState extends State<WebGuardScreen>
     final loadedStatus = results[3] as WebGuardStatus;
     final loadedLogs =
         List<WebGuardLogEntry>.of(results[4] as List<WebGuardLogEntry>);
+    final loadedFilterLists = loadedStatus.isDirectEdition
+        ? await widget.androidBridge.getWebGuardFilterLists()
+        : const <WebGuardFilterListInfo>[];
+    if (!mounted) return;
 
     setState(() {
       _webSettings = loadedSettings;
@@ -168,9 +175,185 @@ class _WebGuardScreenState extends State<WebGuardScreen>
       _allowlist = loadedAllowlist;
       _status = loadedStatus;
       _logs = loadedLogs;
+      _filterLists = loadedFilterLists;
     });
     widget.onStatusChanged?.call(loadedStatus);
     unawaited(_syncNativeConfig());
+  }
+
+  Future<void> _refreshFilterLists({String? listId}) async {
+    if (!_status.isDirectEdition || _isRefreshingLists) return;
+    if (!await showProPaywall(context, isTaglish: _isTl)) return;
+    if (!mounted) return;
+    if (_haptics) HapticFeedback.lightImpact();
+    setState(() => _isRefreshingLists = true);
+    try {
+      final res = await widget.androidBridge.refreshWebGuardFilterLists(
+        id: listId,
+      );
+      final nextStatus = await widget.androidBridge.getWebGuardStatus();
+      if (!mounted) return;
+      setState(() {
+        if (res.lists.isNotEmpty) _filterLists = res.lists;
+        _status = nextStatus;
+      });
+      widget.onStatusChanged?.call(nextStatus);
+      if (res.updatedCount > 0) {
+        _showSnack(
+          _isTl
+              ? 'Na-update ang ${res.updatedCount} filterlist (${nextStatus.adsFullRuleCount} kabuuang rules).'
+              : 'Updated ${res.updatedCount} filterlist${res.updatedCount == 1 ? '' : 's'} (${nextStatus.adsFullRuleCount} active rules).',
+        );
+      } else if (res.failedCount > 0 && res.unchangedCount == 0) {
+        _showSnack(
+          _isTl
+              ? 'Hindi ma-download ang filterlist. Suriin ang internet connection.'
+              : 'Could not download filterlists. Check your internet connection.',
+        );
+      } else {
+        _showSnack(
+          _isTl
+              ? 'Up to date na ang lahat ng filterlists.'
+              : 'All enabled filterlists are already up to date.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isRefreshingLists = false);
+    }
+  }
+
+  Future<void> _toggleFilterList(
+    WebGuardFilterListInfo list,
+    bool enabled,
+  ) async {
+    if (!_status.isDirectEdition) return;
+    if (enabled && !await showProPaywall(context, isTaglish: _isTl)) return;
+    if (!mounted) return;
+    if (_haptics) HapticFeedback.selectionClick();
+    final updatedLists = await widget.androidBridge.toggleWebGuardFilterList(
+      id: list.id,
+      enabled: enabled,
+    );
+    final nextStatus = await widget.androidBridge.getWebGuardStatus();
+    if (!mounted) return;
+    setState(() {
+      if (updatedLists.isNotEmpty) _filterLists = updatedLists;
+      _status = nextStatus;
+    });
+    widget.onStatusChanged?.call(nextStatus);
+    if (enabled && list.domainCount == 0) {
+      unawaited(_refreshFilterLists(listId: list.id));
+    }
+  }
+
+  Future<void> _promptAddCustomFilterList() async {
+    if (!_status.isDirectEdition) return;
+    if (!await showProPaywall(context, isTaglish: _isTl)) return;
+    if (!mounted) return;
+    final isTl = _isTl;
+    final nameCtrl = TextEditingController();
+    final urlCtrl = TextEditingController();
+    final palette = context.palette;
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: palette.surface,
+        title: Text(
+          isTl ? 'Magdagdag ng Filterlist URL' : 'Add Custom Filterlist URL',
+          style: AppTypography.title.copyWith(fontSize: 17, color: palette.ink),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: InputDecoration(
+                labelText: isTl ? 'Pangalan (hal. HaGeZi TIF)' : 'Name (e.g. HaGeZi TIF)',
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: urlCtrl,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'https://... (.txt / hosts / ABP)',
+                hintText: 'https://cdn.jsdelivr.net/gh/...',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(isTl ? 'Kanselahin' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(isTl ? 'Idagdag' : 'Add & Fetch'),
+          ),
+        ],
+      ),
+    );
+    final name = nameCtrl.text.trim();
+    final url = urlCtrl.text.trim();
+    nameCtrl.dispose();
+    urlCtrl.dispose();
+    if (submitted != true || !mounted) return;
+    if (url.isEmpty) return;
+
+    setState(() => _isRefreshingLists = true);
+    try {
+      final res = await widget.androidBridge.addCustomWebGuardFilterList(
+        name: name.isEmpty ? 'Custom List' : name,
+        url: url,
+      );
+      final nextStatus = await widget.androidBridge.getWebGuardStatus();
+      if (!mounted) return;
+      if (res.ok) {
+        setState(() {
+          if (res.lists.isNotEmpty) _filterLists = res.lists;
+          _status = nextStatus;
+        });
+        widget.onStatusChanged?.call(nextStatus);
+        _showSnack(
+          isTl ? 'Naidagdag ang custom filterlist.' : 'Custom filterlist added.',
+        );
+      } else {
+        _showSnack(
+          res.error ??
+              (isTl
+                  ? 'Hindi valid ang HTTPS filterlist URL.'
+                  : 'Please enter a valid public https:// filterlist URL.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isRefreshingLists = false);
+    }
+  }
+
+  Future<void> _removeCustomFilterList(WebGuardFilterListInfo list) async {
+    if (!mounted) return;
+    final confirmed = await showConfirmModal(
+      context: context,
+      title: _isTl ? 'Alisin ang filterlist?' : 'Remove custom filterlist?',
+      message: _isTl
+          ? 'Aalisin ang "${list.name}" sa iyong online ad-block lists.'
+          : 'Remove "${list.name}" from your online filterlists?',
+      confirmLabel: _isTl ? 'Alisin' : 'Remove',
+      cancelLabel: _isTl ? 'Kanselahin' : 'Cancel',
+      iconName: 'trash',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    final updated =
+        await widget.androidBridge.removeCustomWebGuardFilterList(list.id);
+    final nextStatus = await widget.androidBridge.getWebGuardStatus();
+    if (!mounted) return;
+    setState(() {
+      _filterLists = updated;
+      _status = nextStatus;
+    });
+    widget.onStatusChanged?.call(nextStatus);
   }
 
   Future<void> _refreshNativeStatusAndLogs() async {
@@ -231,12 +414,14 @@ class _WebGuardScreenState extends State<WebGuardScreen>
     widget.onStatusChanged?.call(effectiveStatus);
   }
 
-  void _openAdwareCleaner() {
+  Future<void> _openAdwareCleaner() async {
     if (widget.onOpenAdwareGuard != null) {
       widget.onOpenAdwareGuard!.call();
       return;
     }
-    Navigator.of(context).push(
+    if (!await showProPaywall(context, isTaglish: _isTl)) return;
+    if (!mounted) return;
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => PhoneAdwareGuardScreen(
           settings: widget.settings,
@@ -1312,15 +1497,16 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                       iconName: 'shield-ban',
                       tone: GuardiaTone.warning,
                       title: 'Full Website & In-App Ad Blocker',
-                      subtitle:
-                          '${adsCount > 0 ? '$adsCount' : '28,072'} rules · Direct',
+                      subtitle: _status.onlineFilterListCount > 0
+                          ? '${adsCount > 0 ? '$adsCount' : '28,136'} rules · ${_status.onlineFilterListCount} online ${_status.onlineFilterListCount == 1 ? 'list' : 'lists'}'
+                          : '${adsCount > 0 ? '$adsCount' : '28,136'} rules · Direct',
                       infoDetails: [
                         isTl
                             ? 'Direct Edition: Hinaharang ang third-party website banners, pop-ups, in-app ad SDKs, at cross-app trackers sa buong phone.'
                             : 'Direct Edition: Blocks third-party website banners, pop-ups, in-app ad SDKs, and cross-app trackers system-wide.',
                         isTl
-                            ? 'Ligtas ang 110 opisyal na PH banks at e-wallets. Paalala: hindi maaalis ng DNS mag-isa ang first-party ads tulad ng YouTube in-app video ads.'
-                            : '110 official PH banks & e-wallets stay exempt. Note: DNS alone cannot strip first-party ads like YouTube in-app video ads.',
+                            ? 'Ligtas ang opisyal na PH banks at e-wallets. I-enable ang Online Filterlists sa ibaba para sa updated na HaGeZi & AdGuard lists nang walang server.'
+                            : 'Official PH banks & e-wallets stay exempt. Use Online Filterlists below to fetch fresh HaGeZi & AdGuard lists directly with zero server.',
                       ],
                       isTaglish: isTl,
                       hapticsEnabled: _haptics,
@@ -1368,6 +1554,23 @@ class _WebGuardScreenState extends State<WebGuardScreen>
           ),
         ),
         const SizedBox(height: 12),
+
+        // 1b. Zero-Server Online Filterlists Directory (Direct edition ONLY)
+        if (_status.isDirectEdition) ...[
+          WebGuardOnlineFilterListsCard(
+            lists: _filterLists,
+            isRefreshing: _isRefreshingLists,
+            isTaglish: isTl,
+            hapticsEnabled: _haptics,
+            onRefreshAll: () => unawaited(_refreshFilterLists()),
+            onToggleList: (list, enabled) =>
+                unawaited(_toggleFilterList(list, enabled)),
+            onAddCustomList: () => unawaited(_promptAddCustomFilterList()),
+            onRemoveCustomList: (list) =>
+                unawaited(_removeCustomFilterList(list)),
+          ),
+          const SizedBox(height: 12),
+        ],
 
         // 2. Focus / Distraction Blocker (compact chip grid)
         SurfaceCard(

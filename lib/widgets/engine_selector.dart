@@ -24,6 +24,9 @@ class EngineSelectorPill extends StatelessWidget {
     this.hasPendingImage = false,
     this.isTaglish = false,
     this.hapticsEnabled = true,
+    this.modelRamLoaded = false,
+    this.modelRamBusy = false,
+    this.onToggleModelRam,
   });
 
   final AiEngineMode currentMode;
@@ -36,6 +39,12 @@ class EngineSelectorPill extends StatelessWidget {
   final bool hasPendingImage;
   final bool isTaglish;
   final bool hapticsEnabled;
+
+  /// On-device brain RAM state + toggle, surfaced inside the brain picker
+  /// only while the On-Device engine is selected.
+  final bool modelRamLoaded;
+  final bool modelRamBusy;
+  final VoidCallback? onToggleModelRam;
 
   String get _currentLabel {
     if (isLoading) return isTaglish ? 'Nilo-load...' : 'Loading...';
@@ -64,6 +73,9 @@ class EngineSelectorPill extends StatelessWidget {
         downloadedModelIds: downloadedModelIds,
         hasPendingImage: hasPendingImage,
         isTaglish: isTaglish,
+        modelRamLoaded: modelRamLoaded,
+        modelRamBusy: modelRamBusy,
+        onToggleModelRam: onToggleModelRam,
         onSelect: (mode, {modelId}) {
           Navigator.of(dialogContext).pop();
           onSelect(mode, modelId: modelId);
@@ -152,6 +164,9 @@ class _EngineSelectorDialog extends StatefulWidget {
     required this.onSelect,
     required this.onOpenBrainSettings,
     this.onOpenEngineSettings,
+    this.modelRamLoaded = false,
+    this.modelRamBusy = false,
+    this.onToggleModelRam,
   });
 
   final AiEngineMode currentMode;
@@ -162,6 +177,9 @@ class _EngineSelectorDialog extends StatefulWidget {
   final void Function(AiEngineMode mode, {String? modelId}) onSelect;
   final VoidCallback onOpenBrainSettings;
   final VoidCallback? onOpenEngineSettings;
+  final bool modelRamLoaded;
+  final bool modelRamBusy;
+  final VoidCallback? onToggleModelRam;
 
   @override
   State<_EngineSelectorDialog> createState() => _EngineSelectorDialogState();
@@ -384,8 +402,8 @@ class _EngineSelectorDialogState extends State<_EngineSelectorDialog> {
                                       const SizedBox(height: 4),
                                       Text(
                                         isTl
-                                            ? 'Mag-download ng libreng local brain (Qwen / Gemma 4 Vision) sa AI Settings.'
-                                            : 'Download a free local brain (Qwen or Gemma 4 Vision) in AI Settings.',
+                                            ? 'Mag-download ng on-device brain (Qwen / Gemma 4 Vision) sa AI Settings.'
+                                            : 'Download an on-device brain (Qwen or Gemma 4 Vision) in AI Settings.',
                                         textAlign: TextAlign.center,
                                         style: AppTypography.meta.copyWith(
                                           color: palette.muted,
@@ -432,6 +450,69 @@ class _EngineSelectorDialogState extends State<_EngineSelectorDialog> {
                                     onTap: () => widget.onSelect(
                                       AiEngineMode.local,
                                       modelId: downloadedSpecs[i].id,
+                                    ),
+                                  ),
+                                ],
+                                // Load/Unload the active brain in RAM — only
+                                // while the On-Device engine is selected.
+                                if (widget.currentMode == AiEngineMode.local &&
+                                    activeSpec != null &&
+                                    widget.downloadedModelIds
+                                        .contains(activeSpec.id) &&
+                                    widget.onToggleModelRam != null) ...[
+                                  const SizedBox(height: 8),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      onPressed: widget.modelRamBusy
+                                          ? null
+                                          : widget.onToggleModelRam,
+                                      icon: widget.modelRamBusy
+                                          ? SizedBox(
+                                              width: 14,
+                                              height: 14,
+                                              child:
+                                                  CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: palette.brand,
+                                              ),
+                                            )
+                                          : PixelIcon(
+                                              widget.modelRamLoaded
+                                                  ? 'zap'
+                                                  : 'download',
+                                              size: 15,
+                                              color: palette.brand,
+                                            ),
+                                      label: Text(
+                                        widget.modelRamBusy
+                                            ? (isTl
+                                                ? 'Pinoproseso...'
+                                                : 'Working...')
+                                            : (widget.modelRamLoaded
+                                                ? (isTl
+                                                    ? 'I-unload sa RAM'
+                                                    : 'Unload Model')
+                                                : (isTl
+                                                    ? 'I-load sa RAM'
+                                                    : 'Load Model')),
+                                        style: AppTypography.label.copyWith(
+                                          fontSize: 12.5,
+                                          color: palette.ink,
+                                        ),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        side: BorderSide(
+                                          color: palette.lineStrong,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 10,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              AppRadius.borderPill,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ],

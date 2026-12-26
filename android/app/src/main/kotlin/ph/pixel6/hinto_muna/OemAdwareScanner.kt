@@ -224,8 +224,8 @@ object OemAdwareScanner {
 
         val ownPkg = context.packageName
         for (pkgInfo in packages) {
-            val pkg = pkgInfo.packageName ?: continue
-            if (pkg == ownPkg || pkg in seenPackages) continue
+            val pkg = pkgInfo.packageName
+            if (pkg.isEmpty() || pkg == ownPkg || pkg in seenPackages) continue
             val appInfo = pkgInfo.applicationInfo ?: continue
 
             // Ignore OS / pre-installed system apps (known OEM bloat is handled above)

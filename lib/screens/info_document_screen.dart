@@ -405,10 +405,12 @@ class InfoDocumentScreen extends StatelessWidget {
             : 'The Google Play edition uses explicit <queries> package entries strictly to detect known OEM auto-installers and browsers locally — with zero QUERY_ALL_PACKAGES permission and zero app lists ever uploaded.',
       ),
       (
-        name: isTl ? 'INTERNET (Opsyonal · AI lamang)' : 'INTERNET (Optional · AI only)',
+        name: isTl
+            ? 'INTERNET · BILLING (Opsyonal · AI at Google Play Billing)'
+            : 'INTERNET · BILLING (Optional · AI & Google Play Billing)',
         explanation: isTl
-            ? 'Ginagamit LAMANG para sa dalawang opsyonal na AI endpoint kapag ikaw mismo ang nag-activate: (1) Hugging Face (huggingface.co) para sa pag-download ng .litertlm on-device AI brain (at opsyonal na user HF read token para sa gated model), at (2) Google Gemini API (generativelanguage.googleapis.com) kapag pinili at pinayagan mo ang BYOK Cloud AI gamit ang sarili mong API key (saklaw ng Google Gemini API Terms). Ang lahat ng core scam, Link X-Ray, SMS, CallBlock, at deepfake scan ay 100% offline.'
-            : 'Used ONLY for two optional user-initiated AI endpoints: (1) Hugging Face (huggingface.co) when downloading an on-device .litertlm brain (plus an optional user HF read token for gated models), and (2) Google Gemini API (generativelanguage.googleapis.com) when explicitly opting into BYOK Cloud AI with your own API key (subject to Google’s Gemini API Terms). Core scam, Link X-Ray, SMS, CallBlock, and deepfake checks remain 100% offline.',
+            ? 'Ginagamit LAMANG kapag pinili mo: (1) Google Play Billing (com.android.vending.BILLING) para sa opsyonal na isang beses na Guardia Lifetime unlock o pag-restore ng purchase (direktang pinoproseso ng Google Play; walang card o payment details na nakikita o sine-save ng Guardia), (2) Hugging Face (huggingface.co) para sa pag-download ng .litertlm on-device AI brain, at (3) Google Gemini API (generativelanguage.googleapis.com) kung pinili mo ang opt-in BYOK Cloud AI gamit ang sarili mong API key. Sa Direct APK edition lang, ginagamit din ang HTTPS para sa user-enabled Web Guard filterlists.'
+            : 'Used ONLY when you choose to: (1) verify or complete the optional one-time Guardia Lifetime unlock via Google Play Billing (com.android.vending.BILLING — payment details are processed exclusively by Google Play; Guardia only caches your local unlock status), (2) download an on-device .litertlm brain from Hugging Face (huggingface.co), or (3) opt into BYOK Cloud AI via Google Gemini API (generativelanguage.googleapis.com) with your own API key. On Direct APK builds only, HTTPS is also used for optional Web Guard filterlist refreshes.',
       ),
       (
         name: isTl
@@ -453,11 +455,11 @@ class InfoDocumentScreen extends StatelessWidget {
             paragraphs: isTl
                 ? const [
                     'Offline-first gumagana ang Guardia. Lahat ng core scam check, Link X-Ray, SMS Guard, CallBlock, Web Guard DNS filtering, at Video Call Deepfake scan ay tumatakbo nang 100% lokal sa phone mo.',
-                    'Ginagamit lang ang internet kung ikaw mismo ang magda-download ng on-device AI brain (.litertlm) o pipili ng Cloud AI (Gemini) gamit ang sarili mong API key. Walang Guardia server, walang remote VPN server, walang account, walang ads, at walang telemetry.',
+                    'Ginagamit lang ang internet kung ikaw mismo ang magda-download ng on-device AI brain (.litertlm), pipili ng Cloud AI (Gemini) gamit ang sarili mong API key, o mag-a-unlock/magre-restore ng Guardia Lifetime via Google Play Billing. Walang Guardia server, walang remote VPN server, walang account, walang ads, at walang telemetry.',
                   ]
                 : const [
                     'Guardia is strictly offline-first. Core text scam checks, Link X-Ray, SMS Guard, CallBlock, Web Guard on-device DNS filtering, and Video Call Deepfake scans run 100% locally on your device.',
-                    'Internet access is used ONLY when you voluntarily download an on-device LiteRT-LM brain or explicitly opt into Cloud AI (Gemini) with your own API key. There are zero Guardia servers, zero remote VPN servers, no accounts, no ads, and no analytics.',
+                    'Internet access is used ONLY when you voluntarily download an on-device LiteRT-LM brain, explicitly opt into Cloud AI (Gemini) with your own API key, or purchase/restore the optional Guardia Lifetime unlock through Google Play Billing. There are zero Guardia servers, zero remote VPN servers, no Guardia accounts, no ads, and no analytics.',
                   ],
           ),
         ),
@@ -616,10 +618,12 @@ class InfoDocumentScreen extends StatelessWidget {
                 : 'Free & Open-Source Software',
             paragraphs: isTl
                 ? const [
-                    'Ang Guardia ay libre at open-source na software sa ilalim ng MIT License. Ibinibigay ito nang libre nang walang ads, subscription, o nakatagong bayarin.',
+                    'Ang Guardia ay open-source na software sa ilalim ng MIT License. Libre nang walang ads o subscription ang lahat ng core scam shields (SMS Guard, Scam Check offline rules, Link X-Ray, CallBlock, Web Guard DNS, Emergency Rescue, at 10 libreng Deepfake scan bawat araw).',
+                    'Sa Google Play edition, may opsyonal na isang beses na in-app purchase na Guardia Lifetime (walang subscription) para ma-unlock ang unlimited Deepfake Call Guard, On-Device AI brain downloads, Phone Adware Cleaner, at extended history (1,000 scans at 500 call records). Direktang pinoproseso ng Google Play ang bayad, restore (Settings → Guardia Lifetime → Restore purchase), at refund alinsunod sa Google Play Refund Policy.',
                   ]
                 : const [
-                    'Guardia is free and open-source software released under the MIT License. It is provided free of charge with no ads, subscriptions, or paywalls.',
+                    'Guardia is open-source software released under the MIT License. All core scam shields (SMS Guard, offline Scam Check rules, Link X-Ray, CallBlock, Web Guard DNS, Emergency Rescue, and 10 free Deepfake scans/day) remain free with zero ads and zero subscriptions.',
+                    'On Google Play, an optional one-time in-app purchase — Guardia Lifetime — unlocks unlimited Deepfake Call Guard, On-Device AI brain downloads, Phone Adware Cleaner, and extended history (1,000 scans & 500 call records). Billing, purchase restoration (Settings → Guardia Lifetime → Restore purchase), and refunds are handled exclusively by Google Play under Google Play’s Refund Policy.',
                   ],
           ),
         ),

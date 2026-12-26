@@ -6,12 +6,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/ai/guardia_ai_models.dart';
+import 'core/ai/local_model_manager.dart';
 import 'core/card/warning_card_renderer.dart';
+import 'core/models/alert_models.dart';
+import 'core/models/call_block_models.dart';
 import 'core/models/scam_models.dart';
 import 'core/models/web_guard_models.dart';
 import 'core/platform/android_bridge.dart';
+import 'core/pro/pro_entitlement.dart';
 import 'core/rules/scam_analyzer.dart';
 import 'core/storage/local_store.dart';
+import 'screens/alerts_screen.dart';
 import 'screens/call_block_screen.dart';
 import 'screens/call_guard_screen.dart';
 import 'screens/emergency_rescue_screen.dart';
@@ -23,12 +28,14 @@ import 'screens/learn_history_screen.dart';
 import 'screens/messages_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/phone_adware_guard_screen.dart';
+import 'screens/pro_paywall_screen.dart';
 import 'screens/result_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/sms_thread_screen.dart';
 import 'screens/web_guard_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/app_tokens.dart';
+import 'widgets/face_region_overlay.dart';
 import 'widgets/floating_pill_nav.dart';
 import 'widgets/pixel_icon.dart';
 import 'widgets/scan_radar_overlay.dart';
@@ -65,7 +72,14 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   late final LocalStore _store;
   late final AndroidBridge _bridge;
   late final WarningCardRenderer _warningCardRenderer;
+  late final LocalModelManager _modelManager;
   late final bool _ownsBridge;
+
+  // App-scoped model download state shared across Chat & Settings -> AI Engine
+  final ValueNotifier<({String? modelId, double fraction})> _modelDownloadState =
+      ValueNotifier((modelId: null, fraction: 0.0));
+  ModelDownloadTask? _activeModelDownloadTask;
+  final ValueNotifier<int> _downloadedModelsRevision = ValueNotifier<int>(0);
 
   Future<ScamAnalyzer>? _analyzerFuture;
   ScamAnalyzer? _analyzer;
@@ -101,13 +115,28 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   final ValueNotifier<AppSettings> _settingsNotifier =
       ValueNotifier<AppSettings>(const AppSettings());
 
-  // Live Call Guard session tracker for automatic Unified History persistence.
+  // Unified Alerts hub state (Home upper-right bell + AlertsScreen)
+  List<GuardiaAlertItem> _alerts = const [];
+  final ValueNotifier<List<GuardiaAlertItem>> _alertsNotifier =
+      ValueNotifier<List<GuardiaAlertItem>>(const []);
+  int _alertsSeenWatermarkMs = 0;
+  final ValueNotifier<int> _alertsSeenWatermarkNotifier = ValueNotifier<int>(0);
+  Set<String> _readAlertIds = const <String>{};
+  final ValueNotifier<Set<String>> _readAlertIdsNotifier =
+      ValueNotifier<Set<String>>(const <String>{});
+  List<NativeSmsAlertRecord> _nativeSmsAlerts = const [];
+  List<BlockedCallLogEntry> _nativeCallLogs = const [];
+  List<WebGuardLogEntry> _nativeWebGuardLogs = const [];
+
+  // Live Call Guard session tracker for exact per-detection & fallback persistence.
   bool _liveSessionActive = false;
   bool _liveSessionSaved = false;
   DateTime? _liveSessionStart;
   int _liveSessionMaxFrames = 0;
   CallGuardUpdate? _liveSessionPeakUpdate;
   String? _liveSessionLatestPreviewPath;
+  String? _lastEphemeralPreviewPath;
+  final Set<String> _liveSessionDetectionIds = <String>{};
 
   @override
   void initState() {
@@ -118,7 +147,10 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     _bridge = widget.androidBridge ?? AndroidBridge();
     _warningCardRenderer =
         widget.warningCardRenderer ?? const WarningCardRenderer();
+    _modelManager = LocalModelManager();
     _analyzer = widget.analyzer;
+    unawaited(ProEntitlement.instance.ensureInitialized());
+    unawaited(_syncDistributionEdition());
 
     if (widget.skipOnboarding == true) {
       _settingsLoaded = true;
@@ -155,6 +187,272 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       unawaited(_refreshCallGuardStatus());
       unawaited(_refreshWebGuardStatus());
       unawaited(_refreshBackgroundShieldStatuses());
+      unawaited(_refreshUnifiedAlerts());
+    }
+  }
+
+  int get _unreadAlertCount {
+    var count = 0;
+    for (final item in _alerts) {
+      if (!item.countsTowardUnread) continue;
+      final ts = item.timestamp.millisecondsSinceEpoch;
+      if (ts > _alertsSeenWatermarkMs && !_readAlertIds.contains(item.id)) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  void _rebuildUnifiedAlertsFromCurrentState() {
+    final merged = buildUnifiedAlerts(
+      scanHistory: _history,
+      callGuardHistory: _callGuardHistory,
+      smsAlerts: _nativeSmsAlerts,
+      blockedCalls: _nativeCallLogs,
+      webGuardLogs: _nativeWebGuardLogs,
+      isTaglish: _settings.language == AppLanguage.taglish,
+    );
+    _alerts = merged;
+    _alertsNotifier.value = merged;
+  }
+
+  Future<void> _refreshUnifiedAlerts() async {
+    try {
+      final results = await Future.wait<Object>([
+        _bridge.loadNativeSmsAlerts(),
+        _bridge.loadNativeBlockedCallLogs(),
+        _bridge.loadWebGuardLogs(),
+      ]);
+      if (!mounted) return;
+      _nativeSmsAlerts = results[0] as List<NativeSmsAlertRecord>;
+      _nativeCallLogs = results[1] as List<BlockedCallLogEntry>;
+      _nativeWebGuardLogs = results[2] as List<WebGuardLogEntry>;
+      _rebuildUnifiedAlertsFromCurrentState();
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Best-effort local alert refresh
+    }
+  }
+
+  Future<void> _markAlertRead(String id) async {
+    if (_readAlertIds.contains(id)) return;
+    final next = Set<String>.of(_readAlertIds)..add(id);
+    _readAlertIds = Set<String>.unmodifiable(next);
+    _readAlertIdsNotifier.value = _readAlertIds;
+    if (mounted) setState(() {});
+    await _store.saveReadAlertIds(_readAlertIds);
+  }
+
+  Future<void> _markAllAlertsRead() async {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    var latestMs = nowMs;
+    for (final item in _alerts) {
+      final ts = item.timestamp.millisecondsSinceEpoch;
+      if (ts > latestMs) latestMs = ts;
+    }
+    _alertsSeenWatermarkMs = latestMs;
+    _alertsSeenWatermarkNotifier.value = latestMs;
+    if (mounted) setState(() {});
+    await _store.saveAlertsSeenWatermarkMs(latestMs);
+  }
+
+  void _openAlertsScreen() {
+    unawaited(_refreshUnifiedAlerts());
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+    navigator
+        .push(
+      PageRouteBuilder<void>(
+        transitionDuration: AppDurations.pageTransition,
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (context, animation, secondaryAnimation) {
+          return ValueListenableBuilder<AppSettings>(
+            valueListenable: _settingsNotifier,
+            builder: (context, liveSettings, _) {
+              return ValueListenableBuilder<List<GuardiaAlertItem>>(
+                valueListenable: _alertsNotifier,
+                builder: (context, liveAlerts, _) {
+                  return ValueListenableBuilder<int>(
+                    valueListenable: _alertsSeenWatermarkNotifier,
+                    builder: (context, liveWatermark, _) {
+                      return ValueListenableBuilder<Set<String>>(
+                        valueListenable: _readAlertIdsNotifier,
+                        builder: (context, liveReadIds, _) {
+                          return AlertsScreen(
+                            settings: liveSettings,
+                            alerts: liveAlerts,
+                            seenWatermarkMs: liveWatermark,
+                            readAlertIds: liveReadIds,
+                            onRefresh: _refreshUnifiedAlerts,
+                            onMarkAllRead: () => unawaited(_markAllAlertsRead()),
+                            onInspectAlert: (item) =>
+                                unawaited(_handleInspectAlert(item)),
+                          );
+                        },
+                      );
+                    },
+                  );
+                },
+              );
+            },
+          );
+        },
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (MediaQuery.disableAnimationsOf(context)) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.03),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
+    )
+        .then((_) {
+      if (mounted) unawaited(_refreshUnifiedAlerts());
+    });
+  }
+
+  Future<void> _handleInspectAlert(GuardiaAlertItem item) async {
+    await _markAlertRead(item.id);
+    if (!mounted) return;
+    switch (item.source) {
+      case AlertSourceType.scan:
+        if (item.analysisResult != null) {
+          _pushResultScreen(item.analysisResult!);
+        }
+      case AlertSourceType.sms:
+        final sms = item.smsAlert;
+        if (sms != null && sms.body.trim().isNotEmpty) {
+          await _analyzeAndOpen(
+            sms.body,
+            senderImpersonationConfirmed: false,
+            source: 'sms',
+          );
+        }
+      case AlertSourceType.deepfake:
+        final entry = item.callGuardEntry;
+        final ctx = _navigatorKey.currentContext;
+        if (entry != null && ctx != null && ctx.mounted) {
+          await showCallGuardEntryDetailSheet(
+            context: ctx,
+            entry: entry,
+            isTaglish: _settings.language == AppLanguage.taglish,
+            hapticsEnabled: _settings.hapticsEnabled,
+          );
+        } else {
+          _openCallGuardScreen();
+        }
+      case AlertSourceType.callBlock:
+        final navigator = _navigatorKey.currentState;
+        navigator?.popUntil((route) => route.isFirst);
+        if (mounted) setState(() => _tabIndex = 4);
+      case AlertSourceType.webGuard:
+        _openWebGuard();
+    }
+  }
+
+  Future<void> _startSharedBrainDownload(LocalLlmModelSpec spec) async {
+    if (_modelDownloadState.value.modelId != null) return;
+    final gateCtx = _navigatorKey.currentContext;
+    if (gateCtx != null &&
+        !await showProPaywall(
+          gateCtx,
+          isTaglish: _settings.language == AppLanguage.taglish,
+        )) {
+      return;
+    }
+    _modelDownloadState.value = (modelId: spec.id, fraction: 0.0);
+
+    final task = _modelManager.startDownload(
+      spec,
+      hfToken: spec.requiresToken ? _aiConfig.hfToken : null,
+      onProgress: (p) {
+        if (!mounted) return;
+        _modelDownloadState.value = (modelId: spec.id, fraction: p.fraction);
+      },
+    );
+    _activeModelDownloadTask = task;
+
+    try {
+      await task.future;
+      if (!mounted) return;
+      _downloadedModelsRevision.value++;
+      await _updateAiConfig(
+        _aiConfig.copyWith(
+          engineMode: AiEngineMode.local,
+          activeModelId: spec.id,
+        ),
+      );
+      final ctx = _navigatorKey.currentContext;
+      if (ctx != null && ctx.mounted) {
+        final isTl = _settings.language == AppLanguage.taglish;
+        ScaffoldMessenger.of(ctx)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                isTl
+                    ? 'Handa na ang ${spec.name} offline!'
+                    : '${spec.name} is ready offline!',
+              ),
+            ),
+          );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      final isCancelled = e.toString().toLowerCase().contains('cancel');
+      if (!isCancelled) {
+        final ctx = _navigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          final isTl = _settings.language == AppLanguage.taglish;
+          ScaffoldMessenger.of(ctx)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(
+                  isTl
+                      ? 'Hindi na-download ang ${spec.name}. Suriin ang internet o token.'
+                      : 'Could not download ${spec.name}. Check your connection or token.',
+                ),
+              ),
+            );
+        }
+      }
+    } finally {
+      _activeModelDownloadTask = null;
+      if (mounted) {
+        _modelDownloadState.value = (modelId: null, fraction: 0.0);
+      }
+    }
+  }
+
+  void _cancelSharedBrainDownload() {
+    _activeModelDownloadTask?.cancel();
+    _activeModelDownloadTask = null;
+    _modelDownloadState.value = (modelId: null, fraction: 0.0);
+  }
+
+  Future<void> _deleteSharedModel(LocalLlmModelSpec spec) async {
+    if (_aiConfig.activeModelId == spec.id) {
+      await _bridge.llmUnloadModel();
+    }
+    await _modelManager.deleteModel(spec);
+    _downloadedModelsRevision.value++;
+    if (!mounted) return;
+    if (_aiConfig.activeModelId == spec.id &&
+        _aiConfig.engineMode == AiEngineMode.local) {
+      await _updateAiConfig(
+        _aiConfig.copyWith(engineMode: AiEngineMode.offline),
+      );
     }
   }
 
@@ -238,6 +536,21 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       blockAdsTrackersPack:
           initialStatus.isDirectEdition && webSettings.blockAdsTrackersPack,
     );
+
+    // Zero-server background auto-refresh of enabled online filterlists (Direct only, once per 24h)
+    if (initialStatus.isDirectEdition && webSettings.blockAdsTrackersPack) {
+      unawaited(
+        _bridge
+            .refreshWebGuardFilterLists(
+              onlyIfStaleMs: 24 * 60 * 60 * 1000,
+            )
+            .then((res) {
+          if (mounted && res.updatedCount > 0) {
+            unawaited(_refreshWebGuardStatus());
+          }
+        }),
+      );
+    }
   }
 
   Future<void> _refreshCallGuardStatus() async {
@@ -265,6 +578,8 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     _liveSessionMaxFrames = 0;
     _liveSessionPeakUpdate = null;
     _liveSessionLatestPreviewPath = null;
+    _lastEphemeralPreviewPath = null;
+    _liveSessionDetectionIds.clear();
   }
 
   void _recordLiveCallFrame(CallGuardUpdate update) {
@@ -272,19 +587,83 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     if (update.framesAnalyzed > _liveSessionMaxFrames) {
       _liveSessionMaxFrames = update.framesAnalyzed;
     }
-    if (update.previewImagePath != null &&
-        update.previewImagePath!.isNotEmpty) {
-      _liveSessionLatestPreviewPath = update.previewImagePath;
+
+    // Evict replaced detection snapshot immediately from Flutter's decoded FileImage cache
+    if (update.replacedSnapshotPath != null &&
+        update.replacedSnapshotPath!.isNotEmpty) {
+      evictCallGuardPreviewCache(update.replacedSnapshotPath);
     }
+
+    // Evict superseded ephemeral live viewfinder frame when path rotates
+    final nextPreview = update.previewImagePath;
+    if (_lastEphemeralPreviewPath != null &&
+        _lastEphemeralPreviewPath != nextPreview) {
+      final prev = _lastEphemeralPreviewPath!;
+      final isPinnedInHistory =
+          _callGuardHistory.any((e) => e.previewImagePath == prev);
+      if (!isPinnedInHistory) {
+        evictCallGuardPreviewCache(prev);
+      }
+    }
+    _lastEphemeralPreviewPath = nextPreview;
+
+    if (nextPreview != null && nextPreview.isNotEmpty) {
+      _liveSessionLatestPreviewPath = nextPreview;
+    }
+
+    // Per-detection exact frame upsert: each detected episode saves its own exact
+    // frame JPEG paired atomically with that exact frame's faceBox/cropBox/verdict!
+    if (update.isDetectionEvent &&
+        update.detectionId != null &&
+        update.detectionId!.isNotEmpty) {
+      final detId = update.detectionId!;
+      _liveSessionDetectionIds.add(detId);
+      final durationSeconds = _liveSessionStart != null
+          ? DateTime.now().difference(_liveSessionStart!).inSeconds.clamp(0, 86400)
+          : 0;
+      final exactPreview =
+          update.detectionSnapshotPath ?? update.previewImagePath;
+      final detEntry = CallGuardHistoryEntry(
+        id: detId,
+        source: 'live_call',
+        verdict: update.verdict == 'idle' ? 'caution' : update.verdict,
+        syntheticPercent: update.syntheticPercent,
+        faceDeepfakePercent: update.faceDeepfakePercent,
+        aiVideoPercent: update.aiVideoPercent,
+        realPercent: update.realPercent,
+        faceDetected: update.faceDetected,
+        framesAnalyzed: update.framesAnalyzed > 0 ? update.framesAnalyzed : 1,
+        durationSeconds: durationSeconds,
+        latencyMs: update.latencyMs,
+        timestamp: update.timestamp,
+        faceBox: update.faceBox,
+        cropBox: update.cropBox,
+        imageWidth: update.imageWidth,
+        imageHeight: update.imageHeight,
+        regionLabel: update.regionLabel.isNotEmpty
+            ? update.regionLabel
+            : 'Face detected',
+        captureScope: update.captureScope,
+        previewImagePath: exactPreview,
+      );
+      unawaited(_saveCallGuardEntry(detEntry));
+    }
+
     final currentPeak = _liveSessionPeakUpdate;
     if (currentPeak == null) {
       _liveSessionPeakUpdate = update;
     } else if (update.faceDetected && !currentPeak.faceDetected) {
       _liveSessionPeakUpdate = update;
-    } else if (update.faceDetected &&
-        currentPeak.faceDetected &&
-        update.syntheticPercent >= currentPeak.syntheticPercent) {
-      _liveSessionPeakUpdate = update;
+    } else if (update.faceDetected && currentPeak.faceDetected) {
+      final isStrictlyHigher =
+          update.syntheticPercent > currentPeak.syntheticPercent;
+      final isFreshImageTie =
+          update.syntheticPercent == currentPeak.syntheticPercent &&
+          nextPreview != null &&
+          nextPreview != currentPeak.previewImagePath;
+      if (isStrictlyHigher || isFreshImageTie) {
+        _liveSessionPeakUpdate = update;
+      }
     } else if (!currentPeak.faceDetected &&
         update.framesAnalyzed >= currentPeak.framesAnalyzed) {
       _liveSessionPeakUpdate = update;
@@ -300,6 +679,15 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       return;
     }
 
+    // If distinct per-detection episodes were already persisted with their exact
+    // captured frames, skip appending a redundant summary row on session end.
+    if (_liveSessionDetectionIds.isNotEmpty ||
+        finalUpdate?.hasPersistedDetections == true) {
+      _liveSessionSaved = true;
+      _resetLiveSessionTracking();
+      return;
+    }
+
     final frames = math.max(
       _liveSessionMaxFrames,
       finalUpdate?.framesAnalyzed ?? 0,
@@ -308,11 +696,14 @@ class _HintoMunaAppState extends State<HintoMunaApp>
         ? DateTime.now().difference(_liveSessionStart!).inSeconds.clamp(0, 86400)
         : 0;
     final rep = _liveSessionPeakUpdate ?? finalUpdate;
+    // Prefer the representative peak frame's own snapshot path so image & faceBox never drift.
     final previewPath =
+        (_liveSessionPeakUpdate?.previewImagePath?.isNotEmpty == true
+            ? _liveSessionPeakUpdate!.previewImagePath
+            : null) ??
         (finalUpdate?.previewImagePath?.isNotEmpty == true
             ? finalUpdate!.previewImagePath
             : null) ??
-        _liveSessionPeakUpdate?.previewImagePath ??
         _liveSessionLatestPreviewPath;
 
     if (frames > 0 || durationSeconds >= 2) {
@@ -359,6 +750,8 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     _liveSessionMaxFrames = 0;
     _liveSessionPeakUpdate = null;
     _liveSessionLatestPreviewPath = null;
+    _lastEphemeralPreviewPath = null;
+    _liveSessionDetectionIds.clear();
   }
 
   void _handleCallGuardUpdate(CallGuardUpdate update) {
@@ -417,7 +810,9 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     final updated = await _store.saveCallGuardScan(entry);
     if (!mounted) return;
     _callGuardHistoryNotifier.value = updated;
-    setState(() => _callGuardHistory = updated);
+    _callGuardHistory = updated;
+    _rebuildUnifiedAlertsFromCurrentState();
+    setState(() {});
   }
 
   Future<void> _checkPendingNavTargets() async {
@@ -425,6 +820,12 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     if (!mounted) return;
     if (openCallGuard) {
       _openCallGuardScreen();
+      return;
+    }
+    final smsInspect = await _bridge.consumeInitialSmsAlertInspect();
+    if (!mounted) return;
+    if (smsInspect != null && smsInspect.body.isNotEmpty) {
+      unawaited(_handleSmsAlertInspect(smsInspect.body));
       return;
     }
     final target = await _bridge.consumeInitialSmsTarget();
@@ -440,9 +841,47 @@ class _HintoMunaAppState extends State<HintoMunaApp>
         _settingsLoaded = true;
       });
       _openCallGuardScreen();
+    } else if (event.isInspectSmsAlert) {
+      unawaited(_handleSmsAlertInspect(event.body!));
     } else if (event.isOpenSmsThread) {
       unawaited(_openSmsThreadFromDeepLink(event.address!));
     }
+  }
+
+  Future<void> _handleSmsAlertInspect(String body) async {
+    final trimmed = body.trim();
+    if (trimmed.isEmpty || !mounted) return;
+    setState(() {
+      _showOnboarding = false;
+      _settingsLoaded = true;
+    });
+    await _analyzeAndOpen(
+      trimmed,
+      senderImpersonationConfirmed: false,
+      source: 'sms',
+      replaceExistingResult: true,
+    );
+  }
+
+  Future<void> _syncDistributionEdition() async {
+    try {
+      final channel = await _bridge.getDistributionChannel();
+      if (channel != 'direct') return;
+      ProEntitlement.instance.configureEdition(isDirectEdition: true);
+      if (!mounted) return;
+      final loadedHistory = await _store.loadHistory();
+      final loadedCallHistory = await _store.loadCallGuardHistory();
+      if (!mounted) return;
+      if (loadedHistory.length != _history.length ||
+          loadedCallHistory.length != _callGuardHistory.length) {
+        _historyNotifier.value = loadedHistory;
+        _callGuardHistoryNotifier.value = loadedCallHistory;
+        _history = loadedHistory;
+        _callGuardHistory = loadedCallHistory;
+        _rebuildUnifiedAlertsFromCurrentState();
+        setState(() {});
+      }
+    } catch (_) {}
   }
 
   Future<void> _initialize() async {
@@ -459,6 +898,9 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       _bridge.consumeInitialSmsTarget(),
       _bridge.consumeInitialOpenCallGuard(),
       _bridge.getCallGuardStatus(),
+      _bridge.consumeInitialSmsAlertInspect(),
+      _store.loadAlertsSeenWatermarkMs(),
+      _store.loadReadAlertIds(),
     ]);
 
     if (!mounted) return;
@@ -472,18 +914,28 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     final initialSmsTarget = results[7] as String?;
     final initialOpenCallGuard = results[8] == true;
     final initialCallGuardStatus = results[9] as CallGuardStatus;
-    final hasInitialShared =
-        initialShared != null && initialShared.trim().isNotEmpty;
-    final hasInitialSharedImage = !hasInitialShared &&
+    final initialSmsAlertInspect =
+        results[10] as ({String body, String? sender})?;
+    final loadedWatermarkMs = results[11] as int;
+    final loadedReadAlertIds = results[12] as Set<String>;
+    final hasInitialSmsAlertInspect = initialSmsAlertInspect != null &&
+        initialSmsAlertInspect.body.trim().isNotEmpty;
+    final hasInitialShared = !hasInitialSmsAlertInspect &&
+        initialShared != null &&
+        initialShared.trim().isNotEmpty;
+    final hasInitialSharedImage = !hasInitialSmsAlertInspect &&
+        !hasInitialShared &&
         initialSharedImage != null &&
         initialSharedImage.trim().isNotEmpty;
-    final hasInitialSmsTarget = !hasInitialShared &&
+    final hasInitialSmsTarget = !hasInitialSmsAlertInspect &&
+        !hasInitialShared &&
         !hasInitialSharedImage &&
         !initialOpenCallGuard &&
         initialSmsTarget != null &&
         initialSmsTarget.trim().isNotEmpty;
 
-    final shouldShowOnboarding = (hasInitialShared ||
+    final shouldShowOnboarding = (hasInitialSmsAlertInspect ||
+            hasInitialShared ||
             hasInitialSharedImage ||
             hasInitialSmsTarget ||
             initialOpenCallGuard)
@@ -496,6 +948,14 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     _aiConfigNotifier.value = loadedAiConfig;
     _historyNotifier.value = loadedHistory;
     _callGuardHistoryNotifier.value = loadedCallGuardHistory;
+    _alertsSeenWatermarkMs = loadedWatermarkMs;
+    _alertsSeenWatermarkNotifier.value = loadedWatermarkMs;
+    _readAlertIds = loadedReadAlertIds;
+    _readAlertIdsNotifier.value = loadedReadAlertIds;
+    _history = loadedHistory;
+    _callGuardHistory = loadedCallGuardHistory;
+    _settings = loadedSettings;
+    _rebuildUnifiedAlertsFromCurrentState();
     _syncSystemUiOverlay(loadedSettings.themeId);
     if (initialCallGuardStatus.isRunning) {
       _beginLiveSessionIfNeeded();
@@ -528,11 +988,18 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     _navSubscription =
         _bridge.incomingNavEventStream.listen(_handleIncomingNavEvent);
     unawaited(_initWebGuard());
+    unawaited(_refreshUnifiedAlerts());
 
     if (initialOpenCallGuard) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           _openCallGuardScreen();
+        }
+      });
+    } else if (hasInitialSmsAlertInspect) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_handleSmsAlertInspect(initialSmsAlertInspect.body));
         }
       });
     } else if (hasInitialShared) {
@@ -588,7 +1055,9 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     final updated = await _store.saveCheck(analysis);
     if (!mounted) return;
     _historyNotifier.value = updated;
-    setState(() => _history = updated);
+    _history = updated;
+    _rebuildUnifiedAlertsFromCurrentState();
+    setState(() {});
   }
 
   Future<void> _updateAiConfig(GuardiaAiConfig next) async {
@@ -704,6 +1173,11 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                     config: liveAi,
                     onUpdateConfig: _updateAiConfig,
                     androidBridge: _bridge,
+                    modelManager: _modelManager,
+                    downloadState: _modelDownloadState,
+                    onStartDownload: _startSharedBrainDownload,
+                    onCancelDownload: _cancelSharedBrainDownload,
+                    onDeleteModel: _deleteSharedModel,
                   );
                 },
               );
@@ -930,30 +1404,48 @@ class _HintoMunaAppState extends State<HintoMunaApp>
 
   Future<void> _handleLiveIncomingSms(LiveSmsAlert alert) async {
     if (!mounted) return;
-    if (alert.level == 'high' || alert.level == 'medium') {
+    // Always evaluate with Dart ScamAnalyzer so SnackBar score/verdict and
+    // Inspect ResultScreen are 100% identical (single source of truth in-app).
+    final analyzer = await _ensureAnalyzer();
+    if (!mounted) return;
+    final analysis = analyzer.analyze(
+      alert.body,
+      senderImpersonationConfirmed: false,
+      source: 'sms',
+    );
+    unawaited(_refreshUnifiedAlerts());
+    if (analysis.riskLevel == RiskLevel.high ||
+        analysis.riskLevel == RiskLevel.medium) {
       final ctx = _navigatorKey.currentContext;
-      if (ctx == null) return;
+      if (ctx == null || !ctx.mounted) return;
+      final senderLabel = alert.effectiveSender;
       ScaffoldMessenger.of(ctx)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
             duration: const Duration(seconds: 6),
             content: Text(
-              '${alert.level == 'high' ? 'High scam risk' : 'Suspicious SMS'} (${alert.score}/100) from ${alert.sender}',
+              '${analysis.riskLevel == RiskLevel.high ? 'High scam risk' : 'Suspicious SMS'} (${analysis.score}/100) from $senderLabel',
             ),
             action: SnackBarAction(
               label: 'Inspect',
               onPressed: () {
-                _analyzeAndOpen(
-                  alert.body,
-                  senderImpersonationConfirmed: false,
-                  source: 'sms',
-                );
+                unawaited(_saveAndOpenPrecomputedAnalysis(analysis));
               },
             ),
           ),
         );
     }
+  }
+
+  Future<void> _saveAndOpenPrecomputedAnalysis(AnalysisResult result) async {
+    final updatedHistory = await _store.saveCheck(result);
+    if (!mounted) return;
+    _historyNotifier.value = updatedHistory;
+    _history = updatedHistory;
+    _rebuildUnifiedAlertsFromCurrentState();
+    setState(() {});
+    _pushResultScreen(result);
   }
 
   Future<void> _handleIncomingSharedText(String sharedText) async {
@@ -1014,9 +1506,9 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       }
       if (!mounted) return;
       _historyNotifier.value = updatedHistory;
-      setState(() {
-        _history = updatedHistory;
-      });
+      _history = updatedHistory;
+      _rebuildUnifiedAlertsFromCurrentState();
+      setState(() {});
       _pushResultScreen(result, replaceExisting: replaceExistingResult);
     } finally {
       _isAnalyzing = false;
@@ -1037,9 +1529,9 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     final nextHistory = await _store.saveCheck(updated);
     if (mounted) {
       _historyNotifier.value = nextHistory;
-      setState(() {
-        _history = nextHistory;
-      });
+      _history = nextHistory;
+      _rebuildUnifiedAlertsFromCurrentState();
+      setState(() {});
     }
     return updated;
   }
@@ -1106,7 +1598,21 @@ class _HintoMunaAppState extends State<HintoMunaApp>
   void _openPhoneAdwareGuard() {
     final navigator = _navigatorKey.currentState;
     if (navigator == null) return;
-    navigator.push(
+    unawaited(_pushPhoneAdwareGuard(navigator, navigator.context));
+  }
+
+  Future<void> _pushPhoneAdwareGuard(
+    NavigatorState navigator,
+    BuildContext gateCtx,
+  ) async {
+    if (!await showProPaywall(
+      gateCtx,
+      isTaglish: _settings.language == AppLanguage.taglish,
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    await navigator.push(
       PageRouteBuilder<void>(
         transitionDuration: AppDurations.pageTransition,
         reverseTransitionDuration: const Duration(milliseconds: 220),
@@ -1257,7 +1763,8 @@ class _HintoMunaAppState extends State<HintoMunaApp>
 
   void _openCallGuardScreen() {
     final navigator = _navigatorKey.currentState;
-    navigator?.popUntil((route) => route.isFirst);
+    if (navigator == null) return;
+    navigator.popUntil((route) => route.isFirst);
     if (!mounted) return;
     setState(() {
       _showOnboarding = false;
@@ -1340,18 +1847,23 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     final next = await _store.deleteCheck(id);
     if (!mounted) return;
     _historyNotifier.value = next;
-    setState(() => _history = next);
+    _history = next;
+    _rebuildUnifiedAlertsFromCurrentState();
+    setState(() {});
   }
 
   Future<void> _deleteCallGuardHistoryItem(CallGuardHistoryEntry entry) async {
     final next = await _store.deleteCallGuardScan(entry.id);
     final previewPath = entry.previewImagePath;
     if (previewPath != null && previewPath.isNotEmpty) {
+      evictCallGuardPreviewCache(previewPath);
       unawaited(_bridge.deleteCallGuardPreview(previewPath));
     }
     if (!mounted) return;
     _callGuardHistoryNotifier.value = next;
-    setState(() => _callGuardHistory = next);
+    _callGuardHistory = next;
+    _rebuildUnifiedAlertsFromCurrentState();
+    setState(() {});
   }
 
   Future<void> _deleteBulkHistoryItems({
@@ -1375,43 +1887,47 @@ class _HintoMunaAppState extends State<HintoMunaApp>
       for (final entry in callGuardEntries) {
         final previewPath = entry.previewImagePath;
         if (previewPath != null && previewPath.isNotEmpty) {
+          evictCallGuardPreviewCache(previewPath);
           unawaited(_bridge.deleteCallGuardPreview(previewPath));
         }
       }
     }
     await Future.wait(futures);
     if (!mounted) return;
-    setState(() {
-      if (nextText != null) {
-        _historyNotifier.value = nextText!;
-        _history = nextText!;
-      }
-      if (nextCallGuard != null) {
-        _callGuardHistoryNotifier.value = nextCallGuard!;
-        _callGuardHistory = nextCallGuard!;
-      }
-    });
+    if (nextText != null) {
+      _historyNotifier.value = nextText!;
+      _history = nextText!;
+    }
+    if (nextCallGuard != null) {
+      _callGuardHistoryNotifier.value = nextCallGuard!;
+      _callGuardHistory = nextCallGuard!;
+    }
+    _rebuildUnifiedAlertsFromCurrentState();
+    setState(() {});
   }
 
   Future<void> _clearAllHistory() async {
+    for (final entry in _callGuardHistory) {
+      evictCallGuardPreviewCache(entry.previewImagePath);
+    }
     await Future.wait([
       _store.clearHistory(),
       _store.clearCallGuardHistory(),
     ]);
     unawaited(_bridge.clearCallGuardPreviews());
-    unawaited(_bridge.clearChatImages());
     if (!mounted) return;
     _historyNotifier.value = const [];
     _callGuardHistoryNotifier.value = const [];
-    setState(() {
-      _history = const [];
-      _callGuardHistory = const [];
-    });
+    _history = const [];
+    _callGuardHistory = const [];
+    _rebuildUnifiedAlertsFromCurrentState();
+    setState(() {});
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _activeModelDownloadTask?.cancel();
     _shareSubscription?.cancel();
     _shareImageSubscription?.cancel();
     _liveSmsSubscription?.cancel();
@@ -1422,6 +1938,11 @@ class _HintoMunaAppState extends State<HintoMunaApp>
     _settingsNotifier.dispose();
     _aiConfigNotifier.dispose();
     _webGuardStatusNotifier.dispose();
+    _modelDownloadState.dispose();
+    _downloadedModelsRevision.dispose();
+    _alertsNotifier.dispose();
+    _alertsSeenWatermarkNotifier.dispose();
+    _readAlertIdsNotifier.dispose();
     if (_ownsBridge) {
       _bridge.dispose();
     }
@@ -1476,6 +1997,16 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                 if (clamped == 0) {
                   unawaited(_refreshWebGuardStatus());
                   unawaited(_refreshBackgroundShieldStatuses());
+                  unawaited(_refreshUnifiedAlerts());
+                }
+              },
+              onSystemBackAtRoot: () {
+                if (_tabIndex != 0) {
+                  setState(() => _tabIndex = 0);
+                } else {
+                  // Keep Activity, FlutterEngine, chat & loaded LLM warm in RAM
+                  // instead of finishing/recreating the Activity on Back press.
+                  unawaited(_bridge.moveTaskToBack());
                 }
               },
               callGuardActive: callGuardActive,
@@ -1489,12 +2020,16 @@ class _HintoMunaAppState extends State<HintoMunaApp>
                 callGuardActive: callGuardActive,
                 callGuardAlert: callGuardAlert,
                 smsFlaggedCount: _messagesBadgeCount,
+                unreadAlertCount: _unreadAlertCount,
                 aiEngineLabel: aiEngineLabel,
                 onToggleBigText: _toggleBigTextMode,
                 onOpenHistory: () => _openHistoryScreen(),
+                onOpenAlerts: _openAlertsScreen,
                 onOpenSettings: _openSettingsScreen,
-                onSelectTab: (idx) =>
-                    setState(() => _tabIndex = idx.clamp(0, 4)),
+                onSelectTab: (idx) {
+                  final clamped = idx.clamp(0, 4);
+                  setState(() => _tabIndex = clamped);
+                },
                 onOpenResult: _pushResultScreen,
                 onOpenEmergencyRescue: () => _openEmergencyRescue(),
                 onOpenLearn: _openLearnScreen,
@@ -1516,10 +2051,17 @@ class _HintoMunaAppState extends State<HintoMunaApp>
               scamCheckScreen: GuardiaChatScreen(
                 settings: _settings,
                 aiConfig: _aiConfig,
+                aiConfigListenable: _aiConfigNotifier,
                 onUpdateAiConfig: _updateAiConfig,
                 store: _store,
                 androidBridge: _bridge,
                 analyzer: _analyzer,
+                modelManager: _modelManager,
+                downloadState: _modelDownloadState,
+                downloadedModelsRevision: _downloadedModelsRevision,
+                onStartDownload: _startSharedBrainDownload,
+                onCancelDownload: _cancelSharedBrainDownload,
+                onDeleteModel: _deleteSharedModel,
                 onOpenAnalysisResult: _pushResultScreen,
                 onSaveAnalysis: _saveChatAnalysisToHistory,
                 onOpenFullScan: (rawText) => _analyzeAndOpen(
@@ -1621,6 +2163,7 @@ class _AppShell extends StatelessWidget {
     super.key,
     required this.tabIndex,
     required this.onTabSelected,
+    required this.onSystemBackAtRoot,
     required this.callGuardActive,
     required this.callGuardAlert,
     required this.messagesBadgeCount,
@@ -1634,6 +2177,7 @@ class _AppShell extends StatelessWidget {
 
   final int tabIndex;
   final ValueChanged<int> onTabSelected;
+  final VoidCallback onSystemBackAtRoot;
   final bool callGuardActive;
   final bool callGuardAlert;
   final int messagesBadgeCount;
@@ -1658,29 +2202,37 @@ class _AppShell extends StatelessWidget {
           palette.isDark ? Brightness.light : Brightness.dark,
     );
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: overlayStyle,
-      child: Scaffold(
-        extendBody: false,
-        backgroundColor: palette.canvas,
-        body: IndexedStack(
-          index: tabIndex,
-          children: [
-            homeScreen,
-            scamCheckScreen,
-            deepfakeScreen,
-            messagesScreen,
-            callBlockScreen,
-          ],
-        ),
-        bottomNavigationBar: FloatingPillNav(
-          currentIndex: tabIndex,
-          onSelected: onTabSelected,
-          callGuardActive: callGuardActive,
-          callGuardAlert: callGuardAlert,
-          messagesBadgeCount: messagesBadgeCount,
-          hapticsEnabled: settings.hapticsEnabled,
-          language: settings.language,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          onSystemBackAtRoot();
+        }
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlayStyle,
+        child: Scaffold(
+          extendBody: false,
+          backgroundColor: palette.canvas,
+          body: IndexedStack(
+            index: tabIndex,
+            children: [
+              homeScreen,
+              scamCheckScreen,
+              deepfakeScreen,
+              messagesScreen,
+              callBlockScreen,
+            ],
+          ),
+          bottomNavigationBar: FloatingPillNav(
+            currentIndex: tabIndex,
+            onSelected: onTabSelected,
+            callGuardActive: callGuardActive,
+            callGuardAlert: callGuardAlert,
+            messagesBadgeCount: messagesBadgeCount,
+            hapticsEnabled: settings.hapticsEnabled,
+            language: settings.language,
+          ),
         ),
       ),
     );

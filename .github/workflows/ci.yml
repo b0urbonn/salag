@@ -41,8 +41,11 @@ jobs:
       - name: Run static analysis
         run: flutter analyze
 
-      - name: Run tests
+      - name: Run Flutter tests
         run: flutter test
+
+      - name: Run Android Kotlin unit & scam parity tests
+        run: cd android && ./gradlew testPlayDebugUnitTest testDirectDebugUnitTest --no-daemon
 
       - name: Verify offline Web Guard blocklist packs
         run: python3 scripts/build_web_guard_lists.py --verify
@@ -72,6 +75,7 @@ jobs:
           ALLOWLISTED_REQUIRED_PERMS=(
             "android.permission.INTERNET"
             "android.permission.FOREGROUND_SERVICE_SPECIAL_USE"
+            "com.android.vending.BILLING"
           )
 
           FORBIDDEN_PERMS=(
@@ -84,6 +88,7 @@ jobs:
             "android.permission.ACCESS_COARSE_LOCATION"
             "android.permission.QUERY_ALL_PACKAGES"
             "android.permission.REQUEST_DELETE_PACKAGES"
+            "android.permission.GET_ACCOUNTS"
             "com.google.android.gms.permission.AD_ID"
           )
 
@@ -133,7 +138,13 @@ jobs:
             exit 1
           fi
           PERMS="$("$AAPT2" dump permissions "$DIRECT_APK")"
-          for forbidden in "android.permission.READ_CALL_LOG" "android.permission.CAMERA" "android.permission.RECORD_AUDIO" "com.google.android.gms.permission.AD_ID"; do
+          for required in "android.permission.QUERY_ALL_PACKAGES" "android.permission.REQUEST_DELETE_PACKAGES" "android.permission.READ_CALL_LOG"; do
+            if ! grep -Fq "$required" <<< "$PERMS"; then
+              echo "::error::Expected Direct-only permission $required missing from $DIRECT_APK"
+              exit 1
+            fi
+          done
+          for forbidden in "android.permission.CAMERA" "android.permission.RECORD_AUDIO" "android.permission.GET_ACCOUNTS" "com.google.android.gms.permission.AD_ID"; do
             if grep -Fq "$forbidden" <<< "$PERMS"; then
               echo "::error::Forbidden permission $forbidden found in $DIRECT_APK"
               exit 1

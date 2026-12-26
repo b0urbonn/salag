@@ -12,6 +12,7 @@ import 'package:hinto_muna/core/platform/android_bridge.dart';
 import 'package:hinto_muna/core/rules/link_xray.dart';
 import 'package:hinto_muna/core/rules/scam_analyzer.dart';
 import 'package:hinto_muna/core/storage/local_store.dart';
+import 'package:hinto_muna/core/pro/pro_entitlement.dart';
 import 'package:hinto_muna/screens/call_guard_screen.dart';
 import 'package:hinto_muna/screens/guardia_home_screen.dart';
 import 'package:hinto_muna/screens/learn_history_screen.dart';
@@ -44,6 +45,12 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    ProEntitlement.instance.debugReset();
+    ProEntitlement.instance.debugSetUnlocked(true);
+  });
+
+  tearDown(() {
+    ProEntitlement.instance.debugReset();
   });
 
   group('LinkXray offline domain autopsy', () {

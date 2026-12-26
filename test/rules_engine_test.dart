@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -1007,6 +1008,33 @@ void main() {
           UrlInspector.looksLikeGibberishHost(safeHost),
           isFalse,
           reason: 'DGA detector falsely flagged safe host $safeHost',
+        );
+      }
+    });
+
+    test('10. Cross-engine parity fixture matches Dart ScamAnalyzer exactly', () {
+      final fixtureFile = File('test/fixtures/scam_parity_cases.json');
+      expect(fixtureFile.existsSync(), isTrue);
+      final cases = (jsonDecode(fixtureFile.readAsStringSync()) as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(cases.length, greaterThanOrEqualTo(50));
+
+      for (final item in cases) {
+        final id = item['id'] as String;
+        final text = item['text'] as String;
+        final expectedScore = (item['expectedScore'] as num).toInt();
+        final expectedLevel = item['expectedLevel'] as String;
+        final result = analyzer.analyze(text);
+
+        expect(
+          result.score,
+          expectedScore,
+          reason: 'Dart score mismatch on $id ("$text")',
+        );
+        expect(
+          result.riskLevel.name,
+          expectedLevel,
+          reason: 'Dart riskLevel mismatch on $id ("$text")',
         );
       }
     });

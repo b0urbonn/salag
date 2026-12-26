@@ -10,9 +10,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.Point
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
@@ -30,6 +32,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.util.TypedValue
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -39,18 +42,24 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import java.io.File
 import java.lang.ref.WeakReference
 import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
  * Foreground MediaProjection service for Guardia Video Call Guard.
  *
- * Captures downscaled frames every ~950ms on a dedicated HandlerThread, runs
- * on-device ScrollShield Stage-1 FP16 deepfake detection, streams telemetry to
- * Flutter via [MainActivity.emitCallGuardEvent], updates the ongoing status
- * notification, and renders a sleek draggable floating HUD pill when overlay
- * permission is granted.
+ * Captures downscaled frames every ~800ms on a dedicated HandlerThread, runs
+ * on-device ScrollShield Stage-1 FP16 deepfake detection, renders a smooth
+ * realtime moving face-tracking square overlay + draggable HUD pill when
+ * overlay permission is granted (hidden cleanly for 2 VSyncs prior to capture
+ * so inference & saved snapshots are 100% clean), and saves exact unique
+ * per-detection frame snapshots so every captured deepfake frame stays matched
+ * to its own region box and verdict.
  */
 class CallGuardService : Service() {
     companion object {
@@ -63,9 +72,12 @@ class CallGuardService : Service() {
         private const val EXTRA_RESULT_DATA = "resultData"
         const val EXTRA_OPEN_CALL_GUARD = "hinto_muna_open_call_guard"
 
-        private const val CAPTURE_INTERVAL_MS = 950L
+        private const val CAPTURE_INTERVAL_MS = 800L
         private const val CAPTURE_MAX_LONG_EDGE = 720
-        private const val LIVE_PREVIEW_JPEG_QUALITY = 80
+        private const val LIVE_PREVIEW_JPEG_QUALITY = 82
+        private const val CLEAN_GATE_FAILSAFE_MS = 120L
+        private const val NEW_EPISODE_JUMP_COOLDOWN_MS = 3000L
+        private const val MAX_PENDING_DETECTION_EVENTS = 25
         private const val SINGLE_APP_DIMENSION_TOLERANCE_PX = 12
         private const val SINGLE_APP_RATIO_TOLERANCE = 0.03f
 
@@ -88,12 +100,38 @@ class CallGuardService : Service() {
         @Volatile
         private var lastLiveUpdate: Map<String, Any?>? = null
 
+        /**
+         * Updated by [MainActivity.onResume] / [MainActivity.onPause] so
+         * full-screen capture skips scanning Guardia's own CallGuardScreen
+         * viewfinder (preventing recursive self-capture hall-of-mirrors).
+         */
         @Volatile
-        private var instance: WeakReference<CallGuardService>? = null
+        var isAppForegroundFullScreen: Boolean = false
+
+        private val pendingDetectionsLock = Any()
+        private val pendingDetectionEvents = ArrayDeque<Map<String, Any?>>(MAX_PENDING_DETECTION_EVENTS)
 
         fun isRunning(): Boolean = active
 
         fun latestUpdate(): Map<String, Any?>? = lastLiveUpdate
+
+        fun enqueuePendingDetectionEvent(event: Map<String, Any?>) {
+            synchronized(pendingDetectionsLock) {
+                while (pendingDetectionEvents.size >= MAX_PENDING_DETECTION_EVENTS) {
+                    pendingDetectionEvents.removeFirst()
+                }
+                pendingDetectionEvents.addLast(event)
+            }
+        }
+
+        fun drainPendingDetectionEvents(): List<Map<String, Any?>> {
+            synchronized(pendingDetectionsLock) {
+                if (pendingDetectionEvents.isEmpty()) return emptyList()
+                val copy = pendingDetectionEvents.toList()
+                pendingDetectionEvents.clear()
+                return copy
+            }
+        }
 
         fun start(context: Context, resultCode: Int, resultData: Intent) {
             val intent = Intent(context, CallGuardService::class.java)
@@ -106,6 +144,12 @@ class CallGuardService : Service() {
         fun stop(context: Context) {
             context.stopService(Intent(context, CallGuardService::class.java))
         }
+    }
+
+    private enum class CaptureGateState {
+        IDLE,
+        HIDING_OVERLAY,
+        AWAITING_CLEAN_FRAME
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -137,23 +181,49 @@ class CallGuardService : Service() {
     @Volatile
     private var sessionId = 0L
     @Volatile
-    private var sessionPreviewPath: String? = null
-    @Volatile
-    private var peakSyntheticPercent = -1
-    @Volatile
     private var sessionFramesAnalyzed = 0
+
+    // Per-frame & per-detection exact snapshot tracking (accessed strictly on workerHandler)
+    private var frameSequence = 0
+    private var detectionSeq = 0
+    private var activeDetectionId: String? = null
+    private var activeDetectionStartMs = 0L
+    private var activeDetectionPeakPct = -1
+    private var activeDetectionPeakVerdict: String = ""
+    private var activeDetectionSnapshotPath: String? = null
+    private var consecutiveNonSuspiciousFrames = 0
+    private var lastFaceBoxRect: RectF? = null
+    private var lastCropBoxRect: RectF? = null
+
+    private var lastLivePreviewPath: String? = null
+    private var prevLivePreviewPath: String? = null
+    private val pinnedSnapshotPaths = LinkedHashSet<String>()
+    @Volatile
+    private var sessionHasPersistedDetections = false
+    @Volatile
+    private var bestNaturalUpdatePath: String? = null
+
+    // 2-VSync clean-capture gate state (accessed on workerHandler)
+    private var gateState: CaptureGateState = CaptureGateState.IDLE
+    private val cleanGateFailsafe = Runnable {
+        if (gateState != CaptureGateState.IDLE) {
+            gateState = CaptureGateState.IDLE
+            restoreOverlayVisibilityOnMain()
+        }
+    }
 
     private var densityDpi = 0
     private var lastFrameAtMs = 0L
     private var lastNotificationText = ""
 
-    // Floating HUD pill views (accessed strictly on main thread)
+    // Floating HUD pill + realtime face-box overlay views (accessed strictly on main thread)
     private var windowManager: WindowManager? = null
     private var hudRoot: LinearLayout? = null
     private var hudBackground: GradientDrawable? = null
     private var hudDotDrawable: GradientDrawable? = null
     private var hudLabel: TextView? = null
     private var hudLayoutParams: WindowManager.LayoutParams? = null
+    private var faceTrackerView: FaceTrackerOverlayView? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -165,10 +235,9 @@ class CallGuardService : Service() {
         }
 
         createNotificationChannel()
-        startAsForeground("Looking for face...")
 
         if (projection != null) {
-            mainHandler.post { ensureHudAttachedIfAllowed() }
+            mainHandler.post { ensureOverlaysAttachedIfAllowed() }
             return START_NOT_STICKY
         }
 
@@ -188,6 +257,7 @@ class CallGuardService : Service() {
         }
 
         try {
+            startAsForeground("Looking for face...")
             val mpManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val mediaProjection = mpManager.getMediaProjection(resultCode, resultData)
             if (mediaProjection == null) {
@@ -197,7 +267,6 @@ class CallGuardService : Service() {
             }
 
             projection = mediaProjection
-            instance = WeakReference(this)
             stopping = false
             densityDpi = resources.configuration.densityDpi
 
@@ -206,10 +275,7 @@ class CallGuardService : Service() {
             fullScreenCaptureWidth = scaledW
             fullScreenCaptureHeight = scaledH
             isSingleAppCapture = false
-            sessionId = System.currentTimeMillis()
-            sessionPreviewPath = null
-            peakSyntheticPercent = -1
-            sessionFramesAnalyzed = 0
+            resetSessionTrackers(System.currentTimeMillis())
 
             // Android 14+ requires registerCallback() BEFORE createVirtualDisplay()
             val callback = object : MediaProjection.Callback() {
@@ -248,6 +314,9 @@ class CallGuardService : Service() {
                                 fullScreenCaptureWidth = fsW
                                 fullScreenCaptureHeight = fsH
                                 isSingleAppCapture = distinctWindow
+                                if (distinctWindow) {
+                                    mainHandler.post { faceTrackerView?.clearBoxImmediate() }
+                                }
                                 configureCapture(nextW, nextH)
                             }
                         }
@@ -263,12 +332,13 @@ class CallGuardService : Service() {
                 isRunning = true,
                 verdict = "no_face",
                 sessionEnded = false,
-                previewImagePath = null
+                previewImagePath = null,
+                hasPersistedDetections = false
             )
             lastLiveUpdate = initialUpdate
             MainActivity.emitCallGuardEvent(initialUpdate)
 
-            mainHandler.post { ensureHudAttachedIfAllowed() }
+            mainHandler.post { ensureOverlaysAttachedIfAllowed() }
 
             workerHandler.post {
                 if (stopping) return@post
@@ -305,6 +375,35 @@ class CallGuardService : Service() {
         return START_NOT_STICKY
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (stopping || projection == null) return
+        densityDpi = newConfig.densityDpi
+        val (rawW, rawH) = resolveScreenSize()
+        mainHandler.post {
+            faceTrackerView?.clearBoxImmediate()
+            val root = hudRoot
+            val params = hudLayoutParams
+            val wm = windowManager
+            if (root != null && params != null && wm != null) {
+                val maxX = (rawW - root.width.coerceAtLeast(dp(140))).coerceAtLeast(0)
+                val maxY = (rawH - root.height.coerceAtLeast(dp(40))).coerceAtLeast(0)
+                params.x = params.x.coerceIn(0, maxX)
+                params.y = params.y.coerceIn(0, maxY)
+                runCatching { wm.updateViewLayout(root, params) }
+            }
+        }
+        if (isSingleAppCapture) return
+        val (scaledW, scaledH) = scaleToMaxLongEdge(rawW, rawH, CAPTURE_MAX_LONG_EDGE)
+        workerHandler.post {
+            if (!stopping && !isSingleAppCapture) {
+                fullScreenCaptureWidth = scaledW
+                fullScreenCaptureHeight = scaledH
+                configureCapture(scaledW, scaledH)
+            }
+        }
+    }
+
     override fun onDestroy() {
         val det: DeepfakeDetector?
         synchronized(lifecycleLock) {
@@ -314,27 +413,50 @@ class CallGuardService : Service() {
         }
         active = false
         lastLiveUpdate = null
-        if (instance?.get() === this) instance = null
 
-        removeHudOverlay()
+        removeOverlays()
 
         workerHandler.removeCallbacksAndMessages(null)
-        releaseCaptureResources(stopProjection = true)
+        workerHandler.post {
+            releaseCaptureResources(stopProjection = true)
+            cleanupEphemeralLivePreviews()
+            runCatching { det?.close() }
+            workerThread.quitSafely()
+        }
 
-        runCatching { det?.close() }
-
-        workerThread.quitSafely()
-
+        val finalPreview = if (sessionHasPersistedDetections) null else bestNaturalUpdatePath
         MainActivity.emitCallGuardEvent(
             buildIdleOrInitialMap(
                 isRunning = false,
                 verdict = "idle",
                 sessionEnded = sessionStarted,
-                previewImagePath = sessionPreviewPath,
-                framesAnalyzed = sessionFramesAnalyzed
+                previewImagePath = finalPreview,
+                framesAnalyzed = sessionFramesAnalyzed,
+                hasPersistedDetections = sessionHasPersistedDetections
             )
         )
         super.onDestroy()
+    }
+
+    private fun resetSessionTrackers(newSessionId: Long) {
+        sessionId = newSessionId
+        sessionFramesAnalyzed = 0
+        frameSequence = 0
+        detectionSeq = 0
+        activeDetectionId = null
+        activeDetectionStartMs = 0L
+        activeDetectionPeakPct = -1
+        activeDetectionPeakVerdict = ""
+        activeDetectionSnapshotPath = null
+        consecutiveNonSuspiciousFrames = 0
+        lastFaceBoxRect = null
+        lastCropBoxRect = null
+        lastLivePreviewPath = null
+        prevLivePreviewPath = null
+        pinnedSnapshotPaths.clear()
+        sessionHasPersistedDetections = false
+        bestNaturalUpdatePath = null
+        gateState = CaptureGateState.IDLE
     }
 
     private fun resolveScreenSize(): Pair<Int, Int> {
@@ -398,48 +520,280 @@ class CallGuardService : Service() {
     }
 
     private fun onFrameAvailable(reader: ImageReader) {
-        val image = try {
-            reader.acquireLatestImage()
-        } catch (_: Exception) {
-            null
-        } ?: return
+        if (stopping) {
+            drainAndCloseImage(reader)
+            return
+        }
 
+        // Prevent recursive self-capture when user opens Guardia full-screen to inspect alerts
+        if (isAppForegroundFullScreen && !isSingleAppCapture) {
+            drainAndCloseImage(reader)
+            if (gateState != CaptureGateState.IDLE) {
+                workerHandler.removeCallbacks(cleanGateFailsafe)
+                gateState = CaptureGateState.IDLE
+                restoreOverlayVisibilityOnMain()
+            }
+            if (faceTrackerView?.hasVisibleBox == true) {
+                mainHandler.post { faceTrackerView?.clearBoxImmediate() }
+            }
+            return
+        }
+
+        // If we are waiting for SurfaceFlinger's clean post-hide frame, grab it immediately!
+        if (gateState == CaptureGateState.AWAITING_CLEAN_FRAME) {
+            val cleanImg = acquireLatestSafe(reader) ?: return
+            workerHandler.removeCallbacks(cleanGateFailsafe)
+            gateState = CaptureGateState.IDLE
+            var frameBitmap: Bitmap? = null
+            try {
+                frameBitmap = imageToBitmap(cleanImg)
+            } finally {
+                runCatching { cleanImg.close() }
+                restoreOverlayVisibilityOnMain()
+            }
+            if (frameBitmap != null) {
+                runInferenceOnCleanBitmap(frameBitmap)
+            }
+            return
+        }
+
+        if (gateState == CaptureGateState.HIDING_OVERLAY) {
+            // Drain stale frame while waiting for the 2-VSync hide commit
+            drainAndCloseImage(reader)
+            return
+        }
+
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastFrameAtMs < CAPTURE_INTERVAL_MS) {
+            drainAndCloseImage(reader)
+            return
+        }
+
+        // If the realtime face box overlay is currently drawn on screen, hide it cleanly for
+        // 2 VSyncs (~20-33ms) so the captured frame & saved JPEG are 100% free of our own brackets!
+        val boxCurrentlyVisible = !isSingleAppCapture && (faceTrackerView?.hasVisibleBox == true)
+        if (boxCurrentlyVisible) {
+            drainAndCloseImage(reader)
+            startCleanCaptureGate()
+            return
+        }
+
+        val image = acquireLatestSafe(reader) ?: return
         var frameBitmap: Bitmap? = null
         try {
-            if (stopping) return
-            val now = SystemClock.elapsedRealtime()
-            if (now - lastFrameAtMs < CAPTURE_INTERVAL_MS) return
+            frameBitmap = imageToBitmap(image)
+        } finally {
+            runCatching { image.close() }
+        }
+        if (frameBitmap != null) {
+            runInferenceOnCleanBitmap(frameBitmap)
+        }
+    }
 
+    private fun startCleanCaptureGate() {
+        gateState = CaptureGateState.HIDING_OVERLAY
+        workerHandler.removeCallbacks(cleanGateFailsafe)
+        workerHandler.postDelayed(cleanGateFailsafe, CLEAN_GATE_FAILSAFE_MS)
+
+        val cropSnapshot = lastCropBoxRect?.let { RectF(it) }
+        mainHandler.post {
+            if (stopping) return@post
+            faceTrackerView?.visibility = View.INVISIBLE
+            if (hudOverlapsCropBoxOnMain(cropSnapshot)) {
+                hudRoot?.visibility = View.INVISIBLE
+            }
+            // Wait 2 VSyncs so SurfaceFlinger composites the clean frame into VirtualDisplay
+            Choreographer.getInstance().postFrameCallback {
+                if (stopping) return@postFrameCallback
+                Choreographer.getInstance().postFrameCallback {
+                    if (stopping) return@postFrameCallback
+                    workerHandler.post {
+                        if (stopping || gateState != CaptureGateState.HIDING_OVERLAY) return@post
+                        val reader = imageReader
+                        val cleanImg = if (reader != null) acquireLatestSafe(reader) else null
+                        if (cleanImg != null) {
+                            workerHandler.removeCallbacks(cleanGateFailsafe)
+                            gateState = CaptureGateState.IDLE
+                            var bmp: Bitmap? = null
+                            try {
+                                bmp = imageToBitmap(cleanImg)
+                            } finally {
+                                runCatching { cleanImg.close() }
+                                restoreOverlayVisibilityOnMain()
+                            }
+                            if (bmp != null) {
+                                runInferenceOnCleanBitmap(bmp)
+                            }
+                        } else {
+                            // SurfaceFlinger is 1 VSync behind; next onFrameAvailable grabs it immediately
+                            gateState = CaptureGateState.AWAITING_CLEAN_FRAME
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun restoreOverlayVisibilityOnMain() {
+        mainHandler.post {
+            faceTrackerView?.visibility = View.VISIBLE
+            hudRoot?.visibility = View.VISIBLE
+        }
+    }
+
+    private fun hudOverlapsCropBoxOnMain(crop: RectF?): Boolean {
+        if (crop == null) return false
+        val params = hudLayoutParams ?: return false
+        val root = hudRoot ?: return false
+        val (screenW, screenH) = resolveScreenSize()
+        if (screenW <= 0 || screenH <= 0) return false
+        val hudW = root.width.takeIf { it > 0 } ?: dp(170)
+        val hudH = root.height.takeIf { it > 0 } ?: dp(40)
+        val hudRect = RectF(
+            params.x.toFloat() / screenW.toFloat(),
+            params.y.toFloat() / screenH.toFloat(),
+            (params.x + hudW).toFloat() / screenW.toFloat(),
+            (params.y + hudH).toFloat() / screenH.toFloat()
+        )
+        return RectF.intersects(hudRect, crop)
+    }
+
+    private fun runInferenceOnCleanBitmap(frameBitmap: Bitmap) {
+        try {
+            if (stopping) return
             val activeDetector = detector ?: return
-            frameBitmap = imageToBitmap(image) ?: return
-            lastFrameAtMs = now
+            lastFrameAtMs = SystemClock.elapsedRealtime()
+            frameSequence++
 
             val scope = currentCaptureScope()
             val rawUpdate = activeDetector.analyzeVideoFrame(frameBitmap, captureScope = scope)
             if (stopping) return
 
             val faceDetected = rawUpdate["faceDetected"] == true
+            val verdict = rawUpdate["verdict"] as? String ?: "no_face"
             val syntheticPct = (rawUpdate["syntheticPercent"] as? Number)?.toInt() ?: 0
+            val realPct = (rawUpdate["realPercent"] as? Number)?.toInt() ?: 0
             val framesAnalyzed = (rawUpdate["framesAnalyzed"] as? Number)?.toInt() ?: 0
+            val sceneCut = rawUpdate["sceneCut"] == true
+            val imageWidth = (rawUpdate["imageWidth"] as? Number)?.toInt() ?: captureWidth
+            val imageHeight = (rawUpdate["imageHeight"] as? Number)?.toInt() ?: captureHeight
             sessionFramesAnalyzed = framesAnalyzed
 
-            if (faceDetected && (sessionPreviewPath == null || syntheticPct > peakSyntheticPercent)) {
-                val savedPath = MainActivity.saveCallGuardPreviewJpeg(
-                    context = applicationContext,
-                    bitmap = frameBitmap,
-                    fileName = "cg_live_${sessionId}.jpg",
-                    maxLongEdge = CAPTURE_MAX_LONG_EDGE,
-                    quality = LIVE_PREVIEW_JPEG_QUALITY
-                )
-                if (savedPath != null) {
-                    sessionPreviewPath = savedPath
-                    peakSyntheticPercent = syntheticPct
+            val faceRect = parseNormRect(rawUpdate["faceBox"])
+            val cropRect = parseNormRect(rawUpdate["cropBox"])
+            lastCropBoxRect = cropRect
+
+            val nowWallMs = System.currentTimeMillis()
+            val isSuspicious = faceDetected && (verdict == "deepfake_alert" || verdict == "caution")
+
+            var previewPathForEvent: String? = null
+            var detectionIdForEvent: String? = null
+            var detectionSnapshotForEvent: String? = null
+            var replacedSnapshotForEvent: String? = null
+            var isDetectionEvent = false
+
+            if (isSuspicious) {
+                consecutiveNonSuspiciousFrames = 0
+                val jumpedFar = faceRect != null && lastFaceBoxRect != null &&
+                    computeIoU(faceRect, lastFaceBoxRect!!) <= 0.01f &&
+                    computeCenterDistance(faceRect, lastFaceBoxRect!!) > 0.35f &&
+                    (nowWallMs - activeDetectionStartMs) >= NEW_EPISODE_JUMP_COOLDOWN_MS
+
+                val startNewEpisode = activeDetectionId == null || sceneCut || jumpedFar
+                if (startNewEpisode) {
+                    detectionSeq++
+                    activeDetectionId = "cg_det_${sessionId}_${detectionSeq}"
+                    activeDetectionStartMs = nowWallMs
+                    activeDetectionPeakPct = -1
+                    activeDetectionPeakVerdict = ""
+                    activeDetectionSnapshotPath = null
                 }
+
+                val escalatedToAlert = verdict == "deepfake_alert" && activeDetectionPeakVerdict != "deepfake_alert"
+                val shouldSaveExactDetectionFrame =
+                    activeDetectionSnapshotPath == null ||
+                        syntheticPct > activeDetectionPeakPct ||
+                        escalatedToAlert
+
+                if (shouldSaveExactDetectionFrame) {
+                    val fileName = "cg_det_${sessionId}_${detectionSeq}_f${frameSequence}_${nowWallMs}.jpg"
+                    val savedPath = MainActivity.saveCallGuardPreviewJpeg(
+                        context = applicationContext,
+                        bitmap = frameBitmap,
+                        fileName = fileName,
+                        maxLongEdge = CAPTURE_MAX_LONG_EDGE,
+                        quality = LIVE_PREVIEW_JPEG_QUALITY
+                    )
+                    if (savedPath != null) {
+                        val previousPath = activeDetectionSnapshotPath
+                        if (previousPath != null && previousPath != savedPath) {
+                            pinnedSnapshotPaths.remove(previousPath)
+                            deleteFileQuietly(previousPath)
+                            replacedSnapshotForEvent = previousPath
+                        }
+                        pinnedSnapshotPaths.add(savedPath)
+                        activeDetectionSnapshotPath = savedPath
+                        activeDetectionPeakPct = syntheticPct
+                        activeDetectionPeakVerdict = verdict
+                        sessionHasPersistedDetections = true
+
+                        previewPathForEvent = savedPath
+                        detectionIdForEvent = activeDetectionId
+                        detectionSnapshotForEvent = savedPath
+                        isDetectionEvent = true
+                    }
+                } else {
+                    // Same episode, lower/equal score: keep pinned detection snapshot untouched,
+                    // save a fresh ephemeral preview so the live viewfinder stays synchronized with
+                    // the current frame & faceBox!
+                    previewPathForEvent = saveEphemeralLiveFrame(frameBitmap)
+                    detectionIdForEvent = activeDetectionId
+                }
+            } else {
+                consecutiveNonSuspiciousFrames++
+                if (consecutiveNonSuspiciousFrames >= 2 || sceneCut) {
+                    activeDetectionId = null
+                    activeDetectionPeakPct = -1
+                    activeDetectionPeakVerdict = ""
+                    activeDetectionSnapshotPath = null
+                }
+
+                if (faceDetected) {
+                    // Natural face: save a fresh unique ephemeral frame (exact match for live viewfinder
+                    // and fallback summary if the session never has suspicious detections)
+                    val ephemeral = saveEphemeralLiveFrame(frameBitmap)
+                    previewPathForEvent = ephemeral
+                    if (!sessionHasPersistedDetections && ephemeral != null) {
+                        val oldNat = bestNaturalUpdatePath
+                        if (oldNat != null && oldNat != ephemeral) {
+                            pinnedSnapshotPaths.remove(oldNat)
+                            if (oldNat != lastLivePreviewPath && oldNat != prevLivePreviewPath) {
+                                deleteFileQuietly(oldNat)
+                            }
+                        }
+                        bestNaturalUpdatePath = ephemeral
+                        pinnedSnapshotPaths.add(ephemeral)
+                    }
+                } else {
+                    // No face: NEVER attach a stale face's screenshot!
+                    previewPathForEvent = null
+                }
+            }
+
+            if (faceDetected && faceRect != null) {
+                lastFaceBoxRect = faceRect
+            } else if (!faceDetected) {
+                lastFaceBoxRect = null
             }
 
             val update = rawUpdate.toMutableMap().apply {
                 put("captureScope", scope)
-                put("previewImagePath", sessionPreviewPath)
+                put("previewImagePath", previewPathForEvent)
+                put("detectionId", detectionIdForEvent)
+                put("detectionSnapshotPath", detectionSnapshotForEvent)
+                put("replacedSnapshotPath", replacedSnapshotForEvent)
+                put("isDetectionEvent", isDetectionEvent)
+                put("hasPersistedDetections", sessionHasPersistedDetections)
                 put("sessionEnded", false)
             }
 
@@ -448,20 +802,35 @@ class CallGuardService : Service() {
                     false
                 } else {
                     lastLiveUpdate = update
+                    if (isDetectionEvent && !MainActivity.hasCallGuardEventListener()) {
+                        enqueuePendingDetectionEvent(update)
+                    }
                     MainActivity.emitCallGuardEvent(update)
                     true
                 }
             }
             if (!emitted) return
 
-            val verdict = update["verdict"] as? String ?: "no_face"
-            val realPct = (update["realPercent"] as? Number)?.toInt() ?: 0
             val labelText = formatStatusLabel(verdict, syntheticPct, realPct)
 
             mainHandler.post {
                 if (!stopping) {
-                    ensureHudAttachedIfAllowed()
+                    ensureOverlaysAttachedIfAllowed()
                     updateHudAppearance(verdict, labelText)
+                    if (!isSingleAppCapture && !isAppForegroundFullScreen) {
+                        faceTrackerView?.updateTarget(
+                            faceDetected = faceDetected,
+                            left = faceRect?.left ?: 0f,
+                            top = faceRect?.top ?: 0f,
+                            right = faceRect?.right ?: 0f,
+                            bottom = faceRect?.bottom ?: 0f,
+                            verdict = verdict,
+                            imageWidth = imageWidth,
+                            imageHeight = imageHeight
+                        )
+                    } else {
+                        faceTrackerView?.clearBoxImmediate()
+                    }
                     if (labelText != lastNotificationText) {
                         updateNotification(labelText)
                     }
@@ -472,30 +841,149 @@ class CallGuardService : Service() {
                 Log.w(TAG, "Frame inference cycle skipped", e)
             }
         } finally {
-            runCatching { frameBitmap?.recycle() }
-            runCatching { image.close() }
+            runCatching { frameBitmap.recycle() }
         }
+    }
+
+    private fun saveEphemeralLiveFrame(bitmap: Bitmap): String? {
+        val path = MainActivity.saveCallGuardPreviewJpeg(
+            context = applicationContext,
+            bitmap = bitmap,
+            fileName = "cg_live_${sessionId}_f${frameSequence}.jpg",
+            maxLongEdge = CAPTURE_MAX_LONG_EDGE,
+            quality = LIVE_PREVIEW_JPEG_QUALITY
+        ) ?: return null
+
+        // 2-frame sliding window grace period so Flutter never decodes a just-deleted file
+        val expired = prevLivePreviewPath
+        prevLivePreviewPath = lastLivePreviewPath
+        lastLivePreviewPath = path
+        if (expired != null && expired != path && expired !in pinnedSnapshotPaths) {
+            deleteFileQuietly(expired)
+        }
+        return path
+    }
+
+    private fun cleanupEphemeralLivePreviews() {
+        try {
+            val previewDir = File(applicationContext.filesDir, "call_guard_previews")
+            if (!previewDir.isDirectory) return
+            val keepSet = HashSet<String>(pinnedSnapshotPaths)
+            if (sessionHasPersistedDetections) {
+                bestNaturalUpdatePath?.let { keepSet.remove(it) }
+            } else {
+                bestNaturalUpdatePath?.let { keepSet.add(it) }
+            }
+            val prefix = "cg_live_${sessionId}_"
+            previewDir.listFiles()?.forEach { file ->
+                if (file.isFile && file.name.startsWith(prefix) && file.absolutePath !in keepSet) {
+                    runCatching { file.delete() }
+                }
+            }
+        } catch (_: Exception) {
+            // Best-effort cleanup
+        }
+    }
+
+    private fun deleteFileQuietly(path: String) {
+        runCatching { File(path).delete() }
+    }
+
+    private fun parseNormRect(raw: Any?): RectF? {
+        val map = raw as? Map<*, *> ?: return null
+        val l = (map["left"] as? Number)?.toFloat() ?: return null
+        val t = (map["top"] as? Number)?.toFloat() ?: return null
+        val r = (map["right"] as? Number)?.toFloat() ?: return null
+        val b = (map["bottom"] as? Number)?.toFloat() ?: return null
+        if (r <= l || b <= t) return null
+        return RectF(l, t, r, b)
+    }
+
+    private fun computeIoU(a: RectF, b: RectF): Float {
+        val interL = max(a.left, b.left)
+        val interT = max(a.top, b.top)
+        val interR = min(a.right, b.right)
+        val interB = min(a.bottom, b.bottom)
+        val interW = (interR - interL).coerceAtLeast(0f)
+        val interH = (interB - interT).coerceAtLeast(0f)
+        val interArea = interW * interH
+        if (interArea <= 0f) return 0f
+        val areaA = (a.width() * a.height()).coerceAtLeast(0f)
+        val areaB = (b.width() * b.height()).coerceAtLeast(0f)
+        val union = areaA + areaB - interArea
+        return if (union > 0f) interArea / union else 0f
+    }
+
+    private fun computeCenterDistance(a: RectF, b: RectF): Float {
+        return hypot((a.centerX() - b.centerX()).toDouble(), (a.centerY() - b.centerY()).toDouble()).toFloat()
+    }
+
+    private fun acquireLatestSafe(reader: ImageReader): Image? {
+        return try {
+            reader.acquireLatestImage()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun drainAndCloseImage(reader: ImageReader) {
+        val img = acquireLatestSafe(reader) ?: return
+        runCatching { img.close() }
     }
 
     private fun imageToBitmap(image: Image): Bitmap? {
         val plane = image.planes.firstOrNull() ?: return null
         val pixelStride = plane.pixelStride
         val rowStride = plane.rowStride
-        if (pixelStride <= 0 || image.width <= 0 || image.height <= 0) return null
+        val width = image.width
+        val height = image.height
+        if (pixelStride <= 0 || width <= 0 || height <= 0) return null
 
-        val paddedWidth = (rowStride / pixelStride).coerceAtLeast(image.width)
+        val rowBytes = width * pixelStride
         var padded: Bitmap? = null
         return try {
             val buffer = plane.buffer
             buffer.rewind()
-            padded = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
-            padded.copyPixelsFromBuffer(buffer)
-            if (paddedWidth == image.width) {
-                val direct = padded
-                padded = null
-                direct
+            val paddedWidth = (rowStride / pixelStride).coerceAtLeast(width)
+            val canDirectCopy = rowStride % pixelStride == 0 &&
+                buffer.remaining() >= paddedWidth * height * 4
+            if (canDirectCopy) {
+                padded = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888)
+                padded.copyPixelsFromBuffer(buffer)
+                if (paddedWidth == width) {
+                    val direct = padded
+                    padded = null
+                    direct
+                } else {
+                    Bitmap.createBitmap(padded, 0, 0, width, height)
+                }
             } else {
-                Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
+                // Fallback for GPUs omitting trailing row-stride padding on the final row
+                val tight = ByteArray(width * height * 4)
+                val rowTemp = ByteArray(rowBytes)
+                val maxPos = buffer.limit()
+                for (row in 0 until height) {
+                    val rowOffset = row * rowStride
+                    if (rowOffset + rowBytes > maxPos) break
+                    buffer.position(rowOffset)
+                    buffer.get(rowTemp, 0, rowBytes)
+                    if (pixelStride == 4) {
+                        System.arraycopy(rowTemp, 0, tight, row * width * 4, width * 4)
+                    } else {
+                        val dstBase = row * width * 4
+                        for (x in 0 until width) {
+                            val src = x * pixelStride
+                            val dst = dstBase + x * 4
+                            tight[dst] = rowTemp[src]
+                            tight[dst + 1] = rowTemp[src + 1]
+                            tight[dst + 2] = rowTemp[src + 2]
+                            tight[dst + 3] = rowTemp[src + 3]
+                        }
+                    }
+                }
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+                    copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(tight))
+                }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to copy ImageReader buffer to Bitmap", e)
@@ -538,7 +1026,7 @@ class CallGuardService : Service() {
         }
     }
 
-    // ── Draggable Floating HUD Pill ──────────────────────────────────────────
+    // ── Realtime Face-Box Overlay & Draggable Floating HUD Pill ──────────────
 
     private fun canDrawOverlaysCompat(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -548,13 +1036,64 @@ class CallGuardService : Service() {
         }
     }
 
+    private fun ensureOverlaysAttachedIfAllowed() {
+        if (stopping || !canDrawOverlaysCompat()) return
+        ensureFaceTrackerOverlayAttached()
+        ensureHudAttachedIfAllowed()
+    }
+
+    private fun ensureFaceTrackerOverlayAttached() {
+        if (stopping || faceTrackerView != null || !canDrawOverlaysCompat()) return
+        try {
+            val wm = windowManager ?: (getSystemService(Context.WINDOW_SERVICE) as WindowManager).also {
+                windowManager = it
+            }
+            val tracker = FaceTrackerOverlayView(this)
+            val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_PHONE
+            }
+
+            // NEVER set FLAG_SECURE on full-screen overlay — SurfaceFlinger would render black in MediaProjection.
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                windowType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    fitInsetsTypes = 0
+                }
+            }
+
+            wm.addView(tracker, params)
+            faceTrackerView = tracker
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to attach realtime face tracker overlay", e)
+            faceTrackerView = null
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun ensureHudAttachedIfAllowed() {
         if (stopping || hudRoot != null || !canDrawOverlaysCompat()) return
 
         try {
-            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            windowManager = wm
+            val wm = windowManager ?: (getSystemService(Context.WINDOW_SERVICE) as WindowManager).also {
+                windowManager = it
+            }
 
             val pillBg = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -714,17 +1253,23 @@ class CallGuardService : Service() {
         bg.setStroke(dp(1), strokeColor)
     }
 
-    private fun removeHudOverlay() {
-        val view = hudRoot ?: return
+    private fun removeOverlays() {
+        val hud = hudRoot
+        val tracker = faceTrackerView
         hudRoot = null
         hudBackground = null
         hudDotDrawable = null
         hudLabel = null
         hudLayoutParams = null
+        faceTrackerView = null
         val wm = windowManager
         windowManager = null
+
+        if (hud == null && tracker == null) return
         val action = Runnable {
-            runCatching { wm?.removeViewImmediate(view) }
+            tracker?.clearBoxImmediate()
+            if (tracker != null) runCatching { wm?.removeViewImmediate(tracker) }
+            if (hud != null) runCatching { wm?.removeViewImmediate(hud) }
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             action.run()
@@ -848,7 +1393,8 @@ class CallGuardService : Service() {
         verdict: String,
         sessionEnded: Boolean = false,
         previewImagePath: String? = null,
-        framesAnalyzed: Int = 0
+        framesAnalyzed: Int = 0,
+        hasPersistedDetections: Boolean = false
     ): Map<String, Any?> {
         val w = if (captureWidth > 0) captureWidth else fullScreenCaptureWidth
         val h = if (captureHeight > 0) captureHeight else fullScreenCaptureHeight
@@ -870,6 +1416,12 @@ class CallGuardService : Service() {
             "regionLabel" to if (isRunning) "Scanning screen · No face yet" else "",
             "captureScope" to currentCaptureScope(),
             "previewImagePath" to previewImagePath,
+            "detectionId" to null,
+            "detectionSnapshotPath" to null,
+            "replacedSnapshotPath" to null,
+            "isDetectionEvent" to false,
+            "sceneCut" to false,
+            "hasPersistedDetections" to hasPersistedDetections,
             "sessionEnded" to sessionEnded
         )
     }

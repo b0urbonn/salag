@@ -5,9 +5,9 @@ import 'package:flutter/foundation.dart';
 class AppReleaseInfo {
   AppReleaseInfo._();
 
-  static const String appVersion = '1.3.0';
+  static const String appVersion = '1.4.0';
   static const String appVersionLabel = 'v$appVersion';
-  static const int buildNumber = 13;
+  static const int buildNumber = 15;
   static const String bundledRulesVersion = '2.1.0';
   static const String effectiveDateEn = 'December 2026';
   static const String effectiveDateTaglish = 'Disyembre 2026';
@@ -89,6 +89,112 @@ class AppChangelog {
 
   static const List<ChangelogRelease> releases = [
     ChangelogRelease(
+      version: 'v1.4.0',
+      dateEn: 'December 26, 2026',
+      dateTaglish: 'Disyembre 26, 2026',
+      headlineEn:
+          'Guardia Lifetime & Bug Fixes — One-Time Unlock, Scam Check Sidebar, SMS Alerts & Call History',
+      headlineTaglish:
+          'Guardia Lifetime at mga Inayos na Bug — Isang Beses na Unlock, Scam Check Sidebar, SMS Alerts at Call History',
+      isLatest: true,
+      items: [
+        ChangelogItem(
+          tag: ChangelogTag.fixed,
+          titleEn: 'Live SMS Alerts Score Parity & Persistent Alert History',
+          titleTaglish:
+              'Tugmang Score sa Live SMS Alerts at SMS Alert History',
+          detailEn:
+              'Live SMS warnings and the Inspect result screen now score messages with the same on-device scam analyzer, so the SnackBar score and verdict always match 1:1. Incoming scam alerts are also saved to an on-device alert history (last 60, auto-deduplicated).',
+          detailTaglish:
+              'Parehong offline scam analyzer na ang ginagamit ng live SMS warning at Inspect screen, kaya tugma laging 1:1 ang score at verdict. Naka-save rin ang huling 60 scam alerts sa phone (auto-deduplicated).',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.improved,
+          titleEn: 'Web Guard Online Filterlists (Direct Edition)',
+          titleTaglish: 'Web Guard Online Filterlists (Direct Edition)',
+          detailEn:
+              'The Direct APK now unlocks zero-server online filterlists inside Web Guard — toggle, refresh, and add custom blocklist URLs (e.g. HaGeZi Multi LIGHT, AdGuard DNS Filter) alongside the built-in packs. Hidden on the Play edition.',
+          detailTaglish:
+              'May online filterlists na ang Direct APK sa loob ng Web Guard — puwedeng i-toggle, i-refresh, at magdagdag ng custom blocklist URL (tulad ng HaGeZi Multi LIGHT at AdGuard DNS Filter) kasabay ng built-in packs. Nakatago sa Play edition.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.fixed,
+          titleEn: 'AI Engine Stability — Load Once, Confirm Destructive Actions',
+          titleTaglish:
+              'Mas Stable na AI Engine — Isang Beses Lang Mag-load, May Kumpirmasyon sa Pag-delete',
+          detailEn:
+              'The on-device AI model now loads once on your first message instead of reloading on every follow-up, deleting a downloaded model or clearing your Gemini API key asks for confirmation first, and pressing Back keeps the AI warm instead of fully unloading it.',
+          detailTaglish:
+              'Isang beses lang naglo-load ang on-device AI model imbes na sa bawat follow-up, may kumpirmasyon bago mag-delete ng model o i-clear ang Gemini API key, at nananatiling warm ang AI kapag pino-Back imbes na tuluyang ma-unload.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.fixed,
+          titleEn: 'Alerts Bell Badge, Filters & Mark All Read',
+          titleTaglish: 'Badge, Filter at Mark All Read sa Alerts Bell',
+          detailEn:
+              'The Home alerts bell now shows an unread badge, opens the Alerts screen directly, and supports filtering plus Mark All Read — verified at 200% font scale.',
+          detailTaglish:
+              'May unread badge na ang alerts bell sa Home, direkta nang bubukas ang Alerts screen, may filter at Mark All Read — sinusuri sa 200% font scale.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.fixed,
+          titleEn: 'Deepfake Guard — Distinct Frame per Detection',
+          titleTaglish: 'Deepfake Guard — Sariling Frame sa Bawat Detection',
+          detailEn:
+              'Each live deepfake detection now saves its own matched camera frame — no more stale captures reused across detections or duplicate saves when scanning stops.',
+          detailTaglish:
+              'May sariling na-save na camera frame na ang bawat live deepfake detection — walang reused na lumang capture at walang duplicate saves pag-stop ng scan.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.fixed,
+          titleEn: 'Unified Call History & CallBlock Polish',
+          titleTaglish: 'Pinag-isang Call History at CallBlock Polish',
+          detailEn:
+              'Call history now merges your device\'s incoming, outgoing, and missed calls with screened blocked calls (deduplicated within 15 seconds). Direct edition adds an opt-in Show Full Call History card; the Play edition hides call-log features entirely.',
+          detailTaglish:
+              'Pinag-isa na ang device call history (incoming, outgoing, missed) at mga na-screen na blocked calls (deduplicated sa loob ng 15 segundo). May opt-in na Show Full Call History sa Direct edition; naka-hide ang call-log features sa Play edition.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.added,
+          titleEn: 'Scam Check Sidebar — Saved Chats, RAM Controls & Memory Donut',
+          titleTaglish:
+              'Sidebar sa Scam Check — Naka-save na Chats, RAM Controls at Memory Donut',
+          detailEn:
+              'The chat header menu now opens a clean sidebar with a live device-memory donut, New Chat, and up to 30 saved recent conversations you can switch or delete. Load/Unload Model moved inside the engine dropdown and appears only for the On-Device engine.',
+          detailTaglish:
+              'May clean sidebar na ang chat header menu na may live device-memory donut, New Chat, at hanggang 30 naka-save na recent conversations na puwedeng i-switch o i-delete. Sa loob na ng engine dropdown ang Load/Unload Model at lalabas lang kapag On-Device engine.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.fixed,
+          titleEn: 'Deepfake History Fullscreen Scan Viewer',
+          titleTaglish: 'Fullscreen Scan Viewer sa Deepfake History',
+          detailEn:
+              'Tapping a saved call scan shows the full screenshot with forensic overlays again, and tapping the image opens a fullscreen pinch-zoom viewer.',
+          detailTaglish:
+              'Pag-tap sa naka-save na call scan, buong screenshot na may forensic overlays, at pag-tap sa image ay fullscreen pinch-zoom viewer na.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.fixed,
+          titleEn: 'Floating Pill Single Verdict & Call History Enable Fix',
+          titleTaglish:
+              'Isang Verdict Lamang sa Floating Pill at Ayos na Enable ng Call History',
+          detailEn:
+              'The floating call-guard pill no longer stacks two percentages — the face badge shows a clean verdict word while the HUD keeps the single score. The Direct edition\'s Show Full Call History enable flow now always completes after granting permission.',
+          detailTaglish:
+              'Hindi na nagdo-double ang percentage sa floating call-guard pill — verdict word na lang ang face badge habang iisa ang score sa HUD. Tinitiyak na bubukas na ang buong call history sa Direct edition pagkatapos mag-allow.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.added,
+          titleEn: 'Guardia Lifetime — One-Time Unlock',
+          titleTaglish: 'Guardia Lifetime — Isang Beses na Unlock',
+          detailEn:
+              'New Guardia Lifetime one-time unlock removes limits on the premium toolkit: unlimited Deepfake Call Guard (10 free scans/day), On-Device AI brain downloads, Adware Cleaner, extended scan history (1,000 scans & 500 call records), plus Web Guard online filterlists on the Direct edition. Core scam protection stays free forever — open Settings → Guardia Lifetime to unlock or restore.',
+          detailTaglish:
+              'May bagong Guardia Lifetime one-time unlock para sa premium toolkit: unlimited Deepfake Call Guard (10 libreng scan/araw), On-Device AI brain downloads, Adware Cleaner, extended scan history (1,000 scans at 500 call records), at Web Guard online filterlists sa Direct edition. Libre pa rin ang core scam protection — buksan ang Settings → Guardia Lifetime para mag-unlock o mag-restore.',
+        ),
+      ],
+    ),
+    ChangelogRelease(
       version: 'v1.3.0',
       dateEn: 'December 26, 2026',
       dateTaglish: 'Disyembre 26, 2026',
@@ -96,7 +202,7 @@ class AppChangelog {
           'Pop-Up Adware & Auto-Installer Shield, Phone Adware Cleaner & Dual-Edition DNS Engine',
       headlineTaglish:
           'Pop-Up Adware at Auto-Installer Shield, Phone Adware Cleaner at Mas Mabilis na DNS Engine',
-      isLatest: true,
+      isLatest: false,
       items: [
         ChangelogItem(
           tag: ChangelogTag.added,

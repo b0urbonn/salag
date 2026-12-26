@@ -10,7 +10,10 @@ import '../core/ai/local_model_manager.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/models/scam_models.dart';
 import '../core/platform/android_bridge.dart';
+import '../core/pro/pro_entitlement.dart';
 import '../theme/app_tokens.dart';
+import 'pro_paywall_screen.dart';
+import '../widgets/confirm_modal.dart';
 import '../widgets/pixel_icon.dart';
 import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
@@ -81,6 +84,7 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
   bool _obscureGeminiKey = true;
   bool _obscureHfToken = true;
   bool _hfSectionExpanded = false;
+  bool _isModelLoadedInRam = false;
 
   ValueListenable<({String? modelId, double fraction})> get _activeDownload =>
       widget.downloadState ?? _ownedDownloadState;
@@ -121,11 +125,13 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
     final results = await Future.wait<Object>([
       _modelManager.listDownloadedModelIds(),
       widget.androidBridge.llmGetDeviceInfo(),
+      widget.androidBridge.llmIsModelLoaded(),
     ]);
     if (!mounted) return;
     setState(() {
       _downloaded = List<String>.of(results[0] as List<String>);
       _deviceInfo = results[1] as LlmDeviceInfo;
+      _isModelLoadedInRam = results[2] as bool;
     });
   }
 
@@ -159,12 +165,25 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
 
   void _selectEngineMode(AiEngineMode mode) {
     if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
-    if (_draft.engineMode == AiEngineMode.local && mode != AiEngineMode.local) {
-      unawaited(widget.androidBridge.llmUnloadModel());
-    }
     setState(() => _selectedPanel = mode);
-    if (_draft.engineMode != mode) {
-      _apply(_draft.copyWith(engineMode: mode));
+    final canActivate = switch (mode) {
+      AiEngineMode.offline => true,
+      AiEngineMode.local => _downloaded.isNotEmpty,
+      AiEngineMode.cloud =>
+        _draft.hasGeminiKey && _draft.cloudConsentAccepted,
+    };
+    if (canActivate && _draft.engineMode != mode) {
+      if (mode == AiEngineMode.local &&
+          !_downloaded.contains(_draft.activeModelId)) {
+        _apply(
+          _draft.copyWith(
+            engineMode: mode,
+            activeModelId: _downloaded.first,
+          ),
+        );
+      } else {
+        _apply(_draft.copyWith(engineMode: mode));
+      }
     }
   }
 
@@ -246,10 +265,13 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
   }
 
   Future<void> _startDownload(LocalLlmModelSpec spec) async {
+    final isTl = widget.settings.language == AppLanguage.taglish;
     if (widget.onStartDownload != null) {
       await widget.onStartDownload!(spec);
       return;
     }
+    if (!await showProPaywall(context, isTaglish: isTl)) return;
+    if (!mounted) return;
     if (_ownedDownloadState.value.modelId != null) return;
     _ownedDownloadState.value = (modelId: spec.id, fraction: 0.0);
     final task = _modelManager.startDownload(
@@ -289,7 +311,27 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
     }
   }
 
-  void _cancelDownload() {
+  Future<void> _cancelDownload() async {
+    final dl = _activeDownload.value;
+    if (dl.modelId == null) return;
+    if (dl.fraction > 0.02) {
+      final isTl = widget.settings.language == AppLanguage.taglish;
+      final pct = (dl.fraction * 100).round();
+      final specName = findLocalModelSpec(dl.modelId)?.name ?? 'model';
+      final confirmed = await showConfirmModal(
+        context: context,
+        title: isTl ? 'Kanselahin ang download?' : 'Cancel model download?',
+        message: isTl
+            ? 'Mawawala ang $pct% na na-download na para sa $specName at kailangan itong simulan ulit mula 0%.'
+            : 'Downloaded progress ($pct%) for $specName will be discarded and you will need to restart from 0%.',
+        confirmLabel: isTl ? 'Kanselahin ang Download' : 'Cancel Download',
+        cancelLabel: isTl ? 'Ituloy' : 'Keep Downloading',
+        iconName: 'x-circle',
+        destructive: true,
+      );
+      if (!confirmed || !mounted) return;
+      if (_activeDownload.value.modelId != dl.modelId) return;
+    }
     if (widget.onCancelDownload != null) {
       widget.onCancelDownload!();
       return;
@@ -299,19 +341,103 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
   }
 
   Future<void> _deleteModel(LocalLlmModelSpec spec) async {
-    await widget.androidBridge.llmUnloadModel();
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    final confirmed = await showConfirmModal(
+      context: context,
+      title: isTl ? 'Burahin ang local model?' : 'Delete local model?',
+      message: isTl
+          ? 'Mabubura ang ${spec.name} (${spec.sizeLabel}) sa iyong device. Kakailanganin mo itong i-download ulit para magamit nang offline.'
+          : 'This removes ${spec.name} (${spec.sizeLabel}) from your device. You will need to re-download it to use it offline again.',
+      confirmLabel: isTl ? 'Burahin' : 'Delete',
+      cancelLabel: isTl ? 'Kanselahin' : 'Cancel',
+      iconName: 'trash',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+
+    final wasActiveModel = spec.id == _draft.activeModelId;
     if (widget.onDeleteModel != null) {
       await widget.onDeleteModel!(spec);
     } else {
+      if (wasActiveModel) {
+        await widget.androidBridge.llmUnloadModel();
+      }
       await _modelManager.deleteModel(spec);
-      if (_draft.activeModelId == spec.id &&
-          _draft.engineMode == AiEngineMode.local) {
+      if (wasActiveModel && _draft.engineMode == AiEngineMode.local) {
         _apply(_draft.copyWith(engineMode: AiEngineMode.offline));
       }
     }
     if (!mounted) return;
-    setState(() => _downloaded.remove(spec.id));
-    _showToast('Removed ${spec.name} (${spec.sizeLabel})');
+    setState(() {
+      _downloaded.remove(spec.id);
+      if (wasActiveModel) _isModelLoadedInRam = false;
+    });
+    _showToast(
+      isTl
+          ? 'Nabura ang ${spec.name} (${spec.sizeLabel})'
+          : 'Removed ${spec.name} (${spec.sizeLabel})',
+    );
+  }
+
+  Future<void> _confirmClearGeminiKey() async {
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    final confirmed = await showConfirmModal(
+      context: context,
+      title: isTl ? 'Burahin ang Gemini API key?' : 'Clear Gemini API key?',
+      message: isTl
+          ? 'Tatanggalin ang naka-save mong API key at babalik ang Cloud mode sa Offline Rules hanggang mag-save ka ng bagong key.'
+          : 'This removes your saved API key and switches Cloud mode back to Offline Rules until a new key is saved.',
+      confirmLabel: isTl ? 'Burahin' : 'Clear Key',
+      cancelLabel: isTl ? 'Kanselahin' : 'Cancel',
+      iconName: 'trash',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    _geminiKeyCtrl.clear();
+    _apply(
+      _draft.copyWith(
+        geminiApiKey: '',
+        engineMode: _draft.engineMode == AiEngineMode.cloud
+            ? AiEngineMode.offline
+            : _draft.engineMode,
+      ),
+    );
+    _showToast(
+      isTl ? 'Nabura ang Gemini API key.' : 'Gemini API key cleared.',
+    );
+  }
+
+  Future<void> _confirmClearHfToken() async {
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    final confirmed = await showConfirmModal(
+      context: context,
+      title: isTl
+          ? 'Burahin ang Hugging Face token?'
+          : 'Clear Hugging Face token?',
+      message: isTl
+          ? 'Tatanggalin ang naka-save mong Hugging Face token sa device na ito.'
+          : 'This removes your saved Hugging Face token from this device.',
+      confirmLabel: isTl ? 'Burahin' : 'Clear Token',
+      cancelLabel: isTl ? 'Kanselahin' : 'Cancel',
+      iconName: 'trash',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    _hfTokenCtrl.clear();
+    _apply(_draft.copyWith(hfToken: ''));
+    _showToast(
+      isTl ? 'Nabura ang Hugging Face token.' : 'Hugging Face token cleared.',
+    );
+  }
+
+  Future<void> _unloadLocalModelFromRam() async {
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    await widget.androidBridge.llmUnloadModel();
+    if (!mounted) return;
+    setState(() => _isModelLoadedInRam = false);
+    _showToast(
+      isTl ? 'Na-unload ang local model mula sa RAM.' : 'Local model unloaded from RAM.',
+    );
   }
 
   Future<void> _pasteGeminiKey() async {
@@ -973,10 +1099,7 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                               label: isTl ? 'Burahin' : 'Clear',
                               fullWidth: false,
                               minHeight: 42,
-                              onPressed: () {
-                                _hfTokenCtrl.clear();
-                                _apply(_draft.copyWith(hfToken: ''));
-                              },
+                              onPressed: _confirmClearHfToken,
                             ),
                           ],
                         ],
@@ -1241,7 +1364,24 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                         : () => _startDownload(spec),
                   ),
                 ),
-                const SizedBox(width: 6),
+                ListenableBuilder(
+                  listenable: ProEntitlement.instance,
+                  builder: (context, _) => ProEntitlement.instance.isPro
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: Tooltip(
+                            message: isTl
+                                ? 'Guardia Lifetime feature'
+                                : 'Guardia Lifetime feature',
+                            child: PixelIcon(
+                              'lock',
+                              size: 15,
+                              color: palette.muted,
+                            ),
+                          ),
+                        ),
+                ),
                 IconButton(
                   tooltip: 'Model card & license',
                   onPressed: () =>
@@ -1364,8 +1504,16 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                     const SizedBox(width: 8),
                     Switch.adaptive(
                       value: _draft.cloudConsentAccepted,
-                      onChanged: (v) =>
-                          _apply(_draft.copyWith(cloudConsentAccepted: v)),
+                      onChanged: (v) => _apply(
+                        _draft.copyWith(
+                          cloudConsentAccepted: v,
+                          engineMode: (v &&
+                                  _draft.hasGeminiKey &&
+                                  _selectedPanel == AiEngineMode.cloud)
+                              ? AiEngineMode.cloud
+                              : _draft.engineMode,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1435,7 +1583,15 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                           );
                           return;
                         }
-                        _apply(_draft.copyWith(geminiApiKey: key));
+                        _apply(
+                          _draft.copyWith(
+                            geminiApiKey: key,
+                            engineMode: (_draft.cloudConsentAccepted &&
+                                    _selectedPanel == AiEngineMode.cloud)
+                                ? AiEngineMode.cloud
+                                : _draft.engineMode,
+                          ),
+                        );
                         FocusScope.of(context).unfocus();
                         if (!_draft.cloudConsentAccepted) {
                           _showToast(
@@ -1459,17 +1615,7 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                       label: isTl ? 'Burahin' : 'Clear',
                       fullWidth: false,
                       minHeight: 46,
-                      onPressed: () {
-                        _geminiKeyCtrl.clear();
-                        _apply(
-                          _draft.copyWith(
-                            geminiApiKey: '',
-                            engineMode: _draft.engineMode == AiEngineMode.cloud
-                                ? AiEngineMode.offline
-                                : _draft.engineMode,
-                          ),
-                        );
-                      },
+                      onPressed: _confirmClearGeminiKey,
                     ),
                   ],
                 ],
@@ -1579,6 +1725,14 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                   color: palette.muted,
                 ),
               ),
+              if (_isModelLoadedInRam) ...[
+                const SizedBox(height: 10),
+                SecondaryButton(
+                  label: isTl ? 'I-unload ang Model sa RAM' : 'Unload from RAM',
+                  minHeight: 40,
+                  onPressed: _unloadLocalModelFromRam,
+                ),
+              ],
             ],
           ),
         ),

@@ -140,10 +140,18 @@ class UrlInspector {
     'sh',
     'vc',
     'su',
+    'gle',
+    'do',
+    'ink',
+    'fr',
+    'dog',
+    'group',
+    'be',
+    'bet',
   };
 
   /// Short 2-letter TLDs that frequently collide with Tagalog/English words
-  /// when users omit spaces after periods (e.g. "ko.At", "go.In").
+  /// when users omit spaces after periods (e.g. "ko.At", "go.In", "123456.Do").
   static const Set<String> _ambiguousShortTlds = {
     'at',
     'in',
@@ -153,6 +161,9 @@ class UrlInspector {
     'us',
     'de',
     'co',
+    'do',
+    'fr',
+    'be',
   };
 
   /// Phishing-related tokens inside a non-official hostname.
@@ -471,6 +482,7 @@ class UrlInspector {
       if (_ambiguousShortTlds.contains(tldLower) &&
           !_matchesHostSet(host, _config.shorteners) &&
           !_matchesHostSet(host, _config.offPlatformRedirectHosts) &&
+          !_matchesHostSet(host, _config.abusedFreeHosts) &&
           !_matchesHostSet(host, _config.officialDomains)) {
         final hasPath = cleaned.contains('/');
         final hasHyphen = host.contains('-');

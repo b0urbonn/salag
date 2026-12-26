@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Privacy Policy — Guardia</title>
-  <meta name="description" content="Official Privacy Policy for Guardia v1.3.0 (Build 13, formerly Salag, ph.pixel6.hinto_muna). Clear Google Play Edition vs. Direct APK Edition permission isolation, Web Guard 4.4 µs local DNS-only VpnService, Phone Adware Cleaner, optional LiteRT-LM &amp; BYOK Gemini 2.5 AI, Default SMS, Deepfake Guard, and Offline CallBlock v2." />
+  <meta name="description" content="Official Privacy Policy for Guardia v1.4.0 (Build 15, formerly Salag, ph.pixel6.hinto_muna). Clear Google Play Edition vs. Direct APK Edition permission isolation, Google Play Billing disclosure, Web Guard local DNS-only VpnService, Phone Adware Cleaner, optional LiteRT-LM &amp; BYOK Gemini 2.5 AI, Default SMS, Deepfake Guard, and Offline CallBlock v2." />
   <meta name="theme-color" content="#F6F5F2" />
   <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
   <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://salag.vercel.app/privacy" />
-  <meta property="og:title" content="Privacy Policy — Guardia v1.3.0" />
+  <meta property="og:title" content="Privacy Policy — Guardia v1.4.0" />
   <meta property="og:description" content="Offline-first Android scam &amp; adware protection with transparent Google Play Edition vs. Direct APK Edition permission boundaries and optional AI disclosures." />
   <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
   <link rel="canonical" href="https://salag.vercel.app/privacy" />
@@ -27,7 +27,7 @@
       <a class="brand-link" href="/">
         <img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" />
         <span>Guardia</span>
-        <span class="brand-ver">v1.3</span>
+        <span class="brand-ver">v1.4</span>
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
         <a class="nav-link" href="/">Home</a>
@@ -56,7 +56,7 @@
     <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
       <a href="/testers">Join Closed Beta (PH)</a>
-      <a href="/changelog">Changelog (v1.3.0)</a>
+      <a href="/changelog">Changelog (v1.4.0)</a>
       <a href="/privacy" aria-current="page">Privacy Policy</a>
       <a href="/terms">Terms &amp; Conditions</a>
       <a href="/support">Support &amp; Hotlines</a>
@@ -70,10 +70,10 @@
   <main id="main">
     <section class="doc-hero">
       <div class="container-narrow">
-        <span class="eyebrow">Privacy Policy &middot; Guardia v1.3.0</span>
+        <span class="eyebrow">Privacy Policy &middot; Guardia v1.4.0</span>
         <h1>Offline-first by default. Transparent across Play &amp; Direct editions.</h1>
         <p class="doc-meta">
-          App: <strong>Guardia (formerly Salag)</strong> &middot; Version: <strong>1.3.0 (Build 13)</strong> &middot; Package ID: <strong>ph.pixel6.hinto_muna</strong> &middot; Developer: <strong>Raphael Dale Ogbac</strong> &middot; Effective Date: <strong>December 26, 2026</strong>
+          App: <strong>Guardia (formerly Salag)</strong> &middot; Version: <strong>1.4.0 (Build 15)</strong> &middot; Package ID: <strong>ph.pixel6.hinto_muna</strong> &middot; Developer: <strong>Raphael Dale Ogbac</strong> &middot; Effective Date: <strong>December 26, 2026</strong>
         </p>
       </div>
     </section>
@@ -83,8 +83,8 @@
         <h2>Summary (Google Play Data Safety &amp; Edition Alignment)</h2>
         <ul>
           <li><strong>Guardia backend servers, remote VPN servers, accounts, ads, or analytics:</strong> None. Guardia operates zero developer servers, zero remote VPN servers, requires zero user accounts, and includes zero ad SDKs or telemetry trackers.</li>
-          <li><strong>Google Play Edition (<span class="mono">--flavor play</span>) Strict Compliance:</strong> The release distributed on Google Play is 100% Play-policy compliant. It physically contains <strong>zero <span class="mono">QUERY_ALL_PACKAGES</span></strong>, <strong>zero <span class="mono">REQUEST_DELETE_PACKAGES</span></strong>, and <strong>zero general ad-network blocking (<span class="mono">ads_full.txt</span> is absent)</strong>. Its Phone Adware Cleaner uses targeted Play-safe <span class="mono">&lt;queries&gt;&lt;package&gt;</span> declarations only, and its Web Guard DNS shields focus strictly on user safety (OEM Auto-Installer Shield: 141 roots; Pop-Up Adware &amp; Malvertising Shield: 219 roots; Scam/Burner DGA; Illegal Gambling; Focus Pack).</li>
-          <li><strong>Optional Direct APK Edition (<span class="mono">--flavor direct</span>, distributed outside Google Play via GitHub / website):</strong> Separate sideloadable build that isolates <span class="mono">QUERY_ALL_PACKAGES</span> + <span class="mono">REQUEST_DELETE_PACKAGES</span> (strictly local on-device Deep Ghost/Blank-Icon Adware APK Scanner) and <span class="mono">ads_full.txt</span> (28,072-root balanced Website &amp; In-App Ad + Tracker Blocker). None of these permissions or files exist in the Google Play bundle.</li>
+          <li><strong>Google Play Edition (<span class="mono">--flavor play</span>) Strict Compliance:</strong> The release distributed on Google Play is 100% Play-policy compliant. It physically contains <strong>zero <span class="mono">QUERY_ALL_PACKAGES</span></strong>, <strong>zero <span class="mono">REQUEST_DELETE_PACKAGES</span></strong>, <strong>zero <span class="mono">READ_CALL_LOG</span></strong>, <strong>zero <span class="mono">GET_ACCOUNTS</span></strong>, and <strong>zero general ad-network blocking (<span class="mono">ads_full.txt</span> and online filterlists are absent)</strong>. It includes <span class="mono">com.android.vending.BILLING</span> strictly for the optional one-time <strong>Guardia Lifetime</strong> unlock (<span class="mono">guardia_lifetime_unlock</span>).</li>
+          <li><strong>Optional Direct APK Edition (<span class="mono">--flavor direct</span>, distributed outside Google Play via GitHub / website):</strong> Separate sideloadable build that isolates <span class="mono">QUERY_ALL_PACKAGES</span> + <span class="mono">REQUEST_DELETE_PACKAGES</span> (strictly local Deep Ghost/Blank-Icon Adware APK Scanner), optional <span class="mono">READ_CALL_LOG</span> (local Unified Call History merge), <span class="mono">ads_full.txt</span> (28,134-root balanced Ad + Tracker Blocker), and optional zero-server HTTPS online filterlist downloads. None of these exist in the Google Play bundle.</li>
           <li><strong>Zero data collected for core &amp; local features:</strong> Offline Scam Check (Rules v2.1.0), <strong>Web Guard</strong> local DNS-only sinkhole (<span class="mono">BIND_VPN_SERVICE</span> / <span class="mono">10.111.222.2/32</span>, <span class="mono">O(labels)</span> <span class="mono">4.4 &micro;s/query</span>), <strong>Phone Adware &amp; Auto-Install Cleaner</strong>, Link X-Ray, Protected Default SMS Inbox (<span class="mono">ROLE_SMS</span>), Contacts (<span class="mono">READ_CONTACTS</span>), Offline CallBlock v2 (<span class="mono">ROLE_CALL_SCREENING</span>), Video Call Deepfake Guard, Scan History, and On-Device LiteRT-LM AI inference all run <strong>100% locally on your device</strong>. None of that data is collected, logged remotely, or transmitted.</li>
           <li><strong>Optional Data Processed Off-Device (BYOK Cloud Gemini Opt-In Only):</strong> If — and only if — you explicitly enable <strong>BYOK Cloud Gemini</strong> using your own API key and consent toggle, only the specific message text (<em>Messages</em>) and/or optional attached chat screenshot (<em>Photos</em>) that you manually submit in AI chat is sent directly over encrypted HTTPS (with live SSE streaming) to Google&rsquo;s Gemini API (<span class="mono">generativelanguage.googleapis.com</span>) to return your requested reply.</li>
           <li><strong>Data shared with third parties:</strong> None (zero data selling, zero advertising sharing, zero third-party profiling).</li>
@@ -134,9 +134,9 @@
                 <td>Displays your local SMS conversations, supports two-way texting, bulk select/delete/mark-read, safe 1-tap Copy OTP (only on clean texts), and instant local offline scam alerts. Switching your Default SMS App to another app immediately revokes Guardia&rsquo;s SMS access. SMS messages never leave your device.</td>
               </tr>
               <tr>
-                <td><span class="mono">INTERNET</span></td>
-                <td>Declared in manifest for optional AI features only.</td>
-                <td>Used strictly when you explicitly tap to download an optional on-device <span class="mono">.litertlm</span> model from Hugging Face (<span class="mono">huggingface.co</span>) or when you explicitly enable and submit a prompt/screenshot to optional BYOK Cloud Gemini (<span class="mono">generativelanguage.googleapis.com</span>). Never used for SMS, CallBlock, Deepfake Guard, Adware Cleaner, Web Guard logs, ads, or analytics.</td>
+                <td><span class="mono">INTERNET</span><br/><span class="mono">com.android.vending.BILLING</span></td>
+                <td>Declared in manifest for optional Play Billing &amp; optional AI features only.</td>
+                <td>Used strictly when you explicitly (1) purchase or restore the optional one-time <strong>Guardia Lifetime</strong> unlock (<span class="mono">guardia_lifetime_unlock</span>) through Google Play Billing (all payment credentials remain exclusively with Google Play; Guardia stores only a local unlock boolean), (2) tap to download an optional on-device <span class="mono">.litertlm</span> model from Hugging Face (<span class="mono">huggingface.co</span>), or (3) explicitly opt in and submit a prompt/screenshot to BYOK Cloud Gemini (<span class="mono">generativelanguage.googleapis.com</span>). Never used for SMS, CallBlock, Deepfake Guard, Adware Cleaner, Web Guard logs, ads, or analytics.</td>
               </tr>
               <tr>
                 <td><span class="mono">ROLE_CALL_SCREENING</span><br/>(<span class="mono">CallScreeningService</span>)</td>
@@ -178,11 +178,11 @@
         </div>
 
         <div class="doc-callout doc-callout-safe">
-          <strong>Explicitly NOT Declared in the Google Play Edition (<span class="mono">--flavor play</span>):</strong> The Google Play build physically omits and never declares <span class="mono">QUERY_ALL_PACKAGES</span>, <span class="mono">REQUEST_DELETE_PACKAGES</span>, <span class="mono">ads_full.txt</span> (general ad-network blocking), <span class="mono">READ_CALL_LOG</span>, <span class="mono">AD_ID</span>, <span class="mono">ACCESS_FINE_LOCATION</span>, <span class="mono">ACCESS_COARSE_LOCATION</span>, <span class="mono">CAMERA</span>, <span class="mono">RECORD_AUDIO</span>, or <span class="mono">BIND_ACCESSIBILITY_SERVICE</span> (<span class="mono">AccessibilityService</span> is never used in any edition).
+          <strong>Explicitly NOT Declared in the Google Play Edition (<span class="mono">--flavor play</span>):</strong> The Google Play build physically omits and never declares <span class="mono">QUERY_ALL_PACKAGES</span>, <span class="mono">REQUEST_DELETE_PACKAGES</span>, <span class="mono">READ_CALL_LOG</span>, <span class="mono">GET_ACCOUNTS</span>, <span class="mono">ads_full.txt</span> (general ad-network blocking), <span class="mono">AD_ID</span>, <span class="mono">ACCESS_FINE_LOCATION</span>, <span class="mono">ACCESS_COARSE_LOCATION</span>, <span class="mono">CAMERA</span>, <span class="mono">RECORD_AUDIO</span>, or <span class="mono">BIND_ACCESSIBILITY_SERVICE</span> (<span class="mono">AccessibilityService</span> is never used in any edition).
         </div>
 
         <h3>B. Optional Direct Edition APK Only (<span class="mono">--flavor direct</span> &mdash; Physically Absent from Google Play Build)</h3>
-        <p>Users who intentionally sideload the separate open-source <strong>Direct Edition APK</strong> from GitHub Releases or this website receive two additional local-only capabilities isolated to that build flavor&rsquo;s manifest and assets:</p>
+        <p>Users who intentionally sideload the separate open-source <strong>Direct Edition APK</strong> from GitHub Releases or this website receive additional local-only capabilities isolated to that build flavor&rsquo;s manifest and assets:</p>
         <div class="table-wrap" style="margin-top:12px;">
           <table class="spec-table">
             <thead>
@@ -204,9 +204,14 @@
                 <td>Invokes Android&rsquo;s standard user-confirmed system uninstall dialog when you manually tap Uninstall on a suspicious adware package detected by the Deep Ghost Scanner. Guardia cannot silently uninstall apps.</td>
               </tr>
               <tr>
-                <td><span class="mono">ads_full.txt</span> (28,072 roots)</td>
+                <td><span class="mono">READ_CALL_LOG</span> (Optional)</td>
                 <td><strong>Direct APK only</strong> (absent from Play)</td>
-                <td>Optional balanced Website &amp; In-App Ad + Tracker Blocker (compiled from MIT-licensed StevenBlack/hosts + anudeepND/blacklist) running locally inside the same <span class="mono">10.111.222.2/32</span> zero-remote-VPN DNS sinkhole.</td>
+                <td>Strictly optional runtime permission for the Direct-only <strong>Show Full Call History</strong> card, merging device incoming, outgoing, and missed calls with screened blocked calls locally on-device. Call history never leaves your phone.</td>
+              </tr>
+              <tr>
+                <td><span class="mono">ads_full.txt</span> (28,134 roots) &amp; HTTPS Online Filterlists</td>
+                <td><strong>Direct APK only</strong> (absent from Play)</td>
+                <td>Optional balanced Website &amp; In-App Ad + Tracker Blocker plus optional zero-server HTTPS fetches of community DNS filterlists (HaGeZi, AdGuard DNS, OISD, StevenBlack, or user-added public <span class="mono">https://</span> URLs) running locally inside the same <span class="mono">10.111.222.2/32</span> zero-remote-VPN DNS sinkhole.</td>
               </tr>
             </tbody>
           </table>
@@ -226,7 +231,7 @@
         <h3>B. Optional Opt-In BYOK Cloud Gemini (<span class="mono">generativelanguage.googleapis.com</span>)</h3>
         <ul>
           <li>If you choose to bring your own Google Gemini API key and turn on the explicit cloud consent toggle inside Settings, Guardia transmits <strong>only</strong> the text prompt (<em>Messages</em>) and/or optional attached chat screenshot (<em>Photos</em>) that you manually submit in AI chat directly over HTTPS (encrypted in transit, using live SSE streaming for fast Gemini 2.5 responses) to Google&rsquo;s Gemini API (<span class="mono">generativelanguage.googleapis.com</span>).</li>
-          <li>In v1.3.0, all three AI tiers (Offline Core, On-Device LiteRT-LM, and BYOK Cloud Gemini) use local intent-aware turn classification (<span class="mono">smallTalk</span>, <span class="mono">followUp</span>, <span class="mono">scamScan</span>, <span class="mono">generalQuestion</span>) and automatic Taglish/English mirroring for natural conversation.</li>
+          <li>In v1.4.0, all three AI tiers (Offline Core, On-Device LiteRT-LM, and BYOK Cloud Gemini) use local intent-aware turn classification (<span class="mono">smallTalk</span>, <span class="mono">followUp</span>, <span class="mono">scamScan</span>, <span class="mono">generalQuestion</span>), automatic Taglish/English mirroring, and a local 30-chat sidebar saved strictly on-device.</li>
           <li>Your saved API key and optional Hugging Face token are stored locally on your device only, never sent to any Guardia server, and can be cleared anytime.</li>
           <li>Requests sent to Google&rsquo;s Gemini API are processed under Google&rsquo;s Gemini API terms and privacy policy associated with your API key. Guardia never automatically forwards your SMS inbox, contacts, CallBlock numbers, Web Guard logs, installed-app results, or live Video Call Deepfake frames to Cloud Gemini.</li>
         </ul>
@@ -258,7 +263,7 @@
 
       <article id="adware-cleaner-disclosure" class="doc-card">
         <h2>7. Phone Adware &amp; Auto-Install Cleaner (100% On-Device)</h2>
-        <p>Guardia v1.3.0 introduces a local <strong>Phone Adware &amp; Auto-Install Cleaner</strong> designed to help users identify silent OEM bloatware installers, rogue overlay apps, and browser notification spam:</p>
+        <p>Guardia includes a local <strong>Phone Adware &amp; Auto-Install Cleaner</strong> designed to help users identify silent OEM bloatware installers, rogue overlay apps, and browser notification spam:</p>
         <ul>
           <li><strong>Play Edition (<span class="mono">--flavor play</span>):</strong> Checks only a targeted, Play-safe <span class="mono">&lt;queries&gt;&lt;package&gt;</span> list of known OEM auto-installers (such as Digital Turbine, AppCloud, Palm Store, Xiaomi MSA, HeyTap, Vivo) with 1-tap jump to Android App Info, plus a 3-step settings audit (<span class="mono">Display over other apps</span>, <span class="mono">Install unknown apps</span>, Browser Notification Spam) and brand-tailored EN/Taglish Ad-Kill playbooks (Xiaomi/Redmi/POCO, Tecno/Infinix/itel, Samsung, Oppo/Realme, Vivo). Zero broad package-list access.</li>
           <li><strong>Direct Edition APK (<span class="mono">--flavor direct</span>):</strong> Optionally adds the local <strong>Deep Ghost/Blank-Icon Adware APK Scanner</strong> using <span class="mono">QUERY_ALL_PACKAGES</span> &amp; <span class="mono">REQUEST_DELETE_PACKAGES</span> strictly on-device in memory; no app list is ever uploaded, cached externally, or shared.</li>
@@ -266,8 +271,9 @@
       </article>
 
       <article class="doc-card">
-        <h2>8. Local Storage, Backup Blocking &amp; Data Deletion</h2>
-        <p>All app settings, text scan history (capped locally to 150 checks), AI chat history, optional downloaded <span class="mono">.litertlm</span> models, local CallBlock lists, Web Guard blocklists/Allowlist/local Blocked Log, and Deepfake preview thumbnails are stored exclusively in Android app-private storage.</p>
+        <h2>8. Local Storage, Google Play Billing, Backup Blocking &amp; Data Deletion</h2>
+        <p>All app settings, text scan history (capped locally to 150 checks free / 1,000 checks with Guardia Lifetime), Call Guard history (100 free / 500 Lifetime), AI saved conversations, local Alerts history, optional downloaded <span class="mono">.litertlm</span> models, local CallBlock lists, Web Guard blocklists/Allowlist/local Blocked Log, Deepfake preview thumbnails, and a cached local Lifetime entitlement flag are stored exclusively in Android app-private storage.</p>
+        <p>For Google Play Edition buyers of the optional one-time <strong>Guardia Lifetime</strong> unlock (<span class="mono">guardia_lifetime_unlock</span>), payment processing and purchase receipts are handled exclusively by Google Play Billing; Guardia never collects or stores your credit card, GCash, or billing credentials.</p>
         <p>Guardia sets <span class="mono">android:allowBackup="false"</span> and ships <span class="mono">data_extraction_rules.xml</span> explicitly excluding app data from both Google Drive cloud backup and Android 12+ device-to-device (D2D) transfer.</p>
         <p>You can delete scan history, AI chats, downloaded <span class="mono">.litertlm</span> brains, saved API keys/HF tokens, Web Guard logs/lists, or CallBlock lists directly inside Guardia, or clear all local data instantly via Android App Storage or uninstalling. See our step-by-step <a href="/delete-data">Data Deletion Guide</a>.</p>
       </article>

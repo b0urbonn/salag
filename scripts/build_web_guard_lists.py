@@ -208,6 +208,8 @@ ESSENTIAL_SAFE_DOMAINS: Set[str] = {
     "coins.ph",
     "shopee.ph",
     "lazada.com.ph",
+    "acs-m.lazada.com.ph",
+    "graph.instagram.com",
     "grab.com",
     "foodpanda.ph",
     "angkas.com",
@@ -816,7 +818,7 @@ def parse_hosts_text(text: str) -> Set[str]:
 def fetch_url(url: str, timeout: int = 25) -> str:
     req = urllib.request.Request(
         url,
-        headers={"User-Agent": "GuardiaWebGuardListBuilder/1.3 (+https://github.com/b0urbonn/salag)"},
+        headers={"User-Agent": "GuardiaWebGuardListBuilder/1.4 (+https://github.com/b0urbonn/salag)"},
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8", errors="ignore")
@@ -876,25 +878,29 @@ def build_packs(max_direct_domains: int = 32000) -> int:
     malvertising_set = set(malvertising_list)
 
     # 3. Direct-Only Full System-Wide Website & In-App Ad + Tracker Pack
-    # Priority: Curated mobile/web ad SDKs + AnudeepND adservers + StevenBlack hosts
+    # Only exclude exact apex/core hosts or critical bank/gov roots (never drop
+    # dedicated ad subdomains like adservice.google.com, an.facebook.com, ads.tiktok.com).
+    # Remove alphabetical cutoff bias by including full pruned StevenBlack + AnudeepND.
     covered_by_play_packs = autoinstall_set | malvertising_set
     direct_priority = prune_subdomains(
         d for d in (CURATED_DIRECT_ADS_DOMAINS | anudeep_domains)
-        if not matches_safe_or_ancestor(d, safe_all)
+        if d not in safe_all
         and not is_covered_by_set(d, covered_by_play_packs)
     )
     direct_sb_all = prune_subdomains(
         d for d in sb_domains
-        if not matches_safe_or_ancestor(d, safe_all)
+        if d not in safe_all
         and not is_covered_by_set(d, covered_by_play_packs)
     )
-    # Merge deterministically keeping priority roots first, then remaining StevenBlack up to balanced cap
-    direct_merged_set: Set[str] = set(direct_priority)
-    for d in direct_sb_all:
-        if len(direct_merged_set) >= max_direct_domains:
-            break
-        if not is_covered_by_set(d, direct_merged_set):
-            direct_merged_set.add(d)
+    direct_merged_set: Set[str] = set(direct_priority) | set(direct_sb_all)
+    if max_direct_domains > 0 and len(direct_merged_set) > max_direct_domains:
+        # Preserve priority set fully and sample remaining evenly across alphabet
+        remainder = sorted(direct_merged_set - set(direct_priority))
+        budget = max(0, max_direct_domains - len(direct_priority))
+        if budget > 0 and len(remainder) > budget:
+            step = len(remainder) / budget
+            remainder = [remainder[int(i * step)] for i in range(budget)]
+        direct_merged_set = set(direct_priority) | set(remainder)
     direct_ads_list = prune_subdomains(direct_merged_set)
 
     built_on = datetime.date.today().isoformat()
@@ -969,6 +975,21 @@ def build_packs(max_direct_domains: int = 32000) -> int:
     return verify_packs()
 
 
+# Critical PH banks, e-wallets, government & payment roots whose subdomains must NEVER
+# appear even in Direct-only ads_full.txt (matches GuardiaWebGuardVpnService anti-breakage).
+CRITICAL_PH_SUFFIX_SAFE_DOMAINS: Set[str] = {
+    "gcash.com", "maya.ph", "paymaya.com", "paymongo.com", "dragonpay.ph",
+    "xendit.co", "pesopay.com", "paynamics.net", "instapay.org.ph",
+    "bdo.com.ph", "bpi.com.ph", "metrobank.com.ph", "landbank.com",
+    "unionbankph.com", "rcbc.com", "securitybank.com", "pnb.com.ph",
+    "chinabank.ph", "eastwestbanker.com", "psbank.com.ph", "seabank.ph",
+    "gotyme.com.ph", "cimbbank.com.ph", "tonikbank.com", "aub.com.ph",
+    "bankcom.com.ph", "coins.ph", "gov.ph", "edu.ph",
+    "fcm.googleapis.com", "mtalk.google.com", "play.googleapis.com",
+    "accounts.google.com", "android.clients.google.com",
+}
+
+
 def verify_packs() -> int:
     official_ph = load_official_ph_domains()
     safe_all = ESSENTIAL_SAFE_DOMAINS | official_ph
@@ -993,22 +1014,34 @@ def verify_packs() -> int:
             failures.append(f"Pack {name} is empty")
             continue
         seen: Set[str] = set()
+        pack_failed = False
         for ln in lines:
             norm = normalize_domain(ln)
             if norm != ln:
                 failures.append(f"Pack {name} contains unnormalized/invalid entry: {ln!r}")
+                pack_failed = True
                 break
             if norm in seen:
                 failures.append(f"Pack {name} contains duplicate entry: {norm}")
+                pack_failed = True
                 break
             seen.add(norm)
-            if matches_safe_or_ancestor(norm, safe_all):
-                failures.append(f"Pack {name} overlaps protected PH/OS safe domain: {norm}")
-                break
-            if must_exclude_play_monetization and is_covered_by_set(norm, PLAY_MONETIZATION_EXCLUSIONS):
-                failures.append(f"Play-safe pack {name} contains Play monetization domain: {norm}")
-                break
-        print(f"VERIFY PASS: {name} ({len(seen):,} domains, 0 safe-list conflicts)")
+            if must_exclude_play_monetization:
+                if matches_safe_or_ancestor(norm, safe_all):
+                    failures.append(f"Pack {name} overlaps protected PH/OS safe domain: {norm}")
+                    pack_failed = True
+                    break
+                if is_covered_by_set(norm, PLAY_MONETIZATION_EXCLUSIONS):
+                    failures.append(f"Play-safe pack {name} contains Play monetization domain: {norm}")
+                    pack_failed = True
+                    break
+            else:
+                if norm in safe_all or matches_safe_or_ancestor(norm, CRITICAL_PH_SUFFIX_SAFE_DOMAINS):
+                    failures.append(f"Pack {name} overlaps protected PH/OS safe domain: {norm}")
+                    pack_failed = True
+                    break
+        if not pack_failed:
+            print(f"VERIFY PASS: {name} ({len(seen):,} domains, 0 safe-list conflicts)")
 
     if failures:
         for err in failures:

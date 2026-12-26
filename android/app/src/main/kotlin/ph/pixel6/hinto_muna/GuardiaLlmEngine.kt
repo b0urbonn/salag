@@ -1,6 +1,7 @@
 package ph.pixel6.hinto_muna
 
 import android.app.ActivityManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -29,28 +30,74 @@ import java.util.concurrent.atomic.AtomicBoolean
  * On-device LiteRT-LM engine (`com.google.ai.edge.litertlm`) powering Guardia's
  * downloadable Local AI chat & vision brains (Gemma 3/4, Qwen 2.5 `.litertlm`).
  *
- * Runs strictly off the UI thread on a single dedicated executor, supports
- * automatic GPU/NPU -> CPU fallback and context-size recovery, streams partial
- * chunks back to Flutter via [onEvent], and handles cooperative Stop cancellation.
+ * Designed as a process-level singleton via [getInstance] so Activity recreation
+ * or backgrounding never drops loaded model weights or the active KV-cache
+ * [Conversation]. Runs strictly off the UI thread on a single dedicated executor,
+ * supports automatic GPU/NPU -> CPU fallback and context-size recovery, streams
+ * partial chunks back to Flutter via [setEventEmitter], and handles cooperative
+ * Stop cancellation.
  */
 class GuardiaLlmEngine(
-    private val appContext: Context,
-    private val onEvent: (Map<String, Any?>) -> Unit
+    context: Context,
+    onEvent: ((Map<String, Any?>) -> Unit)? = null
 ) {
     companion object {
         private const val TAG = "GuardiaLlmEngine"
+        private const val MAX_REUSED_CONVERSATION_TURNS = 8
+
+        @Volatile
+        private var instance: GuardiaLlmEngine? = null
+
+        fun getInstance(context: Context): GuardiaLlmEngine {
+            return instance ?: synchronized(this) {
+                instance ?: GuardiaLlmEngine(context.applicationContext).also {
+                    instance = it
+                }
+            }
+        }
     }
 
+    private val appContext: Context = context.applicationContext
     private val executor = Executors.newSingleThreadExecutor()
     private val busy = AtomicBoolean(false)
+    private val generationCancelled = AtomicBoolean(false)
+
+    @Volatile
+    private var eventEmitter: ((Map<String, Any?>) -> Unit)? = onEvent
 
     @Volatile
     private var engine: Engine? = null
     @Volatile
     private var activeConversation: Conversation? = null
+    @Volatile
+    private var activeConversationSignature: String? = null
+    @Volatile
+    private var activeConversationSystemPrompt: String? = null
+    @Volatile
+    private var activeConversationSamplerKey: String? = null
+    @Volatile
+    private var activeConversationTurnCount: Int = 0
+    @Volatile
+    private var activeConversationLastHistoryCount: Int = -1
+    @Volatile
+    private var activeConversationHistoryHash: Int = 0
+    @Volatile
+    private var activeConversationHasImage: Boolean = false
+
     private var visionEnabled = false
     private var audioEnabled = false
+    @Volatile
     private var loadedSignature: String? = null
+
+    fun setEventEmitter(emitter: ((Map<String, Any?>) -> Unit)?) {
+        eventEmitter = emitter
+    }
+
+    private fun emitEvent(payload: Map<String, Any?>) {
+        runCatching { eventEmitter?.invoke(payload) }
+    }
+
+    fun isGenerating(): Boolean = busy.get()
 
     fun isModelLoaded(): Boolean = try {
         engine?.isInitialized() == true
@@ -64,7 +111,7 @@ class GuardiaLlmEngine(
         am?.getMemoryInfo(memInfo)
 
         val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Build.SOC_MANUFACTURER ?: ""
+            Build.SOC_MANUFACTURER
         } else {
             ""
         }
@@ -119,7 +166,6 @@ class GuardiaLlmEngine(
 
                 val signature = "$modelPath|$maxTokens|$newVision|$newAudio|$backend|$speculative"
                 if (engine?.isInitialized() == true && loadedSignature == signature) {
-                    busy.set(false)
                     onComplete(true, null)
                     return@execute
                 }
@@ -172,6 +218,11 @@ class GuardiaLlmEngine(
                     }
                 }
 
+                var resolvedBackendName = when (backend) {
+                    "gpu" -> "gpu"
+                    "npu" -> "npu"
+                    else -> "cpu"
+                }
                 val requested = backendFor(backend)
                 engine = try {
                     build(requested)
@@ -181,6 +232,7 @@ class GuardiaLlmEngine(
                             TAG,
                             "$backend load failed, falling back to CPU: ${accelErr.message}"
                         )
+                        resolvedBackendName = "cpu"
                         build(Backend.CPU())
                     } else {
                         throw accelErr
@@ -190,9 +242,8 @@ class GuardiaLlmEngine(
                 loadedSignature = signature
                 Log.i(
                     TAG,
-                    "Loaded model in ${System.currentTimeMillis() - t0}ms (requested=$backend, vision=$visionEnabled)"
+                    "Loaded model in ${System.currentTimeMillis() - t0}ms (requested=$backend, actual=$resolvedBackendName, vision=$visionEnabled)"
                 )
-                busy.set(false)
                 onComplete(true, null)
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to load on-device model", e)
@@ -202,14 +253,46 @@ class GuardiaLlmEngine(
     }
 
     fun unloadModel(onComplete: () -> Unit) {
+        runCatching { cancelGeneration() }
         executor.execute {
             closeEngineQuietly()
-            busy.set(false)
             onComplete()
         }
     }
 
+    fun resetConversation() {
+        if (executor.isShutdown) return
+        runCatching {
+            executor.execute {
+                closeConversationQuietly()
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun onLowMemoryTrim(level: Int = ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
+        val isCritical = level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE
+        if (!isCritical) return
+        if (isGenerating()) {
+            Log.i(TAG, "Deferring low-memory trim (level=$level) while generation is active.")
+            return
+        }
+        if (executor.isShutdown) return
+        runCatching {
+            executor.execute {
+                if (isGenerating()) return@execute
+                if (isModelLoaded()) {
+                    Log.w(TAG, "Unloading on-device LLM due to low-memory trim (level=$level).")
+                    closeEngineQuietly()
+                }
+            }
+        }
+    }
+
     fun cancelGeneration() {
+        if (!busy.get()) return
+        generationCancelled.set(true)
         try {
             activeConversation?.cancelProcess()
         } catch (_: Throwable) {
@@ -225,6 +308,7 @@ class GuardiaLlmEngine(
             onComplete(null, "Guardia is already replying. Wait or tap Stop.")
             return
         }
+        generationCancelled.set(false)
 
         val requestId = args["requestId"] as? String ?: ""
         val prompt = args["prompt"] as? String ?: ""
@@ -238,14 +322,16 @@ class GuardiaLlmEngine(
 
         try {
             executor.execute {
-                var conversation: Conversation? = null
+                var shouldKeepConversationOnExit = true
+                var reusedConversation = false
                 val full = StringBuffer()
                 val latch = CountDownLatch(1)
                 val settled = AtomicBoolean(false)
+                val succeeded = AtomicBoolean(false)
 
                 val finishSuccess = { text: String ->
                     if (settled.compareAndSet(false, true)) {
-                        onEvent(
+                        emitEvent(
                             mapOf(
                                 "type" to "partial",
                                 "requestId" to requestId,
@@ -258,7 +344,7 @@ class GuardiaLlmEngine(
                 }
                 val finishError = { msg: String ->
                     if (settled.compareAndSet(false, true)) {
-                        onEvent(
+                        emitEvent(
                             mapOf(
                                 "type" to "error",
                                 "requestId" to requestId,
@@ -270,6 +356,10 @@ class GuardiaLlmEngine(
                 }
 
                 try {
+                    if (generationCancelled.get()) {
+                        finishSuccess("")
+                        return@execute
+                    }
                     val eng = engine
                     if (eng == null || !eng.isInitialized()) {
                         if (settled.compareAndSet(false, true)) {
@@ -278,9 +368,15 @@ class GuardiaLlmEngine(
                         return@execute
                     }
 
+                    val hasImage = visionEnabled && imagePath != null
                     val parts = mutableListOf<Content>()
-                    if (visionEnabled && imagePath != null) {
-                        parts.add(Content.ImageFile(cleanPath(imagePath)))
+                    if (hasImage) {
+                        val safeImagePath = resolveAppOwnedImagePath(imagePath)
+                        if (safeImagePath == null) {
+                            finishError("Attached image could not be accessed.")
+                            return@execute
+                        }
+                        parts.add(Content.ImageFile(safeImagePath))
                     }
                     if (prompt.isNotEmpty()) {
                         parts.add(Content.Text(prompt))
@@ -314,21 +410,61 @@ class GuardiaLlmEngine(
                         normalizedTurns.removeAt(normalizedTurns.lastIndex)
                     }
 
-                    val initialMessages = normalizedTurns.map { (role, text) ->
-                        if (role == "user") Message.user(text) else Message.model(text)
+                    val historyCount = normalizedTurns.size
+                    val historyHash = computeHistoryHash(normalizedTurns)
+                    val samplerKey = "$temperature|$topK|$topP"
+                    val currentLoadedSig = loadedSignature
+                    val cachedConv = activeConversation
+
+                    val canReuse = cachedConv != null &&
+                        currentLoadedSig != null &&
+                        activeConversationSignature == currentLoadedSig &&
+                        activeConversationSystemPrompt == systemInstruction &&
+                        activeConversationSamplerKey == samplerKey &&
+                        !hasImage &&
+                        !activeConversationHasImage &&
+                        historyCount == activeConversationLastHistoryCount &&
+                        historyHash == activeConversationHistoryHash &&
+                        activeConversationTurnCount < MAX_REUSED_CONVERSATION_TURNS
+
+                    shouldKeepConversationOnExit = false
+                    val conversation: Conversation = if (canReuse) {
+                        reusedConversation = true
+                        Log.i(
+                            TAG,
+                            "Reusing KV-cached conversation (turn=${activeConversationTurnCount + 1}, history=$historyCount)"
+                        )
+                        cachedConv
+                    } else {
+                        closeConversationQuietly()
+                        val initialMessages = normalizedTurns.map { (role, text) ->
+                            if (role == "user") Message.user(text) else Message.model(text)
+                        }
+                        val convConfig = ConversationConfig(
+                            systemInstruction = systemInstruction?.let { Contents.of(it) },
+                            initialMessages = initialMessages,
+                            samplerConfig = SamplerConfig(
+                                topK = topK,
+                                topP = topP,
+                                temperature = temperature
+                            )
+                        )
+                        eng.createConversation(convConfig).also { created ->
+                            activeConversation = created
+                            activeConversationSignature = currentLoadedSig
+                            activeConversationSystemPrompt = systemInstruction
+                            activeConversationSamplerKey = samplerKey
+                            activeConversationHasImage = hasImage
+                            activeConversationTurnCount = 0
+                            activeConversationLastHistoryCount = -1
+                            activeConversationHistoryHash = 0
+                        }
                     }
 
-                    val convConfig = ConversationConfig(
-                        systemInstruction = systemInstruction?.let { Contents.of(it) },
-                        initialMessages = initialMessages,
-                        samplerConfig = SamplerConfig(
-                            topK = topK,
-                            topP = topP,
-                            temperature = temperature
-                        )
-                    )
-                    conversation = eng.createConversation(convConfig)
-                    activeConversation = conversation
+                    if (generationCancelled.get()) {
+                        finishSuccess("")
+                        return@execute
+                    }
 
                     val message = Message.user(Contents.of(parts))
 
@@ -338,7 +474,7 @@ class GuardiaLlmEngine(
                             val chunk = msg.toString()
                             if (chunk.isNotEmpty()) {
                                 full.append(chunk)
-                                onEvent(
+                                emitEvent(
                                     mapOf(
                                         "type" to "partial",
                                         "requestId" to requestId,
@@ -350,12 +486,16 @@ class GuardiaLlmEngine(
                         }
 
                         override fun onDone() {
+                            if (!generationCancelled.get()) {
+                                succeeded.set(true)
+                            }
                             finishSuccess(full.toString())
                             latch.countDown()
                         }
 
                         override fun onError(throwable: Throwable) {
                             if (throwable is CancellationException) {
+                                generationCancelled.set(true)
                                 finishSuccess(full.toString())
                             } else {
                                 finishError(throwable.message ?: "On-device generation failed.")
@@ -365,14 +505,41 @@ class GuardiaLlmEngine(
                     })
 
                     if (!latch.await(180, TimeUnit.SECONDS)) {
+                        generationCancelled.set(true)
                         runCatching { conversation.cancelProcess() }
+                        // Wait briefly for native callback unwind before closing conversation
+                        runCatching { latch.await(5, TimeUnit.SECONDS) }
                         finishError("On-device response timed out.")
+                    } else if (succeeded.get() &&
+                        !generationCancelled.get() &&
+                        !hasImage &&
+                        full.isNotBlank()
+                    ) {
+                        shouldKeepConversationOnExit = true
+                        activeConversation = conversation
+                        activeConversationSignature = currentLoadedSig
+                        activeConversationSystemPrompt = systemInstruction
+                        activeConversationSamplerKey = samplerKey
+                        activeConversationHasImage = false
+                        activeConversationTurnCount = if (reusedConversation) {
+                            activeConversationTurnCount + 1
+                        } else {
+                            1
+                        }
+                        val nextHistory = ArrayList<Pair<String, String>>(normalizedTurns.size + 2).apply {
+                            addAll(normalizedTurns)
+                            add("user" to prompt.trim())
+                            add("model" to full.toString().trim())
+                        }
+                        activeConversationLastHistoryCount = nextHistory.size
+                        activeConversationHistoryHash = computeHistoryHash(nextHistory)
                     }
                 } catch (e: Throwable) {
                     finishError(e.message ?: "On-device generation failed.")
                 } finally {
-                    activeConversation = null
-                    runCatching { conversation?.close() }
+                    if (!shouldKeepConversationOnExit) {
+                        closeConversationQuietly()
+                    }
                     busy.set(false)
                 }
             }
@@ -382,18 +549,44 @@ class GuardiaLlmEngine(
         }
     }
 
-    fun destroy() {
-        runCatching { cancelGeneration() }
-        executor.execute {
-            closeEngineQuietly()
-            busy.set(false)
+    private fun computeHistoryHash(turns: List<Pair<String, String>>): Int {
+        var h = 17
+        for ((role, text) in turns) {
+            h = 31 * h + role.hashCode()
+            h = 31 * h + text.hashCode()
         }
-        executor.shutdown()
+        return h
+    }
+
+    private fun resolveAppOwnedImagePath(rawPath: String): String? {
+        return try {
+            val file = File(cleanPath(rawPath)).canonicalFile
+            if (!file.isFile) return null
+            val filesRoot = appContext.filesDir.canonicalPath
+            val cacheRoot = appContext.cacheDir.canonicalPath
+            val path = file.path
+            val insideFiles = path == filesRoot || path.startsWith("$filesRoot${File.separator}")
+            val insideCache = path == cacheRoot || path.startsWith("$cacheRoot${File.separator}")
+            if (insideFiles || insideCache) path else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun closeConversationQuietly() {
+        runCatching { activeConversation?.close() }
+        activeConversation = null
+        activeConversationSignature = null
+        activeConversationSystemPrompt = null
+        activeConversationSamplerKey = null
+        activeConversationTurnCount = 0
+        activeConversationLastHistoryCount = -1
+        activeConversationHistoryHash = 0
+        activeConversationHasImage = false
     }
 
     private fun closeEngineQuietly() {
-        runCatching { activeConversation?.close() }
-        activeConversation = null
+        closeConversationQuietly()
         try {
             if (engine?.isInitialized() == true) engine?.close()
         } catch (_: Throwable) {

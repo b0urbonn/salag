@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models/web_guard_models.dart';
+import '../../core/pro/pro_entitlement.dart';
 import '../../theme/app_tokens.dart';
 import '../guardia_ui_kit.dart';
 import '../info_tip_button.dart';
@@ -208,11 +209,19 @@ class WebGuardDnsSelfTestBanner extends StatelessWidget {
           GuardiaTone.success,
           'check-circle',
           isTaglish ? 'Aktibo ang DNS Shield' : 'DNS Shield active',
-          '${result.activeRuleCount} rules',
+          result.queriesIntercepted > 0
+              ? '${result.activeRuleCount} rules · ${result.queriesIntercepted} queries filtered'
+              : (result.privateDnsMode == 'opportunistic'
+                  ? '${result.activeRuleCount} rules · Private DNS: Auto'
+                  : '${result.activeRuleCount} rules'),
           [
             isTaglish
-                ? '${result.activeRuleCount} aktibong rules ang gumagana sa lahat ng browser at apps. Kung lumulusot pa rin sa Chrome, i-off ang "Use secure DNS" sa Chrome Settings.'
-                : '${result.activeRuleCount} active rules are filtering across browsers & apps. If Chrome bypasses rules, disable "Use secure DNS" in Chrome Settings.',
+                ? '${result.activeRuleCount} aktibong rules ang gumagana sa lahat ng browser at apps (${result.queriesIntercepted} queries na-filter). Kung lumulusot pa rin sa Chrome, i-off ang "Use secure DNS" sa Chrome Settings.'
+                : '${result.activeRuleCount} active rules are filtering across browsers & apps (${result.queriesIntercepted} queries filtered). If Chrome bypasses rules, disable "Use secure DNS" in Chrome Settings.',
+            if (result.privateDnsMode == 'opportunistic')
+              isTaglish
+                  ? 'Naka-Automatic ang Android Private DNS — awtomatikong nire-redirect ng Guardia ang DoT probes pabalik sa local filter.'
+                  : 'Android Private DNS is set to Automatic — Guardia fast-resets DoT probes back to the local filter.',
           ],
         ),
       'private_dns_bypass' => (
@@ -542,6 +551,285 @@ class WebGuardEnhancedLogRow extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Zero-server Online Community DNS Filterlists card (Direct edition only).
+/// Fetches HaGeZi, AdGuard DNS, OISD, StevenBlack, Peter Lowe & custom HTTPS
+/// filterlists directly on-device with conditional GET & instant hot-reload.
+class WebGuardOnlineFilterListsCard extends StatelessWidget {
+  const WebGuardOnlineFilterListsCard({
+    super.key,
+    required this.lists,
+    required this.isRefreshing,
+    required this.isTaglish,
+    required this.hapticsEnabled,
+    required this.onRefreshAll,
+    required this.onToggleList,
+    required this.onAddCustomList,
+    required this.onRemoveCustomList,
+  });
+
+  final List<WebGuardFilterListInfo> lists;
+  final bool isRefreshing;
+  final bool isTaglish;
+  final bool hapticsEnabled;
+  final VoidCallback onRefreshAll;
+  final void Function(WebGuardFilterListInfo list, bool enabled) onToggleList;
+  final VoidCallback onAddCustomList;
+  final ValueChanged<WebGuardFilterListInfo> onRemoveCustomList;
+
+  String _formatUpdated(DateTime? dt) {
+    if (dt == null) {
+      return isTaglish ? 'I-tap ang Update' : 'Tap Update to fetch';
+    }
+    final diff = DateTime.now().difference(dt);
+    if (diff.inMinutes < 1) return isTaglish ? 'Ngayon lang' : 'Just updated';
+    if (diff.inHours < 1) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return '${diff.inDays}d ago';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final enabledCount = lists.where((l) => l.enabled).length;
+
+    return SurfaceCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const TintedIconBadge(
+                iconName: 'globe',
+                size: 34,
+                iconSize: 16,
+                radius: 10,
+                tone: GuardiaTone.brand,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isTaglish
+                          ? 'Online Filterlists (Walang Server)'
+                          : 'Online Filterlists (Zero Server)',
+                      style: AppTypography.label.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: palette.ink,
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            isTaglish
+                                ? '$enabledCount naka-on · Diretso mula sa HaGeZi, AdGuard & OISD'
+                                : '$enabledCount active · Direct HTTPS from HaGeZi, AdGuard & OISD',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.meta.copyWith(
+                              fontSize: 11.5,
+                              color: palette.muted,
+                            ),
+                          ),
+                        ),
+                        ListenableBuilder(
+                          listenable: ProEntitlement.instance,
+                          builder: (context, _) =>
+                              ProEntitlement.instance.isPro
+                                  ? const SizedBox.shrink()
+                                  : Padding(
+                                      padding:
+                                          const EdgeInsets.only(left: 5),
+                                      child: Tooltip(
+                                        message: 'Guardia Lifetime',
+                                        child: PixelIcon(
+                                          'lock',
+                                          size: 11,
+                                          color: palette.muted,
+                                        ),
+                                      ),
+                                    ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              SpringButton(
+                onPressed: isRefreshing ? null : onRefreshAll,
+                haptic: hapticsEnabled,
+                borderRadius: AppRadius.borderPill,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.ctaFill,
+                    borderRadius: AppRadius.borderPill,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isRefreshing)
+                        SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: palette.ctaInk,
+                          ),
+                        )
+                      else
+                        PixelIcon(
+                          'download',
+                          size: 13.5,
+                          color: palette.ctaInk,
+                        ),
+                      const SizedBox(width: 6),
+                      Text(
+                        isRefreshing
+                            ? (isTaglish ? 'Nag-uupdate...' : 'Updating...')
+                            : (isTaglish ? 'I-update Ngayon' : 'Update Lists Now'),
+                        style: AppTypography.label.copyWith(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: palette.ctaInk,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              SpringButton(
+                onPressed: onAddCustomList,
+                haptic: hapticsEnabled,
+                borderRadius: AppRadius.borderPill,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.canvas,
+                    borderRadius: AppRadius.borderPill,
+                    border: Border.all(color: palette.line),
+                  ),
+                  child: Text(
+                    isTaglish ? '+ Custom URL' : '+ Custom URL',
+                    style: AppTypography.label.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: palette.ink,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (lists.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Divider(height: 1, color: palette.line),
+            for (var i = 0; i < lists.length; i++) ...[
+              if (i > 0) Divider(height: 1, color: palette.line),
+              _FilterListRow(
+                item: lists[i],
+                subtitle: lists[i].lastError.isNotEmpty
+                    ? lists[i].lastError
+                    : (lists[i].domainCount > 0
+                        ? '${lists[i].domainCount} domains · ${_formatUpdated(lists[i].lastUpdated)}'
+                        : _formatUpdated(lists[i].lastUpdated)),
+                hasError: lists[i].lastError.isNotEmpty,
+                onToggle: (v) => onToggleList(lists[i], v),
+                onDelete: lists[i].isCustom
+                    ? () => onRemoveCustomList(lists[i])
+                    : null,
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterListRow extends StatelessWidget {
+  const _FilterListRow({
+    required this.item,
+    required this.subtitle,
+    required this.hasError,
+    required this.onToggle,
+    this.onDelete,
+  });
+
+  final WebGuardFilterListInfo item;
+  final String subtitle;
+  final bool hasError;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.label.copyWith(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: palette.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.meta.copyWith(
+                    fontSize: 11.5,
+                    color: hasError ? palette.riskHigh : palette.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (onDelete != null)
+            IconButton(
+              tooltip: 'Remove list',
+              visualDensity: VisualDensity.compact,
+              onPressed: onDelete,
+              icon: PixelIcon('trash', size: 16, color: palette.riskHigh),
+            ),
+          Switch.adaptive(
+            value: item.enabled,
+            onChanged: onToggle,
           ),
         ],
       ),

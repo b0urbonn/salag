@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/models/scam_models.dart';
+import '../core/pro/pro_entitlement.dart';
 import '../theme/app_tokens.dart';
 import 'pixel_icon.dart';
 
@@ -142,27 +143,33 @@ class FloatingPillNav extends StatelessWidget {
                   ),
                 ),
                 Expanded(
-                  child: _UniformTabSlot(
-                    label: deepfakeLabel,
-                    semanticLabelOverride: deepfakeSemanticLabel,
-                    iconName: callGuardAlert ? 'shield-alert' : 'scan-face',
-                    selected: deepfakeHighlighted,
-                    accentColorOverride: callGuardAlert
-                        ? palette.riskHigh
-                        : (callGuardActive ? palette.riskLow : null),
-                    accentTintOverride: callGuardAlert
-                        ? palette.riskHighTint
-                        : (callGuardActive ? palette.riskLowTint : null),
-                    liveDotColor: callGuardAlert
-                        ? palette.riskHigh
-                        : (callGuardActive ? palette.riskLow : null),
-                    pulsingDot: callGuardActive || callGuardAlert,
-                    hapticsEnabled: hapticsEnabled,
-                    allowRetap: true,
-                    onTap: () {
-                      onSelected(2);
-                      onCenterOrbTap?.call();
-                    },
+                  child: ListenableBuilder(
+                    listenable: ProEntitlement.instance,
+                    builder: (context, _) => _UniformTabSlot(
+                      label: deepfakeLabel,
+                      semanticLabelOverride: deepfakeSemanticLabel,
+                      iconName:
+                          callGuardAlert ? 'shield-alert' : 'scan-face',
+                      showLock:
+                          ProEntitlement.instance.deepfakeQuotaExhausted,
+                      selected: deepfakeHighlighted,
+                      accentColorOverride: callGuardAlert
+                          ? palette.riskHigh
+                          : (callGuardActive ? palette.riskLow : null),
+                      accentTintOverride: callGuardAlert
+                          ? palette.riskHighTint
+                          : (callGuardActive ? palette.riskLowTint : null),
+                      liveDotColor: callGuardAlert
+                          ? palette.riskHigh
+                          : (callGuardActive ? palette.riskLow : null),
+                      pulsingDot: callGuardActive || callGuardAlert,
+                      hapticsEnabled: hapticsEnabled,
+                      allowRetap: true,
+                      onTap: () {
+                        onSelected(2);
+                        onCenterOrbTap?.call();
+                      },
+                    ),
                   ),
                 ),
                 Expanded(
@@ -209,6 +216,7 @@ class _UniformTabSlot extends StatefulWidget {
     this.liveDotColor,
     this.pulsingDot = false,
     this.allowRetap = false,
+    this.showLock = false,
   });
 
   final String label;
@@ -223,6 +231,7 @@ class _UniformTabSlot extends StatefulWidget {
   final Color? liveDotColor;
   final bool pulsingDot;
   final bool allowRetap;
+  final bool showLock;
 
   @override
   State<_UniformTabSlot> createState() => _UniformTabSlotState();
@@ -382,6 +391,27 @@ class _UniformTabSlotState extends State<_UniformTabSlot> {
                                       ? activePillFill
                                       : palette.surface,
                                   pulsing: widget.pulsingDot,
+                                ),
+                              ),
+                            if (widget.showLock)
+                              Positioned(
+                                right: 3,
+                                bottom: 1,
+                                child: Container(
+                                  width: 12,
+                                  height: 12,
+                                  decoration: BoxDecoration(
+                                    color: widget.selected
+                                        ? palette.surface
+                                        : palette.canvas,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: PixelIcon(
+                                    'lock',
+                                    size: 7,
+                                    color: palette.muted,
+                                  ),
                                 ),
                               ),
                           ],

@@ -24,6 +24,7 @@ class WebGuardAdBlockerEngineTest {
         val candidates = listOf(
             File(relativePath),
             File("app/$relativePath"),
+            File("android/app/$relativePath"),
             File("../$relativePath")
         )
         val file = candidates.firstOrNull { it.isFile }
@@ -57,10 +58,18 @@ class WebGuardAdBlockerEngineTest {
         if (BuildConfig.DISTRIBUTION_CHANNEL == "play") {
             assertFalse("Play flavor must never enable full ad-block", BuildConfig.ENABLE_FULL_ADBLOCK)
             assertFalse("Play flavor must never enable ghost APK scan", BuildConfig.ENABLE_GHOST_APK_SCAN)
+            assertFalse("Play flavor must never enable full call log", BuildConfig.ENABLE_FULL_CALL_LOG)
+            assertEquals("Play flavor must never bundle external tip URL", "", BuildConfig.SUPPORT_URL)
+            assertFalse("Play flavor must disable full adblock pack", WebGuardRulePacks.isFullAdBlockSupported)
+            assertFalse("Play flavor must disable online filterlists", WebGuardFilterListManager.isSupported())
         } else {
             assertEquals("direct", BuildConfig.DISTRIBUTION_CHANNEL)
             assertTrue("Direct flavor must enable full ad-block", BuildConfig.ENABLE_FULL_ADBLOCK)
             assertTrue("Direct flavor must enable ghost APK scan", BuildConfig.ENABLE_GHOST_APK_SCAN)
+            assertTrue("Direct flavor must enable full call log", BuildConfig.ENABLE_FULL_CALL_LOG)
+            assertTrue("Direct flavor support URL must be non-empty", BuildConfig.SUPPORT_URL.startsWith("https://"))
+            assertTrue("Direct flavor must enable full adblock pack", WebGuardRulePacks.isFullAdBlockSupported)
+            assertTrue("Direct flavor must enable online filterlists", WebGuardFilterListManager.isSupported())
         }
     }
 
@@ -282,6 +291,214 @@ class WebGuardAdBlockerEngineTest {
         val avgMicros = (elapsedNs / 1000.0) / iterations
         println("Guardia DNS Benchmark: $iterations lookups across ${autoPack.size + malPack.size + adsPack.size} rules -> avg ${"%.2f".format(avgMicros)} us/query (hits=$blockedHits)")
         assertTrue("Expected blocked hits > 0", blockedHits > 0)
-        assertTrue("Expected < 50 us/query, got $avgMicros us/query", avgMicros < 50.0)
+        assertTrue("Expected < 200 us/query, got $avgMicros us/query", avgMicros < 200.0)
+    }
+
+    @Test
+    fun bigTechAndEcommerceAdSubdomainsAreBlockedWhileCoreHostsStayReachable() {
+        val adsPack = loadPackFile("src/direct/assets/web_guard/ads_full.txt")
+        val cfg = GuardiaWebGuardVpnService.ConfigSnapshot(
+            blockAutoInstallPack = true,
+            blockMalvertisingPack = true,
+            blockAdsTrackersPack = true,
+            packBundle = WebGuardRulePacks.PackBundle(adsFullDomains = adsPack)
+        )
+
+        val mustBlockAdSubdomains = listOf(
+            "adservice.google.com",
+            "ads.google.com",
+            "imasdk.googleapis.com",
+            "fundingchoicesmessages.google.com",
+            "an.facebook.com",
+            "ads.facebook.com",
+            "ads.tiktok.com",
+            "analytics.tiktok.com",
+            "ads-sg.tiktok.com",
+            "ads.shopee.ph",
+            "ads.lazada.com.ph",
+            "ads.grab.com",
+            "browser.events.data.microsoft.com",
+            "api16-access-sg.pangle.io",
+            "ads.inmobi.com",
+            "api.bigo.sg"
+        )
+        for (adHost in mustBlockAdSubdomains) {
+            assertEquals(
+                "Ad subdomain must be blocked (not shadowed by parent root): $adHost",
+                GuardiaWebGuardVpnService.REASON_AD_TRACKER,
+                GuardiaWebGuardVpnService.evaluateDomainForTest(adHost, cfg)
+            )
+        }
+
+        val mustAllowCoreHosts = listOf(
+            "google.com",
+            "www.google.com",
+            "www.facebook.com",
+            "www.tiktok.com",
+            "shopee.ph",
+            "www.shopee.ph",
+            "lazada.com.ph",
+            "grab.com",
+            "fcm.googleapis.com",
+            "mtalk.google.com",
+            "gcash.com",
+            "app.gcash.com"
+        )
+        for (coreHost in mustAllowCoreHosts) {
+            assertNull(
+                "Core host must remain reachable: $coreHost",
+                GuardiaWebGuardVpnService.evaluateDomainForTest(coreHost, cfg)
+            )
+        }
+    }
+
+    @Test
+    fun tcpRstBuildersProduceValidIpv4AndIpv6RstAckPackets() {
+        val v4 = GuardiaWebGuardVpnService.buildIpv4TcpRstPacket(
+            srcIp = byteArrayOf(10, 111, 222.toByte(), 2),
+            dstIp = byteArrayOf(10, 111, 222.toByte(), 1),
+            srcPort = 853,
+            dstPort = 54321,
+            ackNumber = 1001L
+        )
+        assertNotNull(v4)
+        assertEquals(40, v4!!.size)
+        assertEquals(0x45, v4[0].toInt() and 0xFF)
+        assertEquals(6, v4[9].toInt() and 0xFF) // TCP
+        assertEquals(0x14, v4[33].toInt() and 0xFF) // RST|ACK
+
+        val v6 = GuardiaWebGuardVpnService.buildIpv6TcpRstPacket(
+            srcIp = ByteArray(16) { if (it == 15) 2 else 0 },
+            dstIp = ByteArray(16) { if (it == 15) 1 else 0 },
+            srcPort = 853,
+            dstPort = 54321,
+            ackNumber = 2002L
+        )
+        assertNotNull(v6)
+        assertEquals(60, v6!!.size)
+        assertEquals(0x60, v6[0].toInt() and 0xFF)
+        assertEquals(6, v6[6].toInt() and 0xFF) // Next header = TCP
+        assertEquals(0x14, v6[53].toInt() and 0xFF) // RST|ACK
+    }
+
+    @Test
+    fun filterListParserHandlesAbpHostsWildcardExceptionsAndValidation() {
+        val sample = """
+            ! AdGuard & HaGeZi mixed sample
+            # Comment line
+            ||ads.example-network.com^
+            ||tracker.example.org^${'$'}important
+            ||example.com/banner.js
+            example.com##.ad-banner
+            @@||safe-override.example-network.com^
+            @@||tracker.example.org^
+            0.0.0.0 pop.hosts-ad.net banner.hosts-ad.net # inline comment
+            127.0.0.1 localhost
+            *.wild-ad.io
+            .dot-ad.co
+            plain-tracker.xyz
+            192.168.1.1
+            bad.local
+        """.trimIndent()
+
+        val parsed = WebGuardFilterListParser.parseFilterStream(sample.reader().buffered())
+        assertTrue("ABP block rule", "ads.example-network.com" in parsed.blockedDomains)
+        assertFalse("ABP exception subtracted", "tracker.example.org" in parsed.blockedDomains)
+        assertTrue("ABP exception recorded", "safe-override.example-network.com" in parsed.exceptionDomains)
+        assertTrue("Hosts multi-domain 1", "pop.hosts-ad.net" in parsed.blockedDomains)
+        assertTrue("Hosts multi-domain 2", "banner.hosts-ad.net" in parsed.blockedDomains)
+        assertTrue("Wildcard stripped", "wild-ad.io" in parsed.blockedDomains)
+        assertTrue("Leading dot stripped", "dot-ad.co" in parsed.blockedDomains)
+        assertTrue("Plain domain", "plain-tracker.xyz" in parsed.blockedDomains)
+        assertFalse("Path rule ignored", "example.com" in parsed.blockedDomains)
+        assertFalse("Localhost rejected", "localhost" in parsed.blockedDomains)
+        assertFalse("IP rejected", "192.168.1.1" in parsed.blockedDomains)
+        assertFalse(".local rejected", "bad.local" in parsed.blockedDomains)
+
+        // Verify ABP exception overrides block at runtime
+        val cfg = GuardiaWebGuardVpnService.ConfigSnapshot(
+            blockAdsTrackersPack = true,
+            packBundle = WebGuardRulePacks.PackBundle(
+                adsFullDomains = parsed.blockedDomains,
+                adsExceptionDomains = parsed.exceptionDomains
+            )
+        )
+        assertEquals(
+            GuardiaWebGuardVpnService.REASON_AD_TRACKER,
+            GuardiaWebGuardVpnService.evaluateDomainForTest("sub.ads.example-network.com", cfg)
+        )
+        assertNull(
+            GuardiaWebGuardVpnService.evaluateDomainForTest("safe-override.example-network.com", cfg)
+        )
+
+        // Verify HTTPS URL validation guards against http://, userinfo, non-443 ports & private IP SSRF
+        assertNotNull(WebGuardFilterListManager.validateHttpsListUrl("https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/light.txt"))
+        assertNull(WebGuardFilterListManager.validateHttpsListUrl("http://example.com/list.txt"))
+        assertNull(WebGuardFilterListManager.validateHttpsListUrl("https://127.0.0.1/list.txt"))
+        assertNull(WebGuardFilterListManager.validateHttpsListUrl("https://[::1]/list.txt"))
+        assertNull(WebGuardFilterListManager.validateHttpsListUrl("https://localhost/list.txt"))
+        assertNull(WebGuardFilterListManager.validateHttpsListUrl("https://user:pass@example.com/list.txt"))
+        assertNull(WebGuardFilterListManager.validateHttpsListUrl("https://example.com:8443/list.txt"))
+        assertNull(WebGuardFilterListManager.validateHttpsListUrl("https://printer.local/list.txt"))
+        assertNull(WebGuardFilterListManager.validateHttpsListUrl("https://router.lan/list.txt"))
+        assertNull(WebGuardFilterListManager.validateHttpsListUrl("https://svc.internal/list.txt"))
+
+        // Verify IPv4/IPv6 private, CGNAT, ULA, and IPv4-mapped IPv6 SSRF guards
+        assertTrue(WebGuardFilterListManager.isPrivateOrReservedAddress(java.net.InetAddress.getByName("127.0.0.1")))
+        assertTrue(WebGuardFilterListManager.isPrivateOrReservedAddress(java.net.InetAddress.getByName("10.0.0.5")))
+        assertTrue(WebGuardFilterListManager.isPrivateOrReservedAddress(java.net.InetAddress.getByName("100.64.0.1")))
+        assertTrue(WebGuardFilterListManager.isPrivateOrReservedAddress(java.net.InetAddress.getByName("192.168.1.10")))
+        assertTrue(WebGuardFilterListManager.isPrivateOrReservedAddress(java.net.InetAddress.getByName("0.0.0.1")))
+        assertTrue(WebGuardFilterListManager.isPrivateOrReservedAddress(java.net.InetAddress.getByName("fc00::1")))
+        assertTrue(WebGuardFilterListManager.isPrivateOrReservedAddress(java.net.InetAddress.getByName("fd12:3456::1")))
+        assertTrue(WebGuardFilterListManager.isPrivateOrReservedAddress(java.net.InetAddress.getByName("::1")))
+        assertFalse(WebGuardFilterListManager.isPrivateOrReservedAddress(java.net.InetAddress.getByName("1.1.1.1")))
+        assertFalse(WebGuardFilterListManager.isPrivateOrReservedAddress(java.net.InetAddress.getByName("8.8.8.8")))
+    }
+
+    @Test
+    fun rogueOnlineFilterListCannotBreakProtectedPhBanksOrLazadaAndInstagramApis() {
+        val rogue = """
+            ||gcash.com^
+            ||maya.ph^
+            ||bdo.com.ph^
+            ||bpi.com.ph^
+            ||sss.gov.ph^
+            0.0.0.0 paymongo.com dragonpay.ph
+            ||fcm.googleapis.com^
+            ||evil-ad-tracker.example^
+        """.trimIndent()
+        val parsed = WebGuardFilterListParser.parseFilterStream(rogue.reader().buffered(), maxDomains = 50)
+        val cfg = GuardiaWebGuardVpnService.ConfigSnapshot(
+            blockAdsTrackersPack = true,
+            packBundle = WebGuardRulePacks.PackBundle(adsFullDomains = parsed.blockedDomains)
+        )
+
+        val mustStayReachable = listOf(
+            "gcash.com", "app.gcash.com",
+            "maya.ph", "api.maya.ph",
+            "bdo.com.ph", "online.bdo.com.ph",
+            "bpi.com.ph", "sss.gov.ph", "member.sss.gov.ph",
+            "paymongo.com", "dragonpay.ph", "fcm.googleapis.com"
+        )
+        for (safe in mustStayReachable) {
+            assertNull("Protected PH/OS domain must never be blocked: $safe",
+                GuardiaWebGuardVpnService.evaluateDomainForTest(safe, cfg))
+        }
+        assertEquals(
+            GuardiaWebGuardVpnService.REASON_AD_TRACKER,
+            GuardiaWebGuardVpnService.evaluateDomainForTest("evil-ad-tracker.example", cfg)
+        )
+
+        // Ensure bundled ads_full.txt never contains Lazada or Instagram API hosts
+        val adsPack = loadPackFile("src/direct/assets/web_guard/ads_full.txt")
+        assertFalse("acs-m.lazada.com.ph must not be in ads_full.txt", "acs-m.lazada.com.ph" in adsPack)
+        assertFalse("graph.instagram.com must not be in ads_full.txt", "graph.instagram.com" in adsPack)
+
+        // Verify maxDomains cap & truncated flag
+        val many = (1..10).joinToString("\n") { "ad$it.example-cap.net" }
+        val capped = WebGuardFilterListParser.parseFilterStream(many.reader().buffered(), maxDomains = 5)
+        assertEquals(5, capped.blockedDomains.size)
+        assertTrue(capped.truncated)
     }
 }

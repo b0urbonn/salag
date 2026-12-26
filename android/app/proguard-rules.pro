@@ -7,14 +7,17 @@
 -keep class io.flutter.view.** { *; }
 -keep class io.flutter.** { *; }
 -keep class io.flutter.plugins.** { *; }
--keep class com.google.firebase.** { *; }
 -dontwarn io.flutter.embedding.**
--dontwarn com.google.firebase.**
 
-# Keep Guardia native classes (MainActivity, CallGuardService, GuardiaWebGuardVpnService, DeepfakeDetector, GuardiaLlmEngine, SMS/MMS)
--keep class ph.pixel6.hinto_muna.** { *; }
--keep class ph.pixel6.hinto_muna.GuardiaWebGuardVpnService { *; }
--keep class ph.pixel6.hinto_muna.GuardiaWebGuardVpnService$* { *; }
+# Keep Android manifest entry points only (no blanket wildcard on ph.pixel6.hinto_muna.**
+# so R8 can cleanly tree-shake Direct-only code paths out of playRelease DEX).
+-keep class ph.pixel6.hinto_muna.MainActivity { <init>(...); }
+-keep class ph.pixel6.hinto_muna.CallGuardService { <init>(...); }
+-keep class ph.pixel6.hinto_muna.GuardiaWebGuardVpnService { <init>(...); }
+-keep class ph.pixel6.hinto_muna.GuardiaCallScreeningService { <init>(...); }
+-keep class ph.pixel6.hinto_muna.SmsReceiver { <init>(...); }
+-keep class ph.pixel6.hinto_muna.MmsReceiver { <init>(...); }
+-keep class ph.pixel6.hinto_muna.HeadlessSmsSendService { <init>(...); }
 -keep class androidx.core.content.FileProvider { *; }
 
 # Keep LiteRT / LiteRT-LM / TensorFlow Lite & ML Kit JNI / reflection classes from R8 stripping

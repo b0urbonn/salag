@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../models/alert_models.dart';
 import '../models/call_block_models.dart';
 import '../models/scam_models.dart';
 import '../models/web_guard_models.dart';
@@ -70,6 +71,12 @@ class CallGuardUpdate {
     this.regionLabel = '',
     this.captureScope = '',
     this.previewImagePath,
+    this.detectionId,
+    this.detectionSnapshotPath,
+    this.replacedSnapshotPath,
+    this.isDetectionEvent = false,
+    this.sceneCut = false,
+    this.hasPersistedDetections = false,
     this.sessionEnded = false,
   });
 
@@ -91,12 +98,21 @@ class CallGuardUpdate {
   final String regionLabel;
   final String captureScope;
   final String? previewImagePath;
+  final String? detectionId;
+  final String? detectionSnapshotPath;
+  final String? replacedSnapshotPath;
+  final bool isDetectionEvent;
+  final bool sceneCut;
+  final bool hasPersistedDetections;
   final bool sessionEnded;
 
   factory CallGuardUpdate.fromMap(Map<Object?, Object?> map) {
     final ts = (map['timestamp'] as num?)?.toInt() ??
         DateTime.now().millisecondsSinceEpoch;
     final rawPreview = (map['previewImagePath'] as String?)?.trim();
+    final rawDetId = (map['detectionId'] as String?)?.trim();
+    final rawDetSnap = (map['detectionSnapshotPath'] as String?)?.trim();
+    final rawReplaced = (map['replacedSnapshotPath'] as String?)?.trim();
     return CallGuardUpdate(
       isRunning: map['isRunning'] == true,
       verdict: map['verdict'] as String? ?? 'idle',
@@ -116,6 +132,14 @@ class CallGuardUpdate {
       captureScope: (map['captureScope'] as String? ?? '').trim(),
       previewImagePath:
           (rawPreview == null || rawPreview.isEmpty) ? null : rawPreview,
+      detectionId: (rawDetId == null || rawDetId.isEmpty) ? null : rawDetId,
+      detectionSnapshotPath:
+          (rawDetSnap == null || rawDetSnap.isEmpty) ? null : rawDetSnap,
+      replacedSnapshotPath:
+          (rawReplaced == null || rawReplaced.isEmpty) ? null : rawReplaced,
+      isDetectionEvent: map['isDetectionEvent'] == true,
+      sceneCut: map['sceneCut'] == true,
+      hasPersistedDetections: map['hasPersistedDetections'] == true,
       sessionEnded: map['sessionEnded'] == true,
     );
   }
@@ -256,19 +280,29 @@ class LiveSmsAlert {
     required this.timestamp,
     required this.score,
     required this.level,
+    this.displaySender,
   });
 
   final String sender;
+  final String? displaySender;
   final String body;
   final DateTime timestamp;
   final int score;
   final String level;
 
+  String get effectiveSender =>
+      (displaySender != null && displaySender!.trim().isNotEmpty)
+          ? displaySender!.trim()
+          : sender;
+
   factory LiveSmsAlert.fromMap(Map<Object?, Object?> map) {
     final ts = (map['timestamp'] as num?)?.toInt() ??
         DateTime.now().millisecondsSinceEpoch;
+    final rawDisplay = (map['displaySender'] as String?)?.trim();
     return LiveSmsAlert(
       sender: (map['sender'] as String? ?? 'Unknown').trim(),
+      displaySender:
+          (rawDisplay == null || rawDisplay.isEmpty) ? null : rawDisplay,
       body: (map['body'] as String? ?? '').trim(),
       timestamp: DateTime.fromMillisecondsSinceEpoch(ts),
       score: (map['score'] as num?)?.toInt() ?? 0,
@@ -282,23 +316,33 @@ class NavIntentEvent {
   const NavIntentEvent({
     required this.type,
     this.address,
+    this.body,
+    this.sender,
   });
 
-  /// One of: `'open_call_guard'`, `'open_sms_thread'`.
+  /// One of: `'open_call_guard'`, `'open_sms_thread'`, `'inspect_sms_alert'`.
   final String type;
   final String? address;
+  final String? body;
+  final String? sender;
 
   bool get isOpenCallGuard => type == 'open_call_guard';
   bool get isOpenSmsThread =>
       type == 'open_sms_thread' &&
       address != null &&
       address!.trim().isNotEmpty;
+  bool get isInspectSmsAlert =>
+      type == 'inspect_sms_alert' && body != null && body!.trim().isNotEmpty;
 
   factory NavIntentEvent.fromMap(Map<Object?, Object?> map) {
     final rawAddr = (map['address'] as String?)?.trim();
+    final rawBody = (map['body'] as String?)?.trim();
+    final rawSender = (map['sender'] as String?)?.trim();
     return NavIntentEvent(
       type: (map['type'] as String? ?? '').trim(),
       address: (rawAddr == null || rawAddr.isEmpty) ? null : rawAddr,
+      body: (rawBody == null || rawBody.isEmpty) ? null : rawBody,
+      sender: (rawSender == null || rawSender.isEmpty) ? null : rawSender,
     );
   }
 }
@@ -570,6 +614,22 @@ class AndroidBridge {
       return const CallGuardStatus();
     } on PlatformException {
       return const CallGuardStatus();
+    }
+  }
+
+  /// Returns the Android Gradle product flavor (`"play"` or `"direct"`).
+  /// Defaults to `"play"` on non-Android hosts and in widget tests.
+  Future<String> getDistributionChannel() async {
+    if (_disposed) return 'play';
+    try {
+      final channel = await _methodChannel
+          .invokeMethod<String>('getDistributionChannel');
+      if (channel == 'direct') return 'direct';
+      return 'play';
+    } on MissingPluginException {
+      return 'play';
+    } on PlatformException {
+      return 'play';
     }
   }
 
@@ -1286,6 +1346,249 @@ class AndroidBridge {
               m.map((k, v) => MapEntry(k.toString(), v)),
             ),
           )
+          .toList(growable: false);
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  Future<CallLogPermissionStatus> getCallLogStatus() async {
+    if (_disposed) return const CallLogPermissionStatus();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('getCallLogStatus');
+      return CallLogPermissionStatus.fromMap(map);
+    } on MissingPluginException {
+      return const CallLogPermissionStatus();
+    } on PlatformException {
+      return const CallLogPermissionStatus();
+    }
+  }
+
+  Future<CallLogPermissionStatus> requestCallLogPermission() async {
+    if (_disposed) return const CallLogPermissionStatus();
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('requestCallLogPermission');
+      return CallLogPermissionStatus.fromMap(map);
+    } on MissingPluginException {
+      return const CallLogPermissionStatus();
+    } on PlatformException {
+      return const CallLogPermissionStatus();
+    }
+  }
+
+  Future<List<BlockedCallLogEntry>> loadDeviceCallLogs() async {
+    if (_disposed) return const [];
+    try {
+      final raw = await _methodChannel
+          .invokeMethod<List<Object?>>('loadDeviceCallLogs');
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(
+            (m) => BlockedCallLogEntry.fromJson(
+              m.map((k, v) => MapEntry(k.toString(), v)),
+            ),
+          )
+          .toList(growable: false);
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  Future<bool> moveTaskToBack() async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('moveTaskToBack');
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> llmResetConversation() async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('llmResetConversation');
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<({String body, String? sender})?> consumeInitialSmsAlertInspect() async {
+    if (_disposed) return null;
+    try {
+      final map = await _methodChannel
+          .invokeMethod<Map<Object?, Object?>>('consumeInitialSmsAlertInspect');
+      if (map == null) return null;
+      final body = (map['body'] as String? ?? '').trim();
+      if (body.isEmpty) return null;
+      final sender = (map['sender'] as String?)?.trim();
+      return (
+        body: body,
+        sender: (sender == null || sender.isEmpty) ? null : sender,
+      );
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<List<NativeSmsAlertRecord>> loadNativeSmsAlerts() async {
+    if (_disposed) return const [];
+    try {
+      final raw = await _methodChannel
+          .invokeMethod<List<Object?>>('loadNativeSmsAlerts');
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(NativeSmsAlertRecord.fromMap)
+          .where((e) => e.body.isNotEmpty)
+          .toList(growable: false);
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  Future<bool> clearNativeSmsAlerts() async {
+    if (_disposed) return false;
+    try {
+      final ok = await _methodChannel.invokeMethod<bool>('clearNativeSmsAlerts');
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<List<WebGuardFilterListInfo>> getWebGuardFilterLists() async {
+    if (_disposed) return const [];
+    try {
+      final raw = await _methodChannel
+          .invokeMethod<List<Object?>>('getWebGuardFilterLists');
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(WebGuardFilterListInfo.fromMap)
+          .where((e) => e.id.isNotEmpty)
+          .toList(growable: false);
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  Future<List<WebGuardFilterListInfo>> toggleWebGuardFilterList({
+    required String id,
+    required bool enabled,
+  }) async {
+    if (_disposed) return const [];
+    try {
+      final raw = await _methodChannel.invokeMethod<List<Object?>>(
+        'toggleWebGuardFilterList',
+        <String, Object?>{'id': id, 'enabled': enabled},
+      );
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(WebGuardFilterListInfo.fromMap)
+          .where((e) => e.id.isNotEmpty)
+          .toList(growable: false);
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  Future<WebGuardFilterListRefreshResult> refreshWebGuardFilterLists({
+    String? id,
+    int onlyIfStaleMs = 0,
+  }) async {
+    if (_disposed) return const WebGuardFilterListRefreshResult();
+    try {
+      final map = await _methodChannel.invokeMethod<Map<Object?, Object?>>(
+        'refreshWebGuardFilterLists',
+        <String, Object?>{
+          if (id != null && id.trim().isNotEmpty) 'id': id.trim(),
+          if (onlyIfStaleMs > 0) 'onlyIfStaleMs': onlyIfStaleMs,
+        },
+      );
+      return WebGuardFilterListRefreshResult.fromMap(map);
+    } on MissingPluginException {
+      return const WebGuardFilterListRefreshResult();
+    } on PlatformException {
+      return const WebGuardFilterListRefreshResult();
+    }
+  }
+
+  Future<({bool ok, String? error, List<WebGuardFilterListInfo> lists})>
+      addCustomWebGuardFilterList({
+    required String name,
+    required String url,
+  }) async {
+    if (_disposed) {
+      return (ok: false, error: 'Unavailable', lists: const <WebGuardFilterListInfo>[]);
+    }
+    try {
+      final map = await _methodChannel.invokeMethod<Map<Object?, Object?>>(
+        'addCustomWebGuardFilterList',
+        <String, Object?>{'name': name.trim(), 'url': url.trim()},
+      );
+      if (map == null) {
+        return (ok: false, error: 'Could not add list', lists: const <WebGuardFilterListInfo>[]);
+      }
+      final rawLists = map['lists'];
+      final parsed = <WebGuardFilterListInfo>[];
+      if (rawLists is List) {
+        for (final item in rawLists) {
+          if (item is Map<Object?, Object?>) {
+            final info = WebGuardFilterListInfo.fromMap(item);
+            if (info.id.isNotEmpty) parsed.add(info);
+          }
+        }
+      }
+      return (
+        ok: map['ok'] == true,
+        error: (map['error'] as String?)?.trim(),
+        lists: List<WebGuardFilterListInfo>.unmodifiable(parsed),
+      );
+    } on MissingPluginException {
+      return (ok: false, error: 'Unavailable', lists: const <WebGuardFilterListInfo>[]);
+    } on PlatformException {
+      return (ok: false, error: 'Could not add list', lists: const <WebGuardFilterListInfo>[]);
+    }
+  }
+
+  Future<List<WebGuardFilterListInfo>> removeCustomWebGuardFilterList(
+    String id,
+  ) async {
+    if (_disposed) return const [];
+    try {
+      final raw = await _methodChannel.invokeMethod<List<Object?>>(
+        'removeCustomWebGuardFilterList',
+        <String, Object?>{'id': id},
+      );
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map<Object?, Object?>>()
+          .map(WebGuardFilterListInfo.fromMap)
+          .where((e) => e.id.isNotEmpty)
           .toList(growable: false);
     } on MissingPluginException {
       return const [];

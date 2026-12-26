@@ -1,0 +1,338 @@
+[
+  {
+    "id": "repro_gambling_70_vs_40",
+    "text": "Claim now! Free 100 scatter bonus at jili777.com",
+    "expectedScore": 65,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_tagalog_dito_70_vs_20",
+    "text": "Claim now dito sa link: https://my-promo.com",
+    "expectedScore": 45,
+    "expectedLevel": "medium"
+  },
+  {
+    "id": "repro_bare_forms_gle_prize",
+    "text": "Congratulations! You won a grand prize. Claim now: forms.gle/abc123",
+    "expectedScore": 95,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_missing_space_period_otp",
+    "text": "Your GCash OTP is 123456.Do not share this code.",
+    "expectedScore": 0,
+    "expectedLevel": "low"
+  },
+  {
+    "id": "repro_missing_space_live_benign",
+    "text": "Nandito na ako sa bahay.Live na tayo mamaya.",
+    "expectedScore": 0,
+    "expectedLevel": "low"
+  },
+  {
+    "id": "repro_legit_bdo_otp_verify_login",
+    "text": "BDO: Your 6-digit OTP is 482910 to verify your login. Never share this code.",
+    "expectedScore": 0,
+    "expectedLevel": "low"
+  },
+  {
+    "id": "repro_legit_gcash_will_never_ask",
+    "text": "GCash will never ask you to share your OTP or MPIN with anyone.",
+    "expectedScore": 0,
+    "expectedLevel": "low"
+  },
+  {
+    "id": "repro_bdo_points_digital_tld",
+    "text": "BDO points expiring today! Redeem at bdo-points.digital",
+    "expectedScore": 100,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_punycode_no_dga_double_count",
+    "text": "https://xn--gcash-9xa.com",
+    "expectedScore": 55,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_new_number_hospital_emergency",
+    "text": "Ma, bagong number ko to nasira cp ko. Pahiram muna P4,000 sa GCash emergency lang nasa ospital ako",
+    "expectedScore": 60,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_hr_manager_benign",
+    "text": "Our HR manager called about your interview schedule tomorrow at 10am.",
+    "expectedScore": 0,
+    "expectedLevel": "low"
+  },
+  {
+    "id": "repro_safetravel_etravel_benign",
+    "text": "Check flight packing guides at https://safetravel.com",
+    "expectedScore": 0,
+    "expectedLevel": "low"
+  },
+  {
+    "id": "repro_calendar_year_domain_benign",
+    "text": "Event details at https://ph2026.com and https://win11.net",
+    "expectedScore": 0,
+    "expectedLevel": "low"
+  },
+  {
+    "id": "repro_lto_violation_compound",
+    "text": "LTO notice: settle unpaid traffic violation at ltoviolation.com",
+    "expectedScore": 90,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_nbi_clearance_compound",
+    "text": "Renew at nbiclearance.com now",
+    "expectedScore": 55,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_mmda_ticket_compound",
+    "text": "MMDA violation ticket notice: pay now at mmdaticket.com",
+    "expectedScore": 100,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_bare_bit_do_shortener",
+    "text": "Click bit.do/gcash99 to verify your GCash account now",
+    "expectedScore": 40,
+    "expectedLevel": "medium"
+  },
+  {
+    "id": "repro_bare_bl_ink_shortener",
+    "text": "Verify your BDO account at bl.ink/bdohelp",
+    "expectedScore": 40,
+    "expectedLevel": "medium"
+  },
+  {
+    "id": "repro_bare_telegram_dog_job",
+    "text": "Part-time online job earn P2,500 daily! Message us at telegram.dog/taskhr",
+    "expectedScore": 55,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_dga_contextual_no_double_count",
+    "text": "GCash bonus at h92hk2hek-verify.com",
+    "expectedScore": 50,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_globe_sim_deactivation_no_link",
+    "text": "Globe: Your SIM card will be deactivated today unless you settle now",
+    "expectedScore": 60,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_around_the_globe_benign",
+    "text": "Travel stories from around the globe are on our blog https://mytravelblog.com",
+    "expectedScore": 0,
+    "expectedLevel": "low"
+  },
+  {
+    "id": "repro_smart_sender_prefix_points",
+    "text": "Smart: Your reward points are expiring today! Redeem now at smart-redeem-ph.xyz",
+    "expectedScore": 100,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_maya_maya_tagalog_benign",
+    "text": "Maya-maya uuwi na ako, kain na tayo sa bahay.",
+    "expectedScore": 0,
+    "expectedLevel": "low"
+  },
+  {
+    "id": "repro_abused_free_host_no_brand_promo",
+    "text": "Claim your free gift at myshop.vercel.app",
+    "expectedScore": 20,
+    "expectedLevel": "medium"
+  },
+  {
+    "id": "repro_abused_free_host_with_gcash",
+    "text": "GCash account suspended! Verify now at gcash-help.vercel.app",
+    "expectedScore": 100,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_otp_request_taglish_pakibigay",
+    "text": "Sir pakibigay po ng 6-digit OTP code para maproseso ang refund mo.",
+    "expectedScore": 50,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_otp_request_verify_your_otp",
+    "text": "Please verify your OTP code immediately to unlock your Maya wallet.",
+    "expectedScore": 50,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_crypto_seed_phrase",
+    "text": "MetaMask security alert: restore your 12-word seed phrase to prevent unauthorized withdrawal",
+    "expectedScore": 50,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_malicious_apk_sideload",
+    "text": "Update your GCash app by downloading https://gcash-update.site/gcash.apk and allow unknown sources.",
+    "expectedScore": 100,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_remote_access_anydesk",
+    "text": "BDO fraud department: please install AnyDesk and send us the 9-digit address to cancel the unauthorized charge.",
+    "expectedScore": 50,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_at_symbol_authority_spoof_no_scheme",
+    "text": "Login now: gcash.com@evil-login.net/verify",
+    "expectedScore": 55,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_zero_width_evasion_gcash",
+    "text": "G​Cash account suspended! Verify now at https://my-site.com",
+    "expectedScore": 80,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_gambling_no_link_soft_25",
+    "text": "FREE 100 bonus! Unli scatter sa JILI Super Ace, instant cash-in via GCash! Register na!",
+    "expectedScore": 25,
+    "expectedLevel": "medium"
+  },
+  {
+    "id": "repro_gambling_telegram_offplatform_40",
+    "text": "JILIBET free 188 bonus! Register here via t.me/jilibetph",
+    "expectedScore": 65,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_gambling_pure_domain",
+    "text": "lucky777ph.com",
+    "expectedScore": 40,
+    "expectedLevel": "medium"
+  },
+  {
+    "id": "repro_dga_com_domain",
+    "text": "h92hk2hek.com",
+    "expectedScore": 35,
+    "expectedLevel": "medium"
+  },
+  {
+    "id": "repro_dga_zero_vowel_with_digits",
+    "text": "xkqzpr9.com",
+    "expectedScore": 35,
+    "expectedLevel": "medium"
+  },
+  {
+    "id": "repro_dga_consonant_cluster_6",
+    "text": "bstrdfgh.com",
+    "expectedScore": 35,
+    "expectedLevel": "medium"
+  },
+  {
+    "id": "repro_ola_no_link_apply_now",
+    "text": "Pre-approved cash loan up to P50,000! Zero collateral, valid ID lang! Apply now!",
+    "expectedScore": 35,
+    "expectedLevel": "medium"
+  },
+  {
+    "id": "repro_ola_phonebook_shaming",
+    "text": "HOY MAGBAYAD KA NG OVERDUE LOAN MO! I-post namin ang ID at selfie mo sa Facebook at itetext lahat ng contacts mo at ipapa-barangay ka!",
+    "expectedScore": 35,
+    "expectedLevel": "medium"
+  },
+  {
+    "id": "repro_wrong_send_peso_sign",
+    "text": "Hi po, na-wrong send po ako ng ₱3,500 sa GCash mo. Pakibalik na lang po sa ibang number ko.",
+    "expectedScore": 70,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_money_mule_paying_for_verified",
+    "text": "Paying P5,000 weekly for verified GCash account rental! Message t.me/rentgcashph",
+    "expectedScore": 60,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_prize_no_link_strong",
+    "text": "Congratulations! You won P50,000 in the grand raffle!",
+    "expectedScore": 30,
+    "expectedLevel": "medium"
+  },
+  {
+    "id": "repro_prize_loyalty_points_no_link",
+    "text": "Your loyalty points expiring today, claim P1,000 now!",
+    "expectedScore": 25,
+    "expectedLevel": "medium"
+  },
+  {
+    "id": "repro_easytrip_rfid_scam",
+    "text": "Easytrip Alert: Your RFID account will be deactivated today due to unpaid toll fee. Settle now at easytrip-rfid-pay.top",
+    "expectedScore": 100,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_dfa_passport_fee_scam",
+    "text": "DFA Passport notice: your passport appointment is on hold, pay renewal fee at dfa-slot.xyz",
+    "expectedScore": 90,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_social_apple_icloud_takedown",
+    "text": "Apple Support: Your Apple ID locked due to suspicious billing issue. Verify at appleid-unlock.xyz",
+    "expectedScore": 100,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_parcel_redelivery_fee",
+    "text": "PHLPost: Your parcel is held at warehouse due to incomplete address. Pay P35 redelivery fee at phlpost-track.shop",
+    "expectedScore": 85,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_job_daily_income_range",
+    "text": "Hiring work from home sideline! Earn P1,500-P4,000 daily!",
+    "expectedScore": 0,
+    "expectedLevel": "low"
+  },
+  {
+    "id": "repro_pig_butchering_wrong_number",
+    "text": "Sorry wrong number, maybe it is fate we met! Let us chat on WhatsApp wa.me/639170001111",
+    "expectedScore": 55,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_investment_2x_fast_payout",
+    "text": "Invest P1,000 balik P2,000 in 24 hours! Fast payout via GCash!",
+    "expectedScore": 60,
+    "expectedLevel": "high"
+  },
+  {
+    "id": "repro_shortener_no_context_soft_15",
+    "text": "Check this out bit.ly/notes123",
+    "expectedScore": 15,
+    "expectedLevel": "low"
+  },
+  {
+    "id": "repro_official_gcash_link_benign",
+    "text": "GCash reminder: visit https://www.gcash.com/help for official FAQs.",
+    "expectedScore": 0,
+    "expectedLevel": "low"
+  },
+  {
+    "id": "repro_benign_casual_filipino_sms",
+    "text": "Pre nandito na ako sa SM, san ka na? Kita tayo sa Jollibee.",
+    "expectedScore": 0,
+    "expectedLevel": "low"
+  },
+  {
+    "id": "repro_benign_youtube_short_link",
+    "text": "Watch this cooking video on youtu.be/dQw4w9WgXcQ",
+    "expectedScore": 0,
+    "expectedLevel": "low"
+  }
+]

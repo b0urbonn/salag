@@ -1,39 +1,36 @@
 Deflect scams before they land. Salagin ang scam bago mag-click, bago magbayad.
 
-Guardia (formerly Salag) is an offline-first Android Default SMS shield, Web Guard DNS URL shield, Phone Adware & Auto-Install Cleaner, conversational AI scam checker with Link X-Ray, Offline CallBlock v2, and live video-call deepfake guard. Zero Guardia servers, accounts, ads, or telemetry.
+Guardia (formerly Salag) is an offline-first Android Default SMS shield, Web Guard DNS URL shield, conversational AI scam checker with Link X-Ray, Offline CallBlock v2, Phone Adware Cleaner, and live video-call deepfake guard. Zero Guardia servers, accounts, ads, or telemetry.
 
-CORE FEATURES
+CORE FEATURES (FREE FOREVER)
 
 1. Protected Default SMS Inbox (Optional ROLE_SMS)
-Send, receive, search & manage SMS threads with offline scam alerts & IMSI-catcher warnings. Includes two-way texting, Select All Delete/Mark Read, 1-tap Copy OTP (hidden on scams), +63/09xx threads, local contact lookup & unread/scam filters. Optional — switching back stops SMS access immediately.
+Send, receive, search & manage SMS threads with 1:1 offline scam alerts, alert history & IMSI-catcher warnings. Includes two-way texting, Select All Delete/Mark Read, 1-tap Copy OTP (hidden on scams), +63/09xx threads, local contact lookup & unread/scam filters. Switching back stops SMS access immediately.
 
-2. Upgraded Web Guard (Local DNS-Only VpnService Shield)
+2. Web Guard (Local DNS-Only VpnService Shield)
 Block malicious, bloatware, or distracting domains on-device via local DNS VpnService sinkhole (10.111.222.2/32) with O(labels) lookup & 0.0.0.0/:: 60s fail-fast replies:
-- NEW OEM Auto-Installer & Bloatware Shield (141 roots: Digital Turbine, AppCloud/Aura, Palm Store/Aha Games/HiOS/XOS, Xiaomi MSA/Analytics, HeyTap, Vivo push)
-- NEW Pop-Up Adware & Malvertising Shield (219 roots: pop-unders, scam redirectors, fake-virus push spam, cryptojackers)
+- OEM Auto-Installer & Bloatware Shield (141 roots: Digital Turbine, AppCloud/Aura, Palm Store/HiOS/XOS, Xiaomi MSA, HeyTap, Vivo)
+- Pop-Up Adware & Malvertising Shield (219 roots: pop-unders, scam redirectors, fake-virus push spam, cryptojackers)
 - Gambling & Scatter Pack, Scam DGA/TLD Shield (110 official PH domains & payment gateways always exempt), Focus Pack, custom domains (*.domain) & Allowlist
-- NEW Quick Pause (5m/15m + notification Pause 10m/Resume), Live DNS & Private DNS Self-Test, vendor tags, 1-tap Allow in Log & 30s Focus Lock
+- Quick Pause (5m/15m + notification Pause 10m/Resume), Live DNS & Private DNS Self-Test, vendor tags, 1-tap Allow in Log & 30s Focus Lock
 - Zero remote VPN servers, traffic logging, uploaded history or AccessibilityService. Prominent disclosure before start + ongoing Stop notification.
 
-3. NEW — Phone Adware & Auto-Install Cleaner
-Clean OEM bloatware & pop-up spam via explicit <queries> only (zero QUERY_ALL_PACKAGES):
-- Detects ~44 known OEM auto-installers & system ad daemons with 1-tap App Info shortcuts
-- 3-step Pop-up (Display over other apps), Install unknown apps & Browser Notification Spam audit
-- Brand-tailored EN/Taglish guides (Xiaomi/Redmi/POCO, Tecno/Infinix/itel, Samsung, Oppo/Realme, Vivo, Generic) + optional no-root ADB commands
-
-4. Upgraded Conversational AI, Scam Check & Link X-Ray (Rules v2.1.0)
-Paste or share SMS, chats, links, or screenshots for natural intent-aware replies (auto Taglish/EN mirroring, no robotic follow-up templates, live streaming), Full Breakdown (Link X-Ray/Warning Cards) & 1-tap Report Scam (CICC 1326, NTC 1682, redacted summary).
+3. Scam Check Sidebar, Conversational AI & Link X-Ray (Rules v2.1.0)
+Paste or share SMS, chats, links, or screenshots for natural intent-aware replies (auto Taglish/EN mirroring, saved chat sidebar, live streaming), Full Breakdown (Link X-Ray/Warning Cards) & 1-tap Report Scam (CICC 1326, NTC 1682, redacted summary).
 Rules v2.1.0 packs 24 rules, 110 official domains & 75 brands (gambling/scatter, DGA domains, RFID/eTravel smishing, OLA harassment, AFASA RA 12010 wrong-send, .apk lures, AnyDesk & crypto drainers).
-3 AI modes: Offline Rules (default, zero network), On-Device LiteRT-LM brains from Hugging Face (Qwen 2.5 1.5B, Gemma 3 1B, Gemma 4 E2B/E4B Vision), or opt-in BYOK Cloud Gemini. Every generative reply includes Flag AI feedback.
+3 AI modes: Offline Rules (default, zero network), On-Device LiteRT-LM brains from Hugging Face (Qwen 2.5, Gemma 3/4 Vision), or opt-in BYOK Cloud Gemini. Generative replies include Flag AI feedback.
 
-5. Live Deepfake Guard, Offline CallBlock v2 & PH Safety Kit
-- Deepfake Guard: Inspect Messenger, WhatsApp, Viber, or Zoom calls via MediaProjection, ML Kit Face Detection & local LiteRT FP16. Frames stay in-memory — never recorded or uploaded.
+4. Live Deepfake Guard, Offline CallBlock v2 & PH Safety Kit
+- Deepfake Guard: Inspect Messenger, WhatsApp, Viber, or Zoom calls via MediaProjection, ML Kit Face Detection & local LiteRT FP16 (10 free scans/day). Frames stay in-memory — never recorded or uploaded.
 - CallBlock v2 (ROLE_CALL_SCREENING, Android 10+): Screen spam in <1 ms via Blocklist, wildcards (0917555*, +855*), Approved override, Scam Country Codes & PH lookup. Zero READ_CALL_LOG.
-- 10 PH Rescue checklists, 20 Playbooks, 7 Golden Rules, 43 Official PH Institutions, 34 Spotter drills, Zero-PII Warning Cards, Big-Text (Aa+) & 4 Carbon themes.
+- 10 PH Rescue checklists, 20 Playbooks, 7 Golden Rules, 43 Official PH Institutions, 34 Spotter drills, Alerts bell, Zero-PII Warning Cards, Big-Text (Aa+) & 4 Carbon themes.
+
+OPTIONAL GUARDIA LIFETIME (ONE-TIME IN-APP PURCHASE, NO SUBSCRIPTION)
+Unlock once via Google Play Billing (Settings -> Guardia Lifetime): unlimited Deepfake Call Guard, On-Device AI brain downloads, Phone Adware & Auto-Install Cleaner (~44 OEM auto-installers via explicit <queries>, 3-step audit & brand guides — zero QUERY_ALL_PACKAGES), and extended history (1,000 scans & 500 call records). Restore anytime.
 
 PRIVACY & HONEST LIMITS
 - Core protection runs locally — zero Guardia servers, accounts, ads, or cloud backups.
-- INTERNET is strictly for optional Hugging Face downloads or opt-in BYOK Cloud Gemini.
+- INTERNET is strictly for Google Play Billing, optional Hugging Face downloads, or opt-in BYOK Cloud Gemini.
 - Second opinion only — verify OTPs/payments in official apps.
 
 Privacy: https://salag.vercel.app/privacy

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../core/models/scam_models.dart';
 import '../core/platform/android_bridge.dart';
+import '../core/pro/pro_entitlement.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/face_region_overlay.dart';
 import '../widgets/pixel_icon.dart';
@@ -14,6 +15,7 @@ import '../widgets/guardia_ui_kit.dart';
 import '../widgets/segmented_risk_meter.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/surface_card.dart';
+import 'pro_paywall_screen.dart';
 
 /// Dedicated on-device Video Call Deepfake Guard screen.
 ///
@@ -172,9 +174,21 @@ class _CallGuardScreenState extends State<CallGuardScreen>
         _syncOrbAnimation();
         widget.onRunningStateChanged?.call(false);
       } else {
+        final pro = ProEntitlement.instance;
+        if (!pro.isPro) {
+          await pro.ensureInitialized();
+          if (!mounted) return;
+        }
+        if (!pro.canUseDeepfake &&
+            !await showProPaywall(context, isTaglish: _isTaglish)) {
+          if (mounted) setState(() => _isTogglingGuard = false);
+          return;
+        }
+        if (!mounted) return;
         final started = await widget.androidBridge.startCallGuard();
         if (!mounted) return;
         if (started) {
+          unawaited(pro.recordDeepfakeUse());
           setState(() {
             _status = CallGuardStatus(
               isRunning: true,
@@ -207,6 +221,16 @@ class _CallGuardScreenState extends State<CallGuardScreen>
 
   Future<void> _handlePickAndScanImage() async {
     if (_isScanningImage) return;
+    final pro = ProEntitlement.instance;
+    if (!pro.isPro) {
+      await pro.ensureInitialized();
+      if (!mounted) return;
+    }
+    if (!pro.canUseDeepfake &&
+        !await showProPaywall(context, isTaglish: _isTaglish)) {
+      return;
+    }
+    if (!mounted) return;
     if (widget.settings.hapticsEnabled) {
       HapticFeedback.lightImpact();
     }
@@ -222,6 +246,7 @@ class _CallGuardScreenState extends State<CallGuardScreen>
         );
         return;
       }
+      unawaited(pro.recordDeepfakeUse());
       setState(() {
         _latestUpdate = result;
         _isOneShotResult = !_isRunning;
@@ -804,8 +829,6 @@ class _IdleCenterpieceHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final Color linkColor =
-        palette.isDark ? palette.brandLight : palette.brand;
     final double orbDiameter =
         (188.0 * textScale.clamp(1.0, 1.16)).roundToDouble();
 
@@ -908,76 +931,132 @@ class _IdleCenterpieceHero extends StatelessWidget {
                         color: palette.inkSoft,
                       ),
                     ),
-                    const SizedBox(height: 13),
-                    Wrap(
-                      spacing: 16,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        SpringButton(
-                          onPressed:
-                              isScanningImage ? null : onPickAndScanImage,
-                          enabled: !isScanningImage,
-                          haptic: hapticsEnabled,
-                          borderRadius: AppRadius.borderSm,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
+                    ListenableBuilder(
+                      listenable: ProEntitlement.instance,
+                      builder: (context, _) {
+                        final pro = ProEntitlement.instance;
+                        if (pro.isPro) return const SizedBox.shrink();
+                        final cap = ProEntitlement.deepfakeDailyCapFree;
+                        final remaining = pro.deepfakeRemainingToday;
+                        final exhausted = remaining <= 0;
+                        final accent =
+                            exhausted ? palette.riskHigh : palette.brand;
+                        final accentTint =
+                            exhausted ? palette.riskHighTint : palette.brandTint;
+                        final isLargeText =
+                            MediaQuery.textScalerOf(context).scale(14) >= 20;
+                        final unlockBtn = SecondaryButton(
+                          label: 'Unlock',
+                          leadingIcon: 'sparkles',
+                          minHeight: 36,
+                          fullWidth: isLargeText,
+                          onPressed: () => unawaited(showProPaywall(
+                            context,
+                            isTaglish: isTaglish,
+                          )),
+                        );
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: SurfaceCard(
+                            radius: AppRadius.md,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                PixelIcon(
-                                  'camera',
-                                  size: 15,
-                                  color: linkColor,
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    isScanningImage
-                                        ? (isTaglish
-                                            ? 'Sinusuri ang larawan...'
-                                            : 'Scanning photo...')
-                                        : (isTaglish
-                                            ? 'I-scan ang Screenshot'
-                                            : 'Scan a Screenshot'),
-                                    style: AppTypography.label.copyWith(
-                                      fontSize: 14.5,
-                                      color: linkColor,
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 32,
+                                      height: 32,
+                                      decoration: BoxDecoration(
+                                        color: accentTint,
+                                        borderRadius: BorderRadius.circular(9),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: PixelIcon(
+                                        'sparkles',
+                                        size: 16,
+                                        color: accent,
+                                      ),
                                     ),
-                                  ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            exhausted
+                                                ? (isTaglish
+                                                    ? 'Naubos na ang $cap libreng scan ngayong araw'
+                                                    : 'Today\'s $cap free scans are used up')
+                                                : (isTaglish
+                                                    ? '$remaining/$cap libreng scan na lang ngayon'
+                                                    : '$remaining of $cap free scans left today'),
+                                            style: AppTypography.label.copyWith(
+                                              fontSize: 13.5,
+                                              color: palette.ink,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 1),
+                                          Text(
+                                            isTaglish
+                                                ? 'Lifetime = unlimited'
+                                                : 'Lifetime = unlimited scans',
+                                            style: AppTypography.meta.copyWith(
+                                              fontSize: 11.5,
+                                              color: palette.muted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (!isLargeText) ...[
+                                      const SizedBox(width: 8),
+                                      unlockBtn,
+                                    ],
+                                  ],
                                 ),
+                                if (isLargeText) ...[
+                                  const SizedBox(height: 10),
+                                  unlockBtn,
+                                ],
                               ],
                             ),
                           ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 13),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SecondaryButton(
+                            label: isScanningImage
+                                ? (isTaglish
+                                    ? 'Sinusuri...'
+                                    : 'Scanning...')
+                                : (isTaglish
+                                    ? 'I-scan ang Screenshot'
+                                    : 'Scan a Screenshot'),
+                            leadingIcon: 'camera',
+                            minHeight: 46,
+                            onPressed:
+                                isScanningImage ? null : onPickAndScanImage,
+                          ),
                         ),
-                        SpringButton(
-                          onPressed: onTapCallerTests,
-                          haptic: hapticsEnabled,
-                          borderRadius: AppRadius.borderSm,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                PixelIcon(
-                                  'list-checks',
-                                  size: 15,
-                                  color: palette.muted,
-                                ),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                  child: Text(
-                                    isTaglish
-                                        ? 'Live test sa kausap ($checkedChallengeCount/4)'
-                                        : 'Live caller tests ($checkedChallengeCount/4)',
-                                    style: AppTypography.label.copyWith(
-                                      fontSize: 13.5,
-                                      color: palette.inkSoft,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: SecondaryButton(
+                            label: isTaglish
+                                ? 'Caller Tests ($checkedChallengeCount/4)'
+                                : 'Caller Tests ($checkedChallengeCount/4)',
+                            leadingIcon: 'list-checks',
+                            minHeight: 46,
+                            onPressed: onTapCallerTests,
                           ),
                         ),
                       ],

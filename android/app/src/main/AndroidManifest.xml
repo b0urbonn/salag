@@ -1,8 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Offline-first protection & optional Default SMS App permissions.
          Core SMS, link, and video-call deepfake scanning run 100% offline.
-         INTERNET is used ONLY when the user explicitly downloads an on-device
-         LiteRT-LM brain or opts into Cloud AI (Gemini) with their own API key. -->
+         INTERNET is used ONLY for optional user-initiated on-device LiteRT-LM
+         brain downloads, optional BYOK Cloud AI (Gemini), and Google Play Billing
+         for the optional Guardia Lifetime one-time unlock. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.READ_SMS" />

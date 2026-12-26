@@ -131,7 +131,12 @@ class DeepfakeDetector(context: Context) : Closeable {
             .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_NONE)
             .setMinFaceSize(0.08f)
             .build()
-        faceDetector = FaceDetection.getClient(faceOptions)
+        faceDetector = try {
+            FaceDetection.getClient(faceOptions)
+        } catch (t: Throwable) {
+            runCatching { interpreter.close() }
+            throw t
+        }
     }
 
     private fun loadModelBuffer(context: Context): MappedByteBuffer {
@@ -180,6 +185,7 @@ class DeepfakeDetector(context: Context) : Closeable {
             )
 
             // Detect scene cuts against the most recent frame in the rolling buffer
+            var sceneCutDetected = false
             if (framesInBuffer > 0) {
                 val prevOffset = (CLIP_LEN - 1) * FRAME_FLOATS
                 var diffSum = 0.0
@@ -192,6 +198,7 @@ class DeepfakeDetector(context: Context) : Closeable {
                 }
                 val mad = diffSum / maxOf(1, count)
                 if (mad > SCENE_CUT_MAD_THRESHOLD) {
+                    sceneCutDetected = true
                     framesInBuffer = 0
                     emaProbs[0] = 1f
                     emaProbs[1] = 0f
@@ -255,7 +262,8 @@ class DeepfakeDetector(context: Context) : Closeable {
                 extraction = extraction,
                 captureScope = captureScope,
                 latencyMs = latencyMs,
-                framesCount = framesAnalyzed
+                framesCount = framesAnalyzed,
+                sceneCut = sceneCutDetected
             )
         }
     }
@@ -530,7 +538,8 @@ class DeepfakeDetector(context: Context) : Closeable {
         extraction: FrameExtraction,
         captureScope: String,
         latencyMs: Int,
-        framesCount: Int
+        framesCount: Int,
+        sceneCut: Boolean = false
     ): Map<String, Any?> {
         val realProb = probs[0]
         val aiVideoProb = probs[1]
@@ -574,6 +583,7 @@ class DeepfakeDetector(context: Context) : Closeable {
             "imageHeight" to extraction.imageHeight,
             "regionLabel" to regionLabel,
             "captureScope" to captureScope,
+            "sceneCut" to sceneCut,
             "sessionEnded" to false
         )
     }

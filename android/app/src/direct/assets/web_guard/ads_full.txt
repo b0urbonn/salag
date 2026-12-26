@@ -3236,6 +3236,7 @@ ad.bannerhost.ru
 ad.batanga.com
 ad.batanga.net
 ad.beritasatumedia.com
+ad.bigo.sg
 ad.bizo.com
 ad.bondage.com
 ad.bubblestat.com
@@ -3358,6 +3359,7 @@ ad.mastermedia.ru
 ad.media-servers.net
 ad.mediaplex.com
 ad.mediastorm.hu
+ad.mgid.com
 ad.missena.io
 ad.mobadme.jp
 ad.mobiuspace.net
@@ -4351,6 +4353,8 @@ ads-adaptv-b.vidible.tv
 ads-adaptv.vidible.tv
 ads-admin.hubs.vn
 ads-api.playfun.vn
+ads-api.tiktok.com
+ads-api.twitter.com
 ads-b.vidible.tv
 ads-bi.zenkube.com
 ads-bilek.com
@@ -4378,6 +4382,7 @@ ads-router-noneu.truecaller.com
 ads-sdk.avidly.com
 ads-sdk.upltv.com
 ads-servebom-com.cdn.ampproject.org
+ads-sg.tiktok.com
 ads-stage-adaptv.vidible.tv
 ads-static.phonepe.com
 ads-stats.com
@@ -4718,6 +4723,7 @@ ads.exactdrive.com
 ads.exactseek.com
 ads.examiner.net
 ads.expekt.com
+ads.facebook.com
 ads.fairfax.com.au
 ads.fastcomgroup.it
 ads.fayettevillenc.com
@@ -4783,10 +4789,12 @@ ads.gofuckyourself.com
 ads.gold
 ads.golfweek.com
 ads.goodreads.com
+ads.google.com
 ads.gorillanation.com
 ads.gosu.vn
 ads.goyk.com
 ads.gplusmedia.com
+ads.grab.com
 ads.gradfinder.com
 ads.granadamedia.com
 ads.gravytrainproductions.com
@@ -4858,7 +4866,9 @@ ads.inetinteractive.com
 ads.infi.net
 ads.infomediainc.com
 ads.injersey.com
+ads.inmobi.com
 ads.instabid.tech
+ads.instagram.com
 ads.intellicast.com
 ads.intentiq.com
 ads.internic.co.il
@@ -4905,9 +4915,11 @@ ads.kyalon.net
 ads.lamchame.vn
 ads.lanistaads.com
 ads.laodongnghean.vn
+ads.lazada.com.ph
 ads.leovegas.com
 ads.lesbianpersonals.com
 ads.liberte.pl
+ads.linkedin.com
 ads.linktracking.net
 ads.linuxjournal.com
 ads.listingware.com
@@ -4969,6 +4981,7 @@ ads.mobilebet.com
 ads.mobilemarketer.com
 ads.mobring.co
 ads.mofos.com
+ads.moloco.com
 ads.momagic.com
 ads.mondogames.com
 ads.monetize-me.com
@@ -5178,6 +5191,7 @@ ads.sfomedia.com
 ads.sfusion.com
 ads.shiftdelete.net
 ads.shizmoo.com
+ads.shopee.ph
 ads.shopstyle.com
 ads.shovtvnet.com
 ads.showtvnet.com
@@ -5257,6 +5271,7 @@ ads.thitruongtaichinhtiente.vn
 ads.thrillsaffiliates.com
 ads.thvli.vn
 ads.tiki.vn
+ads.tiktok.com
 ads.timesunion.com
 ads.tiscali.it
 ads.tmcs.net
@@ -5392,6 +5407,7 @@ ads.yimg.com
 ads.yimg.com.edgesuite.net
 ads.yldmgrimg.net
 ads.ynot.com
+ads.youtube.com
 ads.zalo.me
 ads.zaloapp.com
 ads.zamunda.se
@@ -5749,6 +5765,7 @@ adselect.nuggad.net
 adsellerator.g2afse.com
 adsend.de
 adsense.codev.wixapps.net
+adsense.google.com
 adsensecustomsearchads.com
 adserv-fra1.snigelweb.com
 adserv-nyc1.snigelweb.com
@@ -6072,6 +6089,7 @@ adservice.google.co.vi
 adservice.google.co.za
 adservice.google.co.zm
 adservice.google.co.zw
+adservice.google.com
 adservice.google.com.af
 adservice.google.com.ag
 adservice.google.com.ai
@@ -6463,6 +6481,7 @@ adtraction.com
 adtrade.net
 adtrader.com
 adtradradservices.com
+adtrafficquality.google
 adtrafico.g2afse.com
 adtrak.net
 adtrk1.com
@@ -8569,6 +8588,7 @@ amynx.com
 amzview.13-68-191-14.cpanel.site
 an-donut.com
 an.dongphim.net
+an.facebook.com
 an.mlb.com
 an.secure.tacoda.net
 an.tacoda.net
@@ -8902,6 +8922,7 @@ analytics.theknot.com
 analytics.thenest.com
 analytics.thevideo.me
 analytics.tiki.vn
+analytics.tiktok.com
 analytics.tnt-tv.de
 analytics.tnt-tv.pl
 analytics.tnt.africa
@@ -8915,6 +8936,7 @@ analytics.tresensa.com
 analytics.trovit.com
 analytics.trutv.com
 analytics.turnertv.com
+analytics.twitter.com
 analytics.ubs.com
 analytics.underarmour.com
 analytics.ungdungtructuyen.vn
@@ -9343,6 +9365,7 @@ api.bee7.com
 api.beeswax.com
 api.bigmobileads.com
 api.bignox.com
+api.bigo.sg
 api.bitmango.com
 api.bluecore.com
 api.boclinkads.com
@@ -9938,6 +9961,7 @@ appmontize.gotrackier.com
 appmpire.go2affise.com
 appnapp.g2afse.com
 appnerve.g2afse.com
+appnext-a.akamaihd.net
 appnext.hs.llnwd.net
 appnexus.com
 appnexus.net
@@ -13441,6 +13465,7 @@ browser-http-intake.logs.datadoghq.eu
 browser-intake-datadoghq.com
 browser-tools.systems
 browser-update.7fyfyt3a9l.top
+browser.events.data.microsoft.com
 browseraccelerator.com
 browsergames2018.com
 browsergames2019.com
@@ -13727,6 +13752,7 @@ bus-offer.com
 buschen.oewabox.at
 bushaemcrank.digital
 bushelflavorsome.com
+business-api.tiktok.com
 business.blueverify.workers.dev
 businessandfinance.us
 businessbells.com
@@ -17258,6 +17284,7 @@ coniuusbec.casa
 connatix.com
 connect-testing.urbanairship.com
 connect.auditude.com
+connect.facebook.net
 connect.scroll.com
 connect.urbanairship.com
 connect5364.com
@@ -18563,6 +18590,7 @@ d3a49daa.webengage.co
 d3a4a88c.webengage.co
 d3a4a93d.webengage.co
 d3a4ac3a.webengage.co
+d3al52d8cojds7.cloudfront.net
 d3db-f788-b182-4a02.reporo.net
 d3fd89.r.axf8.net
 d45-e.tlnk.io
@@ -18977,6 +19005,7 @@ digitalarts-uk.intellitxt.com
 digitalcorner.sa.intellitxt.com
 digitalfuture.g2afse.com
 digitalmarketing.go2affise.com
+digitalturbine.com
 digitalworldexpo.ojrq.net
 digitru.st
 digivinta137.club
@@ -19090,6 +19119,7 @@ doubleclick3.xyz
 doubleclick5.xyz
 doubleclick6.xyz
 doublepimp.com
+doubleverify.com
 doubtfulrainstorm.com
 douglas01.webtrekk.net
 down2.9apps.com
@@ -19402,6 +19432,8 @@ entrypoint.search.yahooapis.jp
 envivas01.webtrekk.net
 eo3-6.tlnk.io
 eoredi.com
+ep1.adtrafficquality.google
+ep2.adtrafficquality.google
 ep3.performfeeds.com
 epetworld01.webtrekk.net
 ephotozine-uk.intellitxt.com
@@ -19909,6 +19941,7 @@ fullstory.com
 fultonandroarktracksdk.optimove.net
 functionalclam.com
 functionpoint.evergage.com
+fundingchoicesmessages.google.com
 funjet.evyy.net
 funneltrack.zestmoney.in
 funnymp4.net
@@ -20584,6 +20617,7 @@ i1.dl-ad.com
 i1.news-subscribe.com
 i1.onthe.io
 i1.services.social.microsoft.com.nsatc.net
+i18n-pglstatp.com
 i18nmmstat.ucweb.com
 i2.onthe.io
 i2tbouv3zp.kameleoon.eu
@@ -20762,6 +20796,7 @@ imageshk.veinteractive.com
 imagesuk.veinteractive.com
 imagesusa.veinteractive.com
 imali.g2afse.com
+imasdk.googleapis.com
 imces.inmobi.com
 imces.vip.dfw1.inmobi.com
 imces.vip.lhr1.inmobi.com
@@ -20920,9 +20955,12 @@ inlet1.dsp.world
 inline.dev.vidible.tv
 inline.stage.vidible.tv
 inline.vidible.tv
+inmobi.com
 inmobicdn.net
 inmotion-hosting.evyy.net
 inner-active.mobi
+innity.com
+innity.net
 innocentwax.com
 innovid.com
 innumerablecaw.com
@@ -21010,6 +21048,7 @@ inyour.atlassolutions.com
 io-beauty.ojrq.net
 io.narrative.io
 ioredi.com
+iot-logser.coloros.com
 iot.umeng.com
 iowa80.evergage.com
 ipd.videoplaza.tv
@@ -21033,6 +21072,7 @@ ir-ing.clicktale.net
 iridize993pf.pw
 irismedia.g2afse.com
 ironsbidder.com
+ironsrc.com
 irqs.ioam.de
 irubao01.webtrekk.net
 is-tracking-pixel-api-prod.appspot.com
@@ -21538,9 +21578,11 @@ locketamoral.com
 lockoutservices.g2afse.com
 loetschberger01.webtrekk.net
 log-abroad.avlyun.sec.miui.com
+log-boot.tiktokv.com
 log-live.direct.ly
 log-rts24-iad01.devices.nest.com
 log-tb.sgsnssdk.com
+log-va.tiktokv.com
 log.aimtell.com
 log.apk.v-mate.mobi
 log.avlyun.sec.intl.miui.com
@@ -22049,7 +22091,9 @@ metrics.cloudflarebolt.com
 metrics.element14.com
 metrics.fitanalytics.com
 metrics.gfycat.com
+metrics.icloud.com
 metrics.makemytrip.com
+metrics.mzstatic.com
 metrics.redgifs.com
 metrics.spbtv.com
 metrics.vizury.com
@@ -22065,6 +22109,7 @@ mfpa-omsk.mirtesen.ru
 mg.stage.vidible.tv
 mgemi.btttag.com
 mgepodownload.mediatek.com
+mgid.com
 mhs.mirtesen.ru
 mi.news-subscribe.com
 michaelstars.ojrq.net
@@ -22201,6 +22246,7 @@ mojofarm.mediaplex.com
 mojotest.la.mediaplex.com
 mojoworks.mediaplex.com
 mojoworks.snv.mediaplex.com
+moloco.com
 momagic.go2affise.com
 momox01.webtrekk.net
 mon.01l.xyz
@@ -23169,6 +23215,7 @@ pad.mymovies.it
 pad.umeng.com
 paetsch01.webtrekk.net
 page-events-ustats.udemy.com
+pagead2.googlesyndication.com
 pagecompare.clickability.com
 pagefair.com
 pagelines.ojrq.net
@@ -23190,6 +23237,8 @@ panelapihk.veinteractive.com
 panelapiusa.veinteractive.com
 panelsave.com
 pangle-global.com
+pangle-global.io
+pangle.io
 pangleglobal.com
 pangora01.webtrekk.net
 papersmart01.webtrekk.net
@@ -23197,6 +23246,7 @@ parameter.lionmobi.com
 parexel.evergage.com
 paribus.evyy.net
 partner.api.catalina.com
+partner.googleadservices.com
 partner.shareaholic.com
 partnerads.ysm.yahoo.com
 partnerportal.act-on.com
@@ -23316,6 +23366,7 @@ pixel.bild.de
 pixel.condenastdigital.com
 pixel.digitalkites.com
 pixel.exelator.com
+pixel.facebook.com
 pixel.hecherthepar.pro
 pixel.keywee.co
 pixel.mtrcs.samba.tv
@@ -24022,6 +24073,7 @@ pwoem.cnzz.com
 px-conf.perimeterx.net
 px-eu.dynamicyield.com
 px-intl.ucweb.com
+px.ads.linkedin.com
 px.dynamicyield.com
 px.engagio.com
 px.gfycat.com
@@ -24327,6 +24379,7 @@ resultadosdigitais.evergage.com
 results.deployads.com
 ret.solocpm.com
 retarget.smi2.net
+revcontent.com
 reveal.apxy.io
 reveal.clearbit.com
 revealedsolid.com
@@ -24835,6 +24888,7 @@ sbfunapi.cc
 sbscribeme.com
 sbux-dl.urbanairship.com
 sc-analytics.appspot.com
+sc-static.net
 sc.iasds01.com
 sc.smardroid.com
 sc.tynt.com
@@ -24894,6 +24948,7 @@ sdk.appbrain.com
 sdk.appsflyer.tk
 sdk.apptimize.com
 sdk.beeketing.com
+sdk.bigossp.com
 sdk.eqmob.com
 sdk.fiksu.com
 sdk.ironbeast.io
@@ -25404,6 +25459,7 @@ smtrack.go2affise.com
 sn-mknodepub.marketo.com
 sn5wcs89.science
 snakesort.com
+snap.licdn.com
 snapfish.evyy.net
 snapservice.webengage.com
 sneaklevel.com
@@ -26136,6 +26192,7 @@ telemetry.appex.bing.net
 telemetry.dailymotion.com
 telemetry.dropbox.com
 telemetry.layer.com
+telemetry.microsoft.com
 telemetry.microsoft.com.nsatc.net
 telemetry.sdk.inmobi.com
 telemetry.swe.quicinc.com
@@ -26328,6 +26385,7 @@ tp7.clicktale.net
 tp8.clicktale.net
 tp9.clicktale.net
 tpb.clicktale.net
+tpc.googlesyndication.com
 tpl-065.aflemy.com
 tps10241.doubleverify.com
 tpt.dotomi.com
@@ -26343,6 +26401,7 @@ tr.gingersoftware.com
 tr.junaroad.com
 tr.pubnative.net
 tr.revstripe.com
+tr.snapchat.com
 tra.rnznavoweriber.bid
 trace.bingoholiday.xyz
 trace.mtlab.meitu.com
@@ -26482,6 +26541,7 @@ tracking.prmtracking.com
 tracking.rummyvilla.com
 tracking.salesleaf.com
 tracking.sharechat.com
+tracking.shopee.ph
 tracking.skyword.com
 tracking.sokrati.com
 tracking.vcommission.com
@@ -27122,6 +27182,7 @@ voprosotvet.mirtesen.ru
 vor-v-zakone09.mirtesen.ru
 vortex-bn2.metron.live.com.nsatc.net
 vortex-cy2.metron.live.com.nsatc.net
+vortex.data.microsoft.com
 vox.urbanairship.com
 voxhq.urbanairship.com
 voylla.qgr.ph
@@ -27528,6 +27589,7 @@ www.gdbhmiyly.com
 www.getsocial.io
 www.google-analytics.com.domain.name
 www.google-analytics.com.prx.proxywebsite.co.uk
+www.googleadservices.com
 www.gopamdzgpdrwe.bid
 www.gxqrjjcsyh.com
 www.gxwjkbxubfjd.com

@@ -107,7 +107,41 @@ class CallRuleNumber {
   }
 }
 
-/// A locally recorded call screened/blocked by Guardia Call Screening.
+/// Native permission & edition capability status for reading Android's system
+/// Call Log (`READ_CALL_LOG` on Direct APK edition + optional `READ_CONTACTS`).
+@immutable
+class CallLogPermissionStatus {
+  const CallLogPermissionStatus({
+    this.supported = false,
+    this.hasPermission = false,
+    this.hasContactsPermission = false,
+  });
+
+  final bool supported;
+  final bool hasPermission;
+  final bool hasContactsPermission;
+
+  factory CallLogPermissionStatus.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const CallLogPermissionStatus();
+    return CallLogPermissionStatus(
+      supported: map['supported'] == true,
+      hasPermission: map['hasPermission'] == true,
+      hasContactsPermission: map['hasContactsPermission'] == true,
+    );
+  }
+}
+
+const Set<String> _kValidCallLogTypes = {
+  'incoming',
+  'outgoing',
+  'missed',
+  'rejected',
+  'blocked',
+  'voicemail',
+};
+
+/// A locally recorded call screened/blocked by Guardia Call Screening or read
+/// from Android's system Call Log (Direct edition).
 @immutable
 class BlockedCallLogEntry {
   const BlockedCallLogEntry({
@@ -116,7 +150,11 @@ class BlockedCallLogEntry {
     required this.reason,
     required this.timestamp,
     this.wasBlocked = true,
-  });
+    this.contactName,
+    String? callType,
+    this.durationSeconds = 0,
+    this.source = 'call_screening',
+  }) : callType = callType ?? (wasBlocked ? 'blocked' : 'incoming');
 
   final String id;
   final String number;
@@ -124,32 +162,245 @@ class BlockedCallLogEntry {
   final DateTime timestamp;
   final bool wasBlocked;
 
+  /// Optional local contact display name resolved offline via ContactsContract.
+  final String? contactName;
+
+  /// One of: `'incoming'`, `'outgoing'`, `'missed'`, `'rejected'`,
+  /// `'blocked'`, or `'voicemail'`.
+  final String callType;
+
+  /// Call duration in seconds (`0` for blocked/missed/screened calls).
+  final int durationSeconds;
+
+  /// Origin of this entry: `'device_call_log'` or `'call_screening'`.
+  final String source;
+
+  bool get isDeviceCallLog => source == 'device_call_log';
+  bool get isCallScreening => source == 'call_screening';
+
+  String get displayTitle =>
+      (contactName != null && contactName!.trim().isNotEmpty)
+          ? contactName!.trim()
+          : number;
+
+  BlockedCallLogEntry copyWith({
+    String? id,
+    String? number,
+    String? reason,
+    DateTime? timestamp,
+    bool? wasBlocked,
+    String? contactName,
+    String? callType,
+    int? durationSeconds,
+    String? source,
+  }) {
+    final nextBlocked = wasBlocked ?? this.wasBlocked;
+    return BlockedCallLogEntry(
+      id: id ?? this.id,
+      number: number ?? this.number,
+      reason: reason ?? this.reason,
+      timestamp: timestamp ?? this.timestamp,
+      wasBlocked: nextBlocked,
+      contactName: contactName ?? this.contactName,
+      callType: callType ?? this.callType,
+      durationSeconds: durationSeconds ?? this.durationSeconds,
+      source: source ?? this.source,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'number': number,
         'reason': reason,
         'timestamp': timestamp.toIso8601String(),
         'wasBlocked': wasBlocked,
+        if (contactName != null && contactName!.trim().isNotEmpty)
+          'contactName': contactName!.trim(),
+        'callType': callType,
+        'durationSeconds': durationSeconds,
+        'source': source,
       };
 
   factory BlockedCallLogEntry.fromJson(Map<String, dynamic> json) {
     final tsRaw = json['timestamp'];
     DateTime ts;
-    if (tsRaw is int) {
-      ts = DateTime.fromMillisecondsSinceEpoch(tsRaw);
+    if (tsRaw is num) {
+      ts = DateTime.fromMillisecondsSinceEpoch(tsRaw.toInt());
     } else if (tsRaw is String) {
       ts = DateTime.tryParse(tsRaw) ?? DateTime.now();
     } else {
       ts = DateTime.now();
     }
+    final wasBlocked = json['wasBlocked'] != false;
+    final rawContact = (json['contactName'] as String?)?.trim();
+    final rawType = (json['callType'] as String?)?.trim().toLowerCase();
+    final callType =
+        (rawType != null && _kValidCallLogTypes.contains(rawType))
+            ? rawType
+            : (wasBlocked ? 'blocked' : 'incoming');
+    final rawSource = (json['source'] as String?)?.trim().toLowerCase();
+    final source =
+        (rawSource == 'device_call_log' || rawSource == 'call_screening')
+            ? rawSource!
+            : 'call_screening';
+    final durationRaw = (json['durationSeconds'] as num?)?.toInt() ?? 0;
+    final rawReason = (json['reason'] as String?)?.trim();
+    final defaultReason = wasBlocked
+        ? 'Blocked by rule'
+        : switch (callType) {
+            'outgoing' => 'Outgoing call',
+            'missed' => 'Missed call',
+            'rejected' => 'Rejected call',
+            'voicemail' => 'Voicemail',
+            _ => 'Incoming call',
+          };
+    final rawId = (json['id'] as String?)?.trim();
     return BlockedCallLogEntry(
-      id: json['id'] as String? ?? 'log_${ts.microsecondsSinceEpoch}',
+      id: (rawId != null && rawId.isNotEmpty)
+          ? rawId
+          : 'log_${ts.microsecondsSinceEpoch}',
       number: (json['number'] as String? ?? 'Unknown number').trim(),
-      reason: (json['reason'] as String? ?? 'Blocked by rule').trim(),
+      reason: (rawReason != null && rawReason.isNotEmpty)
+          ? rawReason
+          : defaultReason,
       timestamp: ts,
-      wasBlocked: json['wasBlocked'] != false,
+      wasBlocked: wasBlocked,
+      contactName:
+          (rawContact == null || rawContact.isEmpty) ? null : rawContact,
+      callType: callType,
+      durationSeconds: durationRaw < 0 ? 0 : durationRaw,
+      source: source,
     );
   }
+
+  factory BlockedCallLogEntry.fromMap(Map<Object?, Object?> map) =>
+      BlockedCallLogEntry.fromJson(
+        map.map((k, v) => MapEntry(k.toString(), v)),
+      );
+}
+
+const int _kCallMergeWindowMs = 15 * 1000;
+
+String _mergeComparableDigits(String raw) {
+  final normalized = normalizePhoneDigits(raw);
+  if (normalized.startsWith('00') && normalized.length > 6) {
+    return normalized.substring(2);
+  }
+  return normalized;
+}
+
+bool _hasDialableDigits(String raw) => normalizePhoneDigits(raw).isNotEmpty;
+
+/// Pure merger combining Android's system Call Log (`deviceCalls`) and
+/// Guardia's `CallScreeningService` logs (`screenedCalls`).
+///
+/// Deduplicates paired records when normalized digits match (or both are
+/// empty/hidden) within ±15 seconds and compatible call direction, preserving
+/// Android's `contactName` and `durationSeconds` alongside Guardia's exact
+/// block `reason` and `wasBlocked: true`, then sorts descending by `timestamp`.
+List<BlockedCallLogEntry> mergeCallHistory({
+  required List<BlockedCallLogEntry> deviceCalls,
+  required List<BlockedCallLogEntry> screenedCalls,
+}) {
+  if (deviceCalls.isEmpty && screenedCalls.isEmpty) {
+    return const <BlockedCallLogEntry>[];
+  }
+
+  final merged = <BlockedCallLogEntry>[];
+  final usedScreened = <int>{};
+
+  for (final dev in deviceCalls) {
+    final devKey = _mergeComparableDigits(dev.number);
+    final devOutgoing = dev.callType == 'outgoing';
+
+    int? bestIdx;
+    int bestDeltaMs = _kCallMergeWindowMs + 1;
+
+    for (var i = 0; i < screenedCalls.length; i++) {
+      if (usedScreened.contains(i)) continue;
+      final scr = screenedCalls[i];
+      final scrOutgoing = scr.callType == 'outgoing';
+      if (devOutgoing != scrOutgoing) continue;
+
+      final scrKey = _mergeComparableDigits(scr.number);
+      if (devKey != scrKey) continue;
+
+      final deltaMs =
+          (dev.timestamp.difference(scr.timestamp).inMilliseconds).abs();
+      if (deltaMs <= _kCallMergeWindowMs && deltaMs < bestDeltaMs) {
+        bestDeltaMs = deltaMs;
+        bestIdx = i;
+      }
+    }
+
+    if (bestIdx == null) {
+      merged.add(dev);
+      continue;
+    }
+
+    usedScreened.add(bestIdx);
+    final scr = screenedCalls[bestIdx];
+    final wasBlocked = scr.wasBlocked || dev.wasBlocked;
+
+    final devContact = dev.contactName?.trim();
+    final scrContact = scr.contactName?.trim();
+    final contactName = (devContact != null && devContact.isNotEmpty)
+        ? devContact
+        : ((scrContact != null && scrContact.isNotEmpty) ? scrContact : null);
+
+    final durationSeconds = dev.durationSeconds >= scr.durationSeconds
+        ? dev.durationSeconds
+        : scr.durationSeconds;
+
+    final number = _hasDialableDigits(dev.number)
+        ? dev.number
+        : (_hasDialableDigits(scr.number) ? scr.number : dev.number);
+
+    final String callType;
+    if (wasBlocked) {
+      callType = 'blocked';
+    } else {
+      callType = dev.callType;
+    }
+
+    final String reason;
+    if (scr.wasBlocked && scr.reason.trim().isNotEmpty) {
+      reason = scr.reason.trim();
+    } else if (wasBlocked && dev.reason.trim().isNotEmpty) {
+      reason = dev.reason.trim();
+    } else if (dev.callType == 'missed' ||
+        dev.callType == 'rejected' ||
+        dev.callType == 'voicemail') {
+      reason = dev.reason.trim().isNotEmpty ? dev.reason.trim() : scr.reason.trim();
+    } else if (scr.reason.trim().isNotEmpty) {
+      reason = scr.reason.trim();
+    } else {
+      reason = dev.reason.trim();
+    }
+
+    merged.add(
+      BlockedCallLogEntry(
+        id: scr.wasBlocked ? scr.id : dev.id,
+        number: number,
+        reason: reason,
+        timestamp: scr.wasBlocked ? scr.timestamp : dev.timestamp,
+        wasBlocked: wasBlocked,
+        contactName: contactName,
+        callType: callType,
+        durationSeconds: durationSeconds,
+        source: scr.wasBlocked ? 'call_screening' : dev.source,
+      ),
+    );
+  }
+
+  for (var i = 0; i < screenedCalls.length; i++) {
+    if (!usedScreened.contains(i)) {
+      merged.add(screenedCalls[i]);
+    }
+  }
+
+  merged.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+  return List<BlockedCallLogEntry>.unmodifiable(merged);
 }
 
 /// High-risk overseas scam-hub & Wangiri callback country prefixes (100% offline).

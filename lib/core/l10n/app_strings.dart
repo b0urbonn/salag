@@ -133,6 +133,18 @@ class AppStrings {
     };
   }
 
+  // Alerts Screen
+  String get alertsTitle => isTaglish ? 'Mga Alerto' : 'Alerts';
+  String get alertsTooltip =>
+      isTaglish ? 'Mga alerto sa seguridad' : 'Security alerts';
+  String get markAllRead =>
+      isTaglish ? 'Markahang nabasa' : 'Mark all read';
+  String get noAlertsTitle =>
+      isTaglish ? 'Walang bagong alerto' : 'All clear — no alerts';
+  String get noAlertsBody => isTaglish
+      ? 'Lahat ng na-flag na scam SMS, na-block na tawag, deepfake warning, at Web Guard threat ay lalabas dito.'
+      : 'Flagged scam texts, blocked calls, deepfake warnings, and Web Guard threats will appear here.';
+
   // History Screen
   String get historyTitle => 'History';
   String get historySubtitle => isTaglish

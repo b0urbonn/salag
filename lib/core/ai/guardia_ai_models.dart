@@ -409,3 +409,63 @@ class GuardiaChatForward {
   final AnalysisResult? precomputedAnalysis;
   final bool autoSend;
 }
+
+/// A single Guardia AI conversation (title + ordered messages) persisted in
+/// the on-device conversation list shown in the chat sidebar.
+@immutable
+class GuardiaChatConversation {
+  const GuardiaChatConversation({
+    required this.id,
+    required this.updatedAt,
+    this.title = '',
+    this.messages = const [],
+  });
+
+  final String id;
+  final String title;
+  final DateTime updatedAt;
+  final List<GuardiaChatMessage> messages;
+
+  GuardiaChatConversation copyWith({
+    String? id,
+    String? title,
+    DateTime? updatedAt,
+    List<GuardiaChatMessage>? messages,
+  }) {
+    return GuardiaChatConversation(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      updatedAt: updatedAt ?? this.updatedAt,
+      messages: messages ?? this.messages,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'updatedAt': updatedAt.toIso8601String(),
+        'messages': messages.map((m) => m.toJson()).toList(),
+      };
+
+  factory GuardiaChatConversation.fromJson(Map<String, dynamic> json) {
+    final rawMessages = json['messages'];
+    final items = <GuardiaChatMessage>[];
+    if (rawMessages is List<dynamic>) {
+      for (final entry in rawMessages) {
+        if (entry is Map<String, dynamic>) {
+          try {
+            items.add(GuardiaChatMessage.fromJson(entry));
+          } catch (_) {}
+        }
+      }
+    }
+    return GuardiaChatConversation(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      updatedAt:
+          DateTime.tryParse(json['updatedAt'] as String? ?? '') ??
+              DateTime.now(),
+      messages: List<GuardiaChatMessage>.unmodifiable(items),
+    );
+  }
+}

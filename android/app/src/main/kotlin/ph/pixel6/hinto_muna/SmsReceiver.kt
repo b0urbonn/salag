@@ -14,6 +14,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract
 import android.provider.Telephony
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -31,11 +33,117 @@ class SmsReceiver : BroadcastReceiver() {
         const val EXTRA_ALERT_SMS_SENDER = "hinto_muna_alert_sms_sender"
         const val PREFS_NAME = "hinto_muna_native_prefs"
         const val KEY_AUTO_ALERT = "auto_alert_enabled"
+        const val KEY_SMS_ALERTS_JSON = "sms_alerts_json"
+        private const val MAX_STORED_SMS_ALERTS = 60
 
         @Volatile
         private var lastFingerprint: String = ""
         @Volatile
         private var lastFingerprintTime: Long = 0L
+
+        @Synchronized
+        fun recordSmsAlert(
+            context: Context,
+            sender: String,
+            displaySender: String,
+            body: String,
+            timestampMs: Long,
+            result: QuickScanResult
+        ) {
+            if (result.level != "high" && result.level != "medium") return
+            try {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val existing = try {
+                    JSONArray(prefs.getString(KEY_SMS_ALERTS_JSON, "[]") ?: "[]")
+                } catch (_: Exception) {
+                    JSONArray()
+                }
+
+                // Deduplicate identical sender + body within 10s
+                if (existing.length() > 0) {
+                    val top = existing.optJSONObject(0)
+                    if (top != null &&
+                        top.optString("sender") == sender &&
+                        top.optString("body") == body &&
+                        kotlin.math.abs(timestampMs - top.optLong("timestampMs", 0L)) < 10_000L
+                    ) {
+                        return
+                    }
+                }
+
+                val reasonsArray = JSONArray()
+                for (reason in result.topReasons) {
+                    reasonsArray.put(reason)
+                }
+
+                val entry = JSONObject().apply {
+                    put("id", "sms_${timestampMs}_${(sender.hashCode() * 31 + body.hashCode()) and 0x7FFFFFFF}")
+                    put("sender", sender)
+                    put("displaySender", displaySender)
+                    put("body", body)
+                    put("timestampMs", timestampMs)
+                    put("score", result.score)
+                    put("level", result.level)
+                    put("reasons", reasonsArray)
+                }
+
+                val updated = JSONArray()
+                updated.put(entry)
+                val limit = minOf(existing.length(), MAX_STORED_SMS_ALERTS - 1)
+                for (i in 0 until limit) {
+                    val obj = existing.optJSONObject(i) ?: continue
+                    updated.put(obj)
+                }
+                prefs.edit().putString(KEY_SMS_ALERTS_JSON, updated.toString()).apply()
+            } catch (_: Exception) {
+                // Best-effort local alert log
+            }
+        }
+
+        @Synchronized
+        fun loadNativeSmsAlerts(context: Context): List<Map<String, Any?>> {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val raw = prefs.getString(KEY_SMS_ALERTS_JSON, "[]") ?: "[]"
+            val arr = try {
+                JSONArray(raw)
+            } catch (_: Exception) {
+                JSONArray()
+            }
+            val list = ArrayList<Map<String, Any?>>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val reasonsJson = obj.optJSONArray("reasons")
+                val reasons = mutableListOf<String>()
+                if (reasonsJson != null) {
+                    for (r in 0 until reasonsJson.length()) {
+                        val s = reasonsJson.optString(r, "").trim()
+                        if (s.isNotEmpty()) reasons.add(s)
+                    }
+                }
+                list.add(
+                    mapOf(
+                        "id" to obj.optString("id", ""),
+                        "sender" to obj.optString("sender", "Unknown"),
+                        "displaySender" to obj.optString("displaySender", obj.optString("sender", "Unknown")),
+                        "body" to obj.optString("body", ""),
+                        "timestamp" to obj.optLong("timestampMs", 0L),
+                        "timestampMs" to obj.optLong("timestampMs", 0L),
+                        "score" to obj.optInt("score", 0),
+                        "level" to obj.optString("level", "low"),
+                        "reasons" to reasons
+                    )
+                )
+            }
+            return list
+        }
+
+        @Synchronized
+        fun clearNativeSmsAlerts(context: Context) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_SMS_ALERTS_JSON)
+                .apply()
+        }
 
         fun ensureNotificationChannels(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -168,11 +276,16 @@ class SmsReceiver : BroadcastReceiver() {
 
             // 2. Run 100% offline PH scam evaluation (<2ms)
             val result = OfflineScamEvaluator.evaluate(body)
+            val displaySender = resolveContactName(context, sender) ?: sender
+            if (result.level == "high" || result.level == "medium") {
+                recordSmsAlert(context, sender, displaySender, body, timestamp, result)
+            }
 
             // 3. Notify live Flutter UI if open
             MainActivity.emitLiveSmsEvent(
                 mapOf(
                     "sender" to sender,
+                    "displaySender" to displaySender,
                     "body" to body,
                     "timestamp" to timestamp,
                     "score" to result.score,
@@ -183,9 +296,9 @@ class SmsReceiver : BroadcastReceiver() {
 
             // 4. Fire offline alert notification for flagged scams (or normal message when default SMS)
             if (autoAlertEnabled && (result.level == "high" || result.level == "medium")) {
-                showScamAlertNotification(context, sender, body, result)
+                showScamAlertNotification(context, sender, displaySender, body, result)
             } else if (isDefaultSms) {
-                showRegularSmsNotification(context, sender, body)
+                showRegularSmsNotification(context, sender, displaySender, body)
             }
         }
     }
@@ -221,13 +334,12 @@ class SmsReceiver : BroadcastReceiver() {
     private fun showScamAlertNotification(
         context: Context,
         sender: String,
+        displaySender: String,
         body: String,
         result: QuickScanResult
     ) {
         if (!canPostNotifications(context)) return
         ensureNotificationChannels(context)
-
-        val displaySender = resolveContactName(context, sender) ?: sender
 
         val tapIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -274,12 +386,11 @@ class SmsReceiver : BroadcastReceiver() {
     private fun showRegularSmsNotification(
         context: Context,
         sender: String,
+        displaySender: String,
         body: String
     ) {
         if (!canPostNotifications(context)) return
         ensureNotificationChannels(context)
-
-        val displaySender = resolveContactName(context, sender) ?: sender
 
         val tapIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

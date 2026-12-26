@@ -11,11 +11,14 @@ import 'package:hinto_muna/app.dart';
 import 'package:hinto_muna/core/ai/gemini_cloud_client.dart';
 import 'package:hinto_muna/core/ai/guardia_ai_models.dart';
 import 'package:hinto_muna/core/card/warning_card_renderer.dart';
+import 'package:hinto_muna/core/models/alert_models.dart';
 import 'package:hinto_muna/core/models/call_block_models.dart';
 import 'package:hinto_muna/core/models/scam_models.dart';
+import 'package:hinto_muna/core/models/web_guard_models.dart';
 import 'package:hinto_muna/core/platform/android_bridge.dart';
 import 'package:hinto_muna/core/rules/scam_analyzer.dart';
 import 'package:hinto_muna/core/storage/local_store.dart';
+import 'package:hinto_muna/core/pro/pro_entitlement.dart';
 import 'package:hinto_muna/screens/call_block_screen.dart';
 import 'package:hinto_muna/screens/call_guard_screen.dart';
 import 'package:hinto_muna/screens/changelog_screen.dart';
@@ -54,7 +57,18 @@ class _FakeAndroidBridge extends AndroidBridge {
   CallGuardStatus callGuardStatus;
   CallScreeningStatus callScreeningStatus =
       const CallScreeningStatus(available: true, isDefaultScreening: false);
+  CallLogPermissionStatus callLogStatus = const CallLogPermissionStatus(
+    supported: false,
+    hasPermission: false,
+  );
   List<BlockedCallLogEntry> nativeBlockedCallLogs = const [];
+  List<BlockedCallLogEntry> deviceCallLogs = const [];
+  List<NativeSmsAlertRecord> nativeSmsAlerts = const [];
+  List<WebGuardLogEntry> webGuardLogs = const [];
+  ({String body, String? sender})? initialSmsAlertInspect;
+  int requestCallLogPermissionCalls = 0;
+  int moveTaskToBackCalls = 0;
+  int llmResetConversationCalls = 0;
   CallGuardUpdate? oneShotScanResult;
   final List<SmsThreadSummary> _threads;
   final Map<String, List<SmsChatMessage>> _threadMessages;
@@ -97,6 +111,10 @@ class _FakeAndroidBridge extends AndroidBridge {
 
   void emitNavEvent(NavIntentEvent event) {
     _navController.add(event);
+  }
+
+  void emitLiveSms(LiveSmsAlert alert) {
+    _smsController.add(alert);
   }
 
   void emitCallGuardUpdate(CallGuardUpdate update) {
@@ -174,6 +192,86 @@ class _FakeAndroidBridge extends AndroidBridge {
   @override
   Future<List<BlockedCallLogEntry>> loadNativeBlockedCallLogs() async =>
       List<BlockedCallLogEntry>.of(nativeBlockedCallLogs);
+
+  @override
+  Future<CallLogPermissionStatus> getCallLogStatus() async => callLogStatus;
+
+  @override
+  Future<CallLogPermissionStatus> requestCallLogPermission() async {
+    requestCallLogPermissionCalls++;
+    callLogStatus = CallLogPermissionStatus(
+      supported: callLogStatus.supported,
+      hasPermission: callLogStatus.supported,
+    );
+    return callLogStatus;
+  }
+
+  @override
+  Future<List<BlockedCallLogEntry>> loadDeviceCallLogs() async =>
+      List<BlockedCallLogEntry>.of(deviceCallLogs);
+
+  @override
+  Future<({String body, String? sender})?>
+      consumeInitialSmsAlertInspect() async {
+    final pending = initialSmsAlertInspect;
+    initialSmsAlertInspect = null;
+    return pending;
+  }
+
+  @override
+  Future<List<NativeSmsAlertRecord>> loadNativeSmsAlerts() async =>
+      List<NativeSmsAlertRecord>.of(nativeSmsAlerts);
+
+  @override
+  Future<bool> clearNativeSmsAlerts() async {
+    nativeSmsAlerts = const [];
+    return true;
+  }
+
+  @override
+  Future<bool> moveTaskToBack() async {
+    moveTaskToBackCalls++;
+    return true;
+  }
+
+  @override
+  Future<bool> llmResetConversation() async {
+    llmResetConversationCalls++;
+    return true;
+  }
+
+  @override
+  Future<WebGuardStatus> getWebGuardStatus() async => const WebGuardStatus();
+
+  @override
+  Future<bool> syncWebGuardConfig({
+    required List<String> customDomains,
+    required List<String> gamblingDomains,
+    required List<String> focusDomains,
+    required List<String> allowlistDomains,
+    required bool blockGamblingPack,
+    required bool blockScamDgaPack,
+    bool blockAutoInstallPack = true,
+    bool blockMalvertisingPack = true,
+    bool blockAdsTrackersPack = false,
+    int? pauseUntilEpochMs,
+  }) async =>
+      true;
+
+  @override
+  Future<List<WebGuardLogEntry>> loadWebGuardLogs() async =>
+      List<WebGuardLogEntry>.of(webGuardLogs);
+
+  @override
+  Future<List<WebGuardFilterListInfo>> getWebGuardFilterLists() async =>
+      const [];
+
+  @override
+  Future<WebGuardFilterListRefreshResult> refreshWebGuardFilterLists({
+    String? id,
+    int onlyIfStaleMs = 0,
+  }) async =>
+      const WebGuardFilterListRefreshResult();
 
   @override
   Stream<LiveSmsAlert> get liveSmsEventStream => _smsController.stream;
@@ -490,6 +588,12 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    ProEntitlement.instance.debugReset();
+    ProEntitlement.instance.debugSetUnlocked(true);
+  });
+
+  tearDown(() {
+    ProEntitlement.instance.debugReset();
   });
 
   testWidgets(
@@ -746,7 +850,7 @@ void main() {
     expect(find.text('PREFERENCES'), findsOneWidget);
     expect(find.text('DATA & GUIDE'), findsOneWidget);
     expect(find.text('HELP, LEGAL & ABOUT'), findsOneWidget);
-    expect(find.textContaining('v1.3.0'), findsWidgets);
+    expect(find.textContaining('v1.4.0'), findsWidgets);
 
     await tester.ensureVisible(find.text('Warm'));
     await _settleFrames(tester, ms: 200);
@@ -1827,12 +1931,22 @@ void main() {
     expect(find.text('PREFERENCES'), findsOneWidget);
     expect(find.text('DATA & GUIDE'), findsOneWidget);
     expect(find.text('HELP, LEGAL & ABOUT'), findsOneWidget);
-    expect(find.textContaining('v1.3.0'), findsWidgets);
+    expect(find.textContaining('v1.4.0'), findsWidgets);
     expect(find.textContaining('Rules 2.1.0'), findsOneWidget);
 
     // Video Call Floating Pill triggers requestOverlayPermission & flips Allow -> Enabled
     expect(find.text('Video Call Floating Pill'), findsOneWidget);
     expect(find.text('Allow'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Video Call Floating Pill'),
+      250,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.tap(find.text('Video Call Floating Pill'));
     await _settleFrames(tester, ms: 250);
     expect(bridge.overlayRequestCalls, 1);
@@ -1854,7 +1968,7 @@ void main() {
     await tester.tap(find.text('Changelog'));
     await _settleFrames(tester);
     expect(find.byType(ChangelogScreen), findsOneWidget);
-    expect(find.text('Guardia v1.3.0'), findsOneWidget);
+    expect(find.text('Guardia v1.4.0'), findsOneWidget);
     expect(find.text('LATEST'), findsOneWidget);
     expect(find.text('v1.2.0'), findsOneWidget);
     await tester.tap(find.text('Check for Updates on Play Store'));
@@ -1891,7 +2005,7 @@ void main() {
     await _settleFrames(tester);
     expect(find.byType(InfoDocumentScreen), findsOneWidget);
     expect(
-      find.text('Effective Date: December 2026 · Version 1.3.0'),
+      find.text('Effective Date: December 2026 · Version 1.4.0'),
       findsOneWidget,
     );
     expect(find.textContaining('ROLE_CALL_SCREENING'), findsWidgets);
@@ -3042,7 +3156,8 @@ void main() {
     expect(find.text('Response flagged & hidden locally'), findsOneWidget);
     expect(find.text('Unsafe or harmful advice'), findsOneWidget);
 
-    final persistedChat = await store.loadChatHistory();
+    final persistedConvs = await store.loadChatConversations();
+    final persistedChat = persistedConvs.first.messages;
     expect(persistedChat.last.isFlagged, isTrue);
     expect(persistedChat.last.flagReason, 'Unsafe or harmful advice');
 

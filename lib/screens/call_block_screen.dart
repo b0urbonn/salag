@@ -45,16 +45,21 @@ class CallBlockScreen extends StatefulWidget {
 
 enum _CallBlockTab { recent, blocklist, approved }
 
+enum _RecentCallFilter { all, blocked, missed, incoming, outgoing }
+
 class _CallBlockScreenState extends State<CallBlockScreen>
     with WidgetsBindingObserver {
   final TextEditingController _lookupController = TextEditingController();
 
   CallBlockSettings _blockSettings = const CallBlockSettings();
   CallScreeningStatus _screeningStatus = const CallScreeningStatus();
+  CallLogPermissionStatus _callLogStatus = const CallLogPermissionStatus();
   List<CallRuleNumber> _blocklist = const [];
   List<CallRuleNumber> _approved = const [];
+  List<BlockedCallLogEntry> _screenedLogs = const [];
   List<BlockedCallLogEntry> _logs = const [];
   _CallBlockTab _activeTab = _CallBlockTab.recent;
+  _RecentCallFilter _recentFilter = _RecentCallFilter.all;
   OfflineNumberLookup? _lookupResult;
   bool _wasCurrentRoute = true;
 
@@ -105,16 +110,31 @@ class _CallBlockScreenState extends State<CallBlockScreen>
       widget.store.loadApprovedCallers(),
       widget.androidBridge.loadNativeBlockedCallLogs(),
       widget.androidBridge.getCallScreeningStatus(),
+      widget.androidBridge.getCallLogStatus(),
     ]);
     if (!mounted) return;
+    final screened = List<BlockedCallLogEntry>.of(
+      results[3] as List<BlockedCallLogEntry>,
+    );
+    final callLogStatus = results[5] as CallLogPermissionStatus;
+    final deviceCalls = (callLogStatus.supported && callLogStatus.hasPermission)
+        ? await widget.androidBridge.loadDeviceCallLogs()
+        : const <BlockedCallLogEntry>[];
+    if (!mounted) return;
+    final merged = deviceCalls.isEmpty
+        ? screened
+        : mergeCallHistory(
+            deviceCalls: deviceCalls,
+            screenedCalls: screened,
+          );
     setState(() {
       _blockSettings = results[0] as CallBlockSettings;
       _blocklist = List<CallRuleNumber>.of(results[1] as List<CallRuleNumber>);
       _approved = List<CallRuleNumber>.of(results[2] as List<CallRuleNumber>);
-      _logs = List<BlockedCallLogEntry>.of(
-        results[3] as List<BlockedCallLogEntry>,
-      );
+      _screenedLogs = screened;
+      _logs = merged;
       _screeningStatus = results[4] as CallScreeningStatus;
+      _callLogStatus = callLogStatus;
     });
     unawaited(_syncToNative());
   }
@@ -123,14 +143,71 @@ class _CallBlockScreenState extends State<CallBlockScreen>
     final results = await Future.wait<Object>([
       widget.androidBridge.loadNativeBlockedCallLogs(),
       widget.androidBridge.getCallScreeningStatus(),
+      widget.androidBridge.getCallLogStatus(),
     ]);
     if (!mounted) return;
+    final screened = List<BlockedCallLogEntry>.of(
+      results[0] as List<BlockedCallLogEntry>,
+    );
+    final callLogStatus = results[2] as CallLogPermissionStatus;
+    final deviceCalls = (callLogStatus.supported && callLogStatus.hasPermission)
+        ? await widget.androidBridge.loadDeviceCallLogs()
+        : const <BlockedCallLogEntry>[];
+    if (!mounted) return;
+    final merged = deviceCalls.isEmpty
+        ? screened
+        : mergeCallHistory(
+            deviceCalls: deviceCalls,
+            screenedCalls: screened,
+          );
     setState(() {
-      _logs = List<BlockedCallLogEntry>.of(
-        results[0] as List<BlockedCallLogEntry>,
-      );
+      _screenedLogs = screened;
+      _logs = merged;
       _screeningStatus = results[1] as CallScreeningStatus;
+      _callLogStatus = callLogStatus;
     });
+  }
+
+  Future<void> _requestFullCallLogAccess() async {
+    if (widget.settings.hapticsEnabled) HapticFeedback.lightImpact();
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    final ok = await showConfirmModal(
+      context: context,
+      title: isTl ? 'Ipakita ang Buong Call History?' : 'Show Full Call History?',
+      message: isTl
+          ? 'Babasahin lang ng Guardia ang call history nang 100% offline sa phone mo para makita lahat ng incoming, outgoing, missed, at blocked calls. Walang ina-upload sa anumang server.'
+          : 'Guardia reads your call history 100% locally on-device so you can view all incoming, outgoing, missed, and blocked calls in one place. Zero call data ever leaves your phone.',
+      confirmLabel: isTl ? 'Payagan' : 'Allow Call Log',
+      cancelLabel: isTl ? 'Huwag muna' : 'Not now',
+      iconName: 'phone-call',
+      destructive: false,
+    );
+    if (!ok || !mounted) return;
+    // If the platform result is ever lost (activity recreate, edge-case
+    // denial flow), fall back to an authoritative status re-check so the
+    // Enable card can't get stuck.
+    final updated = await widget.androidBridge
+        .requestCallLogPermission()
+        .timeout(
+          const Duration(seconds: 12),
+          onTimeout: widget.androidBridge.getCallLogStatus,
+        );
+    if (!mounted) return;
+    setState(() => _callLogStatus = updated);
+    if (updated.hasPermission) {
+      await _refreshNativeStatusAndLogs();
+    } else {
+      // Result may have raced the permission grant — trust the live check.
+      final live = await widget.androidBridge.getCallLogStatus();
+      if (!mounted) return;
+      if (live.hasPermission != updated.hasPermission ||
+          live.supported != updated.supported) {
+        setState(() => _callLogStatus = live);
+      }
+      if (live.hasPermission) {
+        await _refreshNativeStatusAndLogs();
+      }
+    }
   }
 
   Future<void> _enableCallScreening() async {
@@ -235,15 +312,27 @@ class _CallBlockScreenState extends State<CallBlockScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  entry.number,
+                  entry.contactName?.isNotEmpty == true
+                      ? entry.contactName!
+                      : entry.number,
                   style: AppTypography.title.copyWith(
                     fontSize: 17,
                     color: palette.ink,
                   ),
                 ),
+                if (entry.contactName?.isNotEmpty == true) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    entry.number,
+                    style: AppTypography.monoSmall.copyWith(
+                      fontSize: 12.5,
+                      color: palette.inkSoft,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 2),
                 Text(
-                  entry.reason,
+                  _formatCallSubtitle(entry, isTl),
                   style: AppTypography.meta.copyWith(
                     fontSize: 12.5,
                     color: palette.muted,
@@ -267,6 +356,16 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                     () {
                       Navigator.of(sheetContext).pop();
                       unawaited(_openSmsComposer(entry.number));
+                    },
+                  ),
+                  action(
+                    'search',
+                    isTl ? 'Suriin ang numero' : 'Check caller number',
+                    GuardiaTone.neutral,
+                    () {
+                      Navigator.of(sheetContext).pop();
+                      _lookupController.text = entry.number;
+                      _runOfflineLookup(entry.number);
                     },
                   ),
                   action(
@@ -297,6 +396,18 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                       );
                     },
                   ),
+                  if (widget.onAskAiAboutNumber != null)
+                    action(
+                      'cpu-ai',
+                      isTl ? 'Itanong kay Guardia' : 'Ask Guardia AI',
+                      GuardiaTone.neutral,
+                      () {
+                        Navigator.of(sheetContext).pop();
+                        widget.onAskAiAboutNumber!(
+                          'Check if this caller number is suspicious in the Philippines: ${entry.number}',
+                        );
+                      },
+                    ),
                 ],
               ],
             ),
@@ -531,6 +642,7 @@ class _CallBlockScreenState extends State<CallBlockScreen>
 
             Future<void> pasteDigits() async {
               final data = await Clipboard.getData(Clipboard.kTextPlain);
+              if (!sheetCtx.mounted) return;
               final clean = (data?.text ?? '')
                   .replaceAll(RegExp(r'[^0-9+*#]'), '');
               if (clean.isEmpty) return;
@@ -956,14 +1068,15 @@ class _CallBlockScreenState extends State<CallBlockScreen>
   }
 
   Future<void> _clearBlockedLogs() async {
-    if (_logs.isEmpty) return;
+    if (_screenedLogs.isEmpty) return;
     final isTl = widget.settings.language == AppLanguage.taglish;
+    final screenedCount = _screenedLogs.length;
     final confirmed = await showConfirmModal(
       context: context,
       title: isTl ? 'Burahin ang Call Log?' : 'Clear Blocked Call Log?',
       message: isTl
-          ? 'Buburahin nito ang lahat ng ${_logs.length} naka-record na na-block na tawag sa device. Mananatili ang iyong Blocklist at Smart Block rules.'
-          : 'This removes all ${_logs.length} locally recorded blocked calls from Guardia. Your Blocklist and Smart Block rules stay untouched.',
+          ? 'Buburahin nito ang lahat ng $screenedCount naka-record na na-block na tawag sa device. Mananatili ang iyong Blocklist at Smart Block rules.'
+          : 'This removes all $screenedCount locally recorded blocked calls from Guardia. Your Blocklist and Smart Block rules stay untouched.',
       confirmLabel: isTl ? 'Burahin Lahat' : 'Clear Log',
       cancelLabel: isTl ? 'Kanselahin' : 'Cancel',
       iconName: 'trash',
@@ -973,7 +1086,15 @@ class _CallBlockScreenState extends State<CallBlockScreen>
     if (widget.settings.hapticsEnabled) HapticFeedback.lightImpact();
     await widget.androidBridge.clearNativeBlockedCallLogs();
     if (!mounted) return;
-    setState(() => _logs = const []);
+    setState(() {
+      _screenedLogs = const [];
+      if (!_callLogStatus.hasPermission) {
+        _logs = const [];
+      }
+    });
+    if (_callLogStatus.hasPermission) {
+      await _refreshNativeStatusAndLogs();
+    }
   }
 
   Future<void> _addNumber({
@@ -1180,9 +1301,13 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                                             ),
                                             const SizedBox(height: 2),
                                             Text(
-                                              isTl
-                                                  ? 'Itakda ang Guardia bilang Caller ID & Spam app para awtomatikong tahimikin ang blocked at scam calls nang offline (walang READ_CALL_LOG).'
-                                                  : 'Set Guardia as your Caller ID & Spam app to automatically silence blocked and spam calls offline (zero READ_CALL_LOG).',
+                                              _callLogStatus.supported
+                                                  ? (isTl
+                                                      ? 'Itakda ang Guardia bilang Caller ID & Spam app para awtomatikong tahimikin ang blocked at scam calls nang offline.'
+                                                      : 'Set Guardia as your Caller ID & Spam app to automatically silence blocked and spam calls offline.')
+                                                  : (isTl
+                                                      ? 'Itakda ang Guardia bilang Caller ID & Spam app para awtomatikong tahimikin ang blocked at scam calls nang offline (walang READ_CALL_LOG).'
+                                                      : 'Set Guardia as your Caller ID & Spam app to automatically silence blocked and spam calls offline (zero READ_CALL_LOG).'),
                                               style: AppTypography.meta
                                                   .copyWith(
                                                 fontSize: 12.5,
@@ -1222,8 +1347,8 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                         items: [
                           BentoMetricItem(
                             label: isTl ? 'Na-block' : 'Blocked',
-                            value: '${_logs.length}',
-                            tone: _logs.isNotEmpty
+                            value: '${_logs.where((e) => e.wasBlocked).length}',
+                            tone: _logs.any((e) => e.wasBlocked)
                                 ? GuardiaTone.danger
                                 : GuardiaTone.neutral,
                             onTap: () => setState(
@@ -1665,132 +1790,458 @@ class _CallBlockScreenState extends State<CallBlockScreen>
     );
   }
 
+  String _formatCallDuration(int seconds) {
+    if (seconds <= 0) return '';
+    final mins = seconds ~/ 60;
+    final secs = seconds % 60;
+    if (mins >= 60) {
+      final hrs = mins ~/ 60;
+      final remMins = mins % 60;
+      return '${hrs}h ${remMins}m';
+    }
+    if (mins > 0) return '${mins}m ${secs}s';
+    return '${secs}s';
+  }
+
+  String _formatRelativeCallTime(DateTime ts, bool isTl) {
+    final diff = DateTime.now().difference(ts);
+    if (diff.inSeconds < 60) return isTl ? 'Ngayon lang' : 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return '${ts.month}/${ts.day}';
+  }
+
+  String _formatCallSubtitle(BlockedCallLogEntry entry, bool isTl) {
+    if (entry.wasBlocked) {
+      final reason = entry.reason.trim().isNotEmpty
+          ? entry.reason.trim()
+          : (isTl ? 'Na-block na tawag' : 'Blocked call');
+      return '$reason · ${_formatRelativeCallTime(entry.timestamp, isTl)}';
+    }
+    final typeLabel = switch (entry.callType) {
+      'outgoing' => isTl ? 'Papalabas' : 'Outgoing',
+      'missed' => isTl ? 'Missed call' : 'Missed',
+      'rejected' => isTl ? 'Tinanggihan' : 'Declined',
+      'voicemail' => 'Voicemail',
+      _ => isTl ? 'Papasok' : 'Incoming',
+    };
+    final parts = <String>[typeLabel];
+    final dur = _formatCallDuration(entry.durationSeconds);
+    if (dur.isNotEmpty) parts.add(dur);
+    parts.add(_formatRelativeCallTime(entry.timestamp, isTl));
+    return parts.join(' · ');
+  }
+
+  ({String iconName, GuardiaTone tone}) _callRowBadge(
+    BlockedCallLogEntry entry,
+  ) {
+    if (entry.wasBlocked || entry.callType == 'blocked') {
+      return (iconName: 'phone-off', tone: GuardiaTone.danger);
+    }
+    return switch (entry.callType) {
+      'missed' || 'rejected' => (
+          iconName: 'phone-missed',
+          tone: GuardiaTone.warning,
+        ),
+      'outgoing' => (iconName: 'phone-outgoing', tone: GuardiaTone.neutral),
+      _ => (iconName: 'phone-incoming', tone: GuardiaTone.success),
+    };
+  }
+
+  List<BlockedCallLogEntry> _filteredRecentLogs() {
+    return switch (_recentFilter) {
+      _RecentCallFilter.all => _logs,
+      _RecentCallFilter.blocked =>
+        _logs.where((e) => e.wasBlocked || e.callType == 'blocked').toList(),
+      _RecentCallFilter.missed => _logs
+          .where((e) =>
+              !e.wasBlocked &&
+              (e.callType == 'missed' || e.callType == 'rejected'))
+          .toList(),
+      _RecentCallFilter.incoming => _logs
+          .where((e) => !e.wasBlocked && e.callType == 'incoming')
+          .toList(),
+      _RecentCallFilter.outgoing => _logs
+          .where((e) => !e.wasBlocked && e.callType == 'outgoing')
+          .toList(),
+    };
+  }
+
   Widget _buildListBody(AppPalette palette, bool isTl) {
     switch (_activeTab) {
       case _CallBlockTab.recent:
-        if (_logs.isEmpty) {
-          return SurfaceCard(
-            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
-            child: Column(
-              children: [
-                PixelIcon('phone-off', size: 28, color: palette.muted),
-                const SizedBox(height: 10),
-                Text(
-                  isTl ? 'Wala pang na-block na tawag' : 'No blocked calls yet',
-                  style: AppTypography.label.copyWith(
-                    fontSize: 15,
-                    color: palette.ink,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  isTl
-                      ? 'Lalabas dito ang mga tawag na sinasala ng Guardia CallBlock.'
-                      : 'Calls blocked by your Blocklist or Smart Block rules appear here privately.',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.meta.copyWith(
-                    color: palette.muted,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
+        final showCallLogPrompt =
+            _callLogStatus.supported && !_callLogStatus.hasPermission;
+        final hasMixedTypes =
+            _callLogStatus.hasPermission || _logs.any((e) => !e.wasBlocked);
+        final visibleLogs = hasMixedTypes ? _filteredRecentLogs() : _logs;
+
+        final isLargeText = MediaQuery.textScalerOf(context).scale(14) >= 20;
+        final enableCallLogButton = SpringButton(
+          onPressed: _requestFullCallLogAccess,
+          borderRadius: AppRadius.borderPill,
+          child: Container(
+            alignment: isLargeText ? Alignment.center : null,
+            padding: const EdgeInsets.symmetric(
+              horizontal: 11,
+              vertical: 7,
             ),
+            decoration: BoxDecoration(
+              color: palette.ctaFill,
+              borderRadius: AppRadius.borderPill,
+            ),
+            child: Text(
+              isTl ? 'Payagan' : 'Enable',
+              style: AppTypography.label.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: palette.ctaInk,
+              ),
+            ),
+          ),
+        );
+
+        final optInCard = showCallLogPrompt
+            ? Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: SurfaceCard(
+                  padding: const EdgeInsets.all(13),
+                  borderColor: palette.brandBorder,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const TintedIconBadge(
+                            iconName: 'phone-call',
+                            size: 36,
+                            iconSize: 17,
+                            tone: GuardiaTone.brand,
+                          ),
+                          const SizedBox(width: 11),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isTl
+                                      ? 'Ipakita ang buong call history'
+                                      : 'Show full call history',
+                                  style: AppTypography.label.copyWith(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  isTl
+                                      ? 'Tingnan lahat ng incoming, outgoing, missed, at blocked calls nang offline.'
+                                      : 'View all incoming, outgoing, missed & blocked calls locally.',
+                                  style: AppTypography.meta.copyWith(
+                                    fontSize: 12,
+                                    color: palette.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (!isLargeText) ...[
+                            const SizedBox(width: 8),
+                            enableCallLogButton,
+                          ],
+                        ],
+                      ),
+                      if (isLargeText) ...[
+                        const SizedBox(height: 10),
+                        enableCallLogButton,
+                      ],
+                    ],
+                  ),
+                ),
+              )
+            : const SizedBox.shrink();
+
+        if (_logs.isEmpty) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              optInCard,
+              SurfaceCard(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 28,
+                  horizontal: 18,
+                ),
+                child: Column(
+                  children: [
+                    PixelIcon(
+                      _callLogStatus.hasPermission ? 'phone-call' : 'phone-off',
+                      size: 28,
+                      color: palette.muted,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      _callLogStatus.hasPermission
+                          ? (isTl
+                              ? 'Wala pang tawag sa history'
+                              : 'No calls in history yet')
+                          : (isTl
+                              ? 'Wala pang na-block na tawag'
+                              : 'No blocked calls yet'),
+                      style: AppTypography.label.copyWith(
+                        fontSize: 15,
+                        color: palette.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _callLogStatus.hasPermission
+                          ? (isTl
+                              ? 'Lalabas dito ang lahat ng iyong incoming, outgoing, missed, at blocked calls.'
+                              : 'All incoming, outgoing, missed, and blocked calls on this device appear here.')
+                          : (isTl
+                              ? 'Lalabas dito ang mga tawag na sinasala ng Guardia CallBlock.'
+                              : 'Calls blocked by your Blocklist or Smart Block rules appear here privately.'),
+                      textAlign: TextAlign.center,
+                      style: AppTypography.meta.copyWith(
+                        color: palette.muted,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           );
         }
+
+        final haptics = widget.settings.hapticsEnabled;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            optInCard,
+            if (hasMixedTypes) ...[
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                child: Row(
+                  children: [
+                    GuardiaFilterChip(
+                      iconName: 'phone-call',
+                      label: isTl ? 'Lahat' : 'All',
+                      count: _logs.length,
+                      selected: _recentFilter == _RecentCallFilter.all,
+                      hapticsEnabled: haptics,
+                      onTap: () =>
+                          setState(() => _recentFilter = _RecentCallFilter.all),
+                    ),
+                    const SizedBox(width: 6),
+                    GuardiaFilterChip(
+                      iconName: 'phone-off',
+                      label: isTl ? 'Blocked' : 'Blocked',
+                      count: _logs
+                          .where((e) => e.wasBlocked || e.callType == 'blocked')
+                          .length,
+                      alert: _logs.any((e) => e.wasBlocked),
+                      selected: _recentFilter == _RecentCallFilter.blocked,
+                      hapticsEnabled: haptics,
+                      onTap: () => setState(
+                        () => _recentFilter = _RecentCallFilter.blocked,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    GuardiaFilterChip(
+                      iconName: 'phone-missed',
+                      label: 'Missed',
+                      count: _logs
+                          .where((e) =>
+                              !e.wasBlocked &&
+                              (e.callType == 'missed' ||
+                                  e.callType == 'rejected'))
+                          .length,
+                      selected: _recentFilter == _RecentCallFilter.missed,
+                      hapticsEnabled: haptics,
+                      onTap: () => setState(
+                        () => _recentFilter = _RecentCallFilter.missed,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    GuardiaFilterChip(
+                      iconName: 'phone-incoming',
+                      label: isTl ? 'Papasok' : 'Incoming',
+                      count: _logs
+                          .where(
+                              (e) => !e.wasBlocked && e.callType == 'incoming')
+                          .length,
+                      selected: _recentFilter == _RecentCallFilter.incoming,
+                      hapticsEnabled: haptics,
+                      onTap: () => setState(
+                        () => _recentFilter = _RecentCallFilter.incoming,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    GuardiaFilterChip(
+                      iconName: 'phone-outgoing',
+                      label: isTl ? 'Papalabas' : 'Outgoing',
+                      count: _logs
+                          .where(
+                              (e) => !e.wasBlocked && e.callType == 'outgoing')
+                          .length,
+                      selected: _recentFilter == _RecentCallFilter.outgoing,
+                      hapticsEnabled: haptics,
+                      onTap: () => setState(
+                        () => _recentFilter = _RecentCallFilter.outgoing,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             Row(
               children: [
                 Expanded(
                   child: Text(
-                    isTl
-                        ? '${_logs.length} na-block na tawag (lokal)'
-                        : '${_logs.length} blocked ${_logs.length == 1 ? 'call' : 'calls'} logged locally',
+                    hasMixedTypes
+                        ? (isTl
+                            ? '${visibleLogs.length} tawag sa call history (lokal)'
+                            : '${visibleLogs.length} ${visibleLogs.length == 1 ? 'call' : 'calls'} in history (local)')
+                        : (isTl
+                            ? '${_logs.length} na-block na tawag (lokal)'
+                            : '${_logs.length} blocked ${_logs.length == 1 ? 'call' : 'calls'} logged locally'),
                     style: AppTypography.meta.copyWith(
                       fontSize: 12,
                       color: palette.muted,
                     ),
                   ),
                 ),
-                TextButton.icon(
-                  onPressed: _clearBlockedLogs,
-                  style: TextButton.styleFrom(
-                    foregroundColor: palette.riskHigh,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
+                if (_screenedLogs.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: _clearBlockedLogs,
+                    style: TextButton.styleFrom(
+                      foregroundColor: palette.riskHigh,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    minimumSize: const Size(0, 32),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  icon: PixelIcon('trash', size: 14, color: palette.riskHigh),
-                  label: Text(
-                    isTl ? 'Burahin ang Log' : 'Clear Log',
-                    style: AppTypography.label.copyWith(
-                      fontSize: 12,
-                      color: palette.riskHigh,
+                    icon: PixelIcon('trash', size: 14, color: palette.riskHigh),
+                    label: Text(
+                      hasMixedTypes
+                          ? (isTl ? 'Burahin Screened Log' : 'Clear Screened')
+                          : (isTl ? 'Burahin ang Log' : 'Clear Log'),
+                      style: AppTypography.label.copyWith(
+                        fontSize: 12,
+                        color: palette.riskHigh,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
             const SizedBox(height: 6),
-            SurfaceCard(
-              padding: EdgeInsets.zero,
-              child: Material(
-                type: MaterialType.transparency,
-                child: Column(
-                  children: [
-                    for (var i = 0; i < _logs.length; i++) ...[
-                      if (i > 0)
-                        Divider(height: 1, indent: 56, color: palette.line),
-                      Builder(
-                        builder: (_) {
-                          final entry = _logs[i];
-                          final digits = entry.number.replaceAll(
-                            RegExp(r'[^\d]'),
-                            '',
-                          );
-                          return ListTile(
-                            onTap: () => _showCallLogActions(entry),
-                            leading: const TintedIconBadge(
-                              iconName: 'phone-off',
-                              size: 38,
-                              iconSize: 17,
-                              tone: GuardiaTone.danger,
-                            ),
-                            title: Text(
-                              entry.number,
-                              style: AppTypography.label.copyWith(
-                                color: palette.ink,
+            if (visibleLogs.isEmpty)
+              SurfaceCard(
+                padding:
+                    const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
+                child: Text(
+                  isTl
+                      ? 'Walang tawag sa napiling filter.'
+                      : 'No calls match this filter.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.meta.copyWith(
+                    color: palette.muted,
+                    fontSize: 13,
+                  ),
+                ),
+              )
+            else
+              SurfaceCard(
+                padding: EdgeInsets.zero,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < visibleLogs.length; i++) ...[
+                        if (i > 0)
+                          Divider(height: 1, indent: 56, color: palette.line),
+                        Builder(
+                          builder: (_) {
+                            final entry = visibleLogs[i];
+                            final digits = entry.number.replaceAll(
+                              RegExp(r'[^\d]'),
+                              '',
+                            );
+                            final badge = _callRowBadge(entry);
+                            final hasContact =
+                                entry.contactName != null &&
+                                entry.contactName!.trim().isNotEmpty;
+                            return ListTile(
+                              onTap: () => _showCallLogActions(entry),
+                              leading: TintedIconBadge(
+                                iconName: badge.iconName,
+                                size: 38,
+                                iconSize: 17,
+                                tone: badge.tone,
                               ),
-                            ),
-                            subtitle: Text(
-                              entry.reason,
-                              style: AppTypography.meta.copyWith(
-                                color: palette.muted,
+                              title: Text(
+                                hasContact
+                                    ? entry.contactName!.trim()
+                                    : entry.number,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.label.copyWith(
+                                  color: palette.ink,
+                                ),
                               ),
-                            ),
-                            trailing: digits.isEmpty
-                                ? null
-                                : IconButton(
-                                    tooltip: isTl ? 'Tawagan' : 'Call',
-                                    onPressed: () => _dialNumber(entry.number),
-                                    icon: PixelIcon(
-                                      'phone-call',
-                                      size: 18,
-                                      color: palette.inkSoft,
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (hasContact)
+                                    Text(
+                                      entry.number,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.monoSmall.copyWith(
+                                        fontSize: 11.5,
+                                        color: palette.inkSoft,
+                                      ),
+                                    ),
+                                  Text(
+                                    _formatCallSubtitle(entry, isTl),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.meta.copyWith(
+                                      color: entry.wasBlocked
+                                          ? palette.riskHigh
+                                          : palette.muted,
                                     ),
                                   ),
-                          );
-                        },
-                      ),
+                                ],
+                              ),
+                              trailing: digits.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: isTl ? 'Tawagan' : 'Call',
+                                      onPressed: () =>
+                                          _dialNumber(entry.number),
+                                      icon: PixelIcon(
+                                        'phone-call',
+                                        size: 18,
+                                        color: palette.inkSoft,
+                                      ),
+                                    ),
+                            );
+                          },
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
           ],
         );
 

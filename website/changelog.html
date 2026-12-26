@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Changelog — Guardia</title>
-  <meta name="description" content="Release notes for Guardia v1.3.0 (Build 13, formerly Salag, ph.pixel6.hinto_muna): Dual-Flavor Play &amp; Direct APK editions, upgraded 4.4 µs Web Guard DNS engine, Phone Adware &amp; Auto-Install Cleaner, natural conversational AI, and Rules v2.1.0." />
+  <meta name="description" content="Release notes for Guardia v1.4.0 (Build 15): NEW Guardia Lifetime one-time unlock (on-device AI brains, Web Guard filterlists, Deepfake Call Guard, Adware Cleaner, extended history), Scam Check sidebar with saved chats, plus fixes for SMS alerts, AI engine, Alerts bell, deepfake history, and call history." />
   <meta name="theme-color" content="#F6F5F2" />
   <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
   <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://salag.vercel.app/changelog" />
   <meta property="og:title" content="Changelog — Guardia" />
-  <meta property="og:description" content="Release notes for Guardia v1.3.0 (Build 13) and earlier releases." />
+  <meta property="og:description" content="Release notes for Guardia v1.4.0 (Build 15) and earlier releases." />
   <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
   <link rel="canonical" href="https://salag.vercel.app/changelog" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -24,7 +24,7 @@
 
   <header class="site-header">
     <div class="nav-shell">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.3</span></a>
+      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.4</span></a>
       <nav class="nav-links" aria-label="Primary navigation">
         <a class="nav-link" href="/">Home</a>
         <a class="nav-link" href="/testers">Closed Beta</a>
@@ -52,7 +52,7 @@
     <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
       <a href="/testers">Join Closed Beta (PH)</a>
-      <a href="/changelog" aria-current="page">Changelog (v1.3.0)</a>
+      <a href="/changelog" aria-current="page">Changelog (v1.4.0)</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/terms">Terms &amp; Conditions</a>
       <a href="/support">Support &amp; Hotlines</a>
@@ -74,7 +74,22 @@
 
     <section class="container-narrow doc-body">
       <article class="doc-card card-tint">
-        <h2>v1.3.0 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Latest &mdash; Guardia (Build 13)</span></h2>
+        <h2>v1.4.0 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Latest &mdash; Guardia (Build 15)</span></h2>
+        <p><strong>Guardia Lifetime One-Time Unlock &amp; Bug Fixes: On-Device AI Brains, Web Guard Filterlists, Deepfake Call Guard, Adware Cleaner, Scam Check Sidebar, SMS Alert Scoring &amp; Call History</strong></p>
+        <ul>
+          <li><strong>New &mdash; Guardia Lifetime (One-Time Purchase):</strong> A single unlock via Google Play Billing opens the premium toolkit &mdash; unlimited Deepfake Call Guard (10 free scans/day), On-Device AI brain downloads, Web Guard online filterlists (Direct edition), Phone Adware Cleaner, and extended scan history (1,000 scans &amp; 500 call records). Core scam protection stays free forever; Settings &rarr; Guardia Lifetime to unlock or restore purchases.</li>
+          <li><strong>New &mdash; Scam Check Sidebar:</strong> The chat header menu opens a clean sidebar with a live device-memory donut, New Chat, and up to 30 saved recent conversations (switch or delete); Load/Unload Model lives inside the engine dropdown for the On-Device engine.</li>
+          <li><strong>Fixed &mdash; Live SMS Alerts Score Parity &amp; Alert History:</strong> Live SMS warnings and the Inspect result screen now score messages with the same on-device scam analyzer, so the SnackBar score and verdict always match 1:1. Scam alerts are also saved to an on-device history (last 60, auto-deduplicated).</li>
+          <li><strong>Improved &mdash; Web Guard Online Filterlists (Direct Edition):</strong> The Direct APK unlocks zero-server online filterlists inside Web Guard &mdash; toggle, refresh, and add custom blocklist URLs (e.g. HaGeZi Multi LIGHT, AdGuard DNS Filter) alongside the built-in packs. Hidden on the Play edition.</li>
+          <li><strong>Fixed &mdash; AI Engine Stability:</strong> The on-device AI model loads once on your first message instead of reloading on every follow-up; deleting a downloaded model or clearing your Gemini API key asks for confirmation first; pressing Back keeps the AI warm.</li>
+          <li><strong>Fixed &mdash; Alerts Bell, Filters &amp; Mark All Read:</strong> The Home alerts bell shows an unread badge, opens the Alerts screen directly, and supports filtering plus Mark All Read (verified at 200% font scale).</li>
+          <li><strong>Fixed &mdash; Deepfake Guard &amp; History:</strong> Each live deepfake detection saves its own matched camera frame; tapping a saved scan shows the full screenshot with forensic overlays, and tapping the image opens a fullscreen pinch-zoom viewer; the floating pill shows one clean verdict.</li>
+          <li><strong>Fixed &mdash; Unified Call History &amp; CallBlock:</strong> Call history merges device incoming, outgoing, and missed calls with screened blocked calls (15-second deduplication). Direct edition adds an opt-in Show Full Call History card whose enable flow now completes reliably; the Play edition hides call-log features entirely.</li>
+        </ul>
+      </article>
+
+      <article class="doc-card">
+        <h2>v1.3.0 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Guardia (Build 13)</span></h2>
         <p><strong>Dual-Flavor Play &amp; Direct APK Editions, Upgraded 4.4 &micro;s Web Guard DNS Engine, NEW Phone Adware &amp; Auto-Install Cleaner, and Natural Conversational AI</strong></p>
         <ul>
           <li><strong>Dual-Flavor Editions (<span class="mono">--flavor play</span> &amp; <span class="mono">--flavor direct</span>):</strong>

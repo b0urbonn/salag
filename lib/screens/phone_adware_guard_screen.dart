@@ -221,7 +221,7 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                                   isTaglish: isTl,
                                   details: isTl
                                       ? [
-                                          'Sinusuri nito nang 100% lokal ang mga kilalang OEM auto-installers (Digital Turbine, AppCloud, Palm Store, Xiaomi MSA, HeyTap, Vivo) at nakatagong pop-up adware apps.',
+                                          'Sinusuri nito nang 100% lokal ang mga kilalang OEM auto-installers (Digital Turbine, AppCloud, Palm Store, Xiaomi MSA, HeyTap, Vivo) at nakatagong pop-up adware APKs (sa Direct Edition).',
                                           'Gamitin ang 3-Step Audit sa ibaba para patayin ang full-screen pop-up permissions, unknown app installs, at browser notification spam.',
                                         ]
                                       : [

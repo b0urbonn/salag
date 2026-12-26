@@ -1,7 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Direct APK edition ONLY (GitHub / website distribution, never Google Play):
-         Enables on-device Deep Ghost/Hidden-Icon Adware APK scanning and 1-tap
-         user-confirmed uninstall prompts. Physically excluded from the `play` flavor. -->
+         Enables on-device Deep Ghost/Hidden-Icon Adware APK scanning, 1-tap
+         user-confirmed uninstall prompts, and optional full CallBlock call log
+         history (READ_CALL_LOG). Physically excluded from the `play` flavor. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
 </manifest>

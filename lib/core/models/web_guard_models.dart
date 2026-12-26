@@ -122,6 +122,92 @@ class WebGuardSettings {
   }
 }
 
+/// Metadata and runtime state of an online zero-server DNS filterlist (Direct edition).
+@immutable
+class WebGuardFilterListInfo {
+  const WebGuardFilterListInfo({
+    required this.id,
+    required this.name,
+    this.description = '',
+    required this.url,
+    this.category = 'recommended',
+    this.enabled = false,
+    this.isCustom = false,
+    this.domainCount = 0,
+    this.lastUpdatedEpochMs = 0,
+    this.lastError = '',
+  });
+
+  final String id;
+  final String name;
+  final String description;
+  final String url;
+  final String category;
+  final bool enabled;
+  final bool isCustom;
+  final int domainCount;
+  final int lastUpdatedEpochMs;
+  final String lastError;
+
+  DateTime? get lastUpdated => lastUpdatedEpochMs > 0
+      ? DateTime.fromMillisecondsSinceEpoch(lastUpdatedEpochMs)
+      : null;
+
+  factory WebGuardFilterListInfo.fromMap(Map<Object?, Object?> map) {
+    return WebGuardFilterListInfo(
+      id: (map['id'] as String? ?? '').trim(),
+      name: (map['name'] as String? ?? '').trim(),
+      description: (map['description'] as String? ?? '').trim(),
+      url: (map['url'] as String? ?? '').trim(),
+      category: (map['category'] as String? ?? 'recommended').trim(),
+      enabled: map['enabled'] == true,
+      isCustom: map['isCustom'] == true,
+      domainCount: (map['domainCount'] as num?)?.toInt() ?? 0,
+      lastUpdatedEpochMs: (map['lastUpdatedEpochMs'] as num?)?.toInt() ?? 0,
+      lastError: (map['lastError'] as String? ?? '').trim(),
+    );
+  }
+}
+
+/// Summary returned after refreshing online DNS filterlists over HTTPS.
+@immutable
+class WebGuardFilterListRefreshResult {
+  const WebGuardFilterListRefreshResult({
+    this.supported = false,
+    this.updatedCount = 0,
+    this.unchangedCount = 0,
+    this.failedCount = 0,
+    this.lists = const <WebGuardFilterListInfo>[],
+  });
+
+  final bool supported;
+  final int updatedCount;
+  final int unchangedCount;
+  final int failedCount;
+  final List<WebGuardFilterListInfo> lists;
+
+  factory WebGuardFilterListRefreshResult.fromMap(Map<Object?, Object?>? map) {
+    if (map == null) return const WebGuardFilterListRefreshResult();
+    final rawLists = map['lists'];
+    final parsed = <WebGuardFilterListInfo>[];
+    if (rawLists is List) {
+      for (final item in rawLists) {
+        if (item is Map<Object?, Object?>) {
+          final info = WebGuardFilterListInfo.fromMap(item);
+          if (info.id.isNotEmpty) parsed.add(info);
+        }
+      }
+    }
+    return WebGuardFilterListRefreshResult(
+      supported: map['supported'] == true,
+      updatedCount: (map['updatedCount'] as num?)?.toInt() ?? 0,
+      unchangedCount: (map['unchangedCount'] as num?)?.toInt() ?? 0,
+      failedCount: (map['failedCount'] as num?)?.toInt() ?? 0,
+      lists: List<WebGuardFilterListInfo>.unmodifiable(parsed),
+    );
+  }
+}
+
 /// Live runtime state of the native Android local VPN DNS filter.
 @immutable
 class WebGuardStatus {
@@ -138,6 +224,8 @@ class WebGuardStatus {
     this.autoInstallRuleCount = 0,
     this.malvertisingRuleCount = 0,
     this.adsFullRuleCount = 0,
+    this.onlineFilterListCount = 0,
+    this.queriesIntercepted = 0,
   });
 
   final bool isRunning;
@@ -152,6 +240,8 @@ class WebGuardStatus {
   final int autoInstallRuleCount;
   final int malvertisingRuleCount;
   final int adsFullRuleCount;
+  final int onlineFilterListCount;
+  final int queriesIntercepted;
 
   bool get isDirectEdition =>
       fullAdBlockAvailable || distributionChannel == 'direct';
@@ -173,6 +263,8 @@ class WebGuardStatus {
     int? autoInstallRuleCount,
     int? malvertisingRuleCount,
     int? adsFullRuleCount,
+    int? onlineFilterListCount,
+    int? queriesIntercepted,
   }) {
     return WebGuardStatus(
       isRunning: isRunning ?? this.isRunning,
@@ -188,6 +280,9 @@ class WebGuardStatus {
       malvertisingRuleCount:
           malvertisingRuleCount ?? this.malvertisingRuleCount,
       adsFullRuleCount: adsFullRuleCount ?? this.adsFullRuleCount,
+      onlineFilterListCount:
+          onlineFilterListCount ?? this.onlineFilterListCount,
+      queriesIntercepted: queriesIntercepted ?? this.queriesIntercepted,
     );
   }
 
@@ -209,6 +304,9 @@ class WebGuardStatus {
       malvertisingRuleCount:
           (map['malvertisingRuleCount'] as num?)?.toInt() ?? 0,
       adsFullRuleCount: (map['adsFullRuleCount'] as num?)?.toInt() ?? 0,
+      onlineFilterListCount:
+          (map['onlineFilterListCount'] as num?)?.toInt() ?? 0,
+      queriesIntercepted: (map['queriesIntercepted'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -295,6 +393,8 @@ class WebGuardDnsSelfTestResult {
     this.intercepted = false,
     this.privateDnsActive = false,
     this.privateDnsHost = '',
+    this.privateDnsMode = 'off',
+    this.queriesIntercepted = 0,
     this.isPaused = false,
     this.activeRuleCount = 0,
   });
@@ -304,6 +404,10 @@ class WebGuardDnsSelfTestResult {
   final bool intercepted;
   final bool privateDnsActive;
   final String privateDnsHost;
+
+  /// One of: `off`, `opportunistic`, `strict`.
+  final String privateDnsMode;
+  final int queriesIntercepted;
   final bool isPaused;
   final int activeRuleCount;
 
@@ -314,6 +418,8 @@ class WebGuardDnsSelfTestResult {
       intercepted: map['intercepted'] == true,
       privateDnsActive: map['privateDnsActive'] == true,
       privateDnsHost: (map['privateDnsHost'] as String? ?? '').trim(),
+      privateDnsMode: (map['privateDnsMode'] as String? ?? 'off').trim(),
+      queriesIntercepted: (map['queriesIntercepted'] as num?)?.toInt() ?? 0,
       isPaused: map['isPaused'] == true,
       activeRuleCount: (map['activeRuleCount'] as num?)?.toInt() ?? 0,
     );
@@ -874,10 +980,44 @@ int totalActiveRuleCount({
   return total;
 }
 
+/// Big-tech, social, CDN, and e-commerce parent roots that serve ads/trackers
+/// on dedicated subdomains (e.g. `adservice.google.com`, `an.facebook.com`,
+/// `ads.tiktok.com`, `ads.shopee.ph`). These must NOT be suffix-allowlisted
+/// globally so ad-blocker rules can block their ad subdomains while native
+/// exact-host anti-breakage keeps the core apps & sites working cleanly.
+const Set<String> kAdBearingParentDomains = {
+  'google.com',
+  'microsoft.com',
+  'live.com',
+  'office.com',
+  'office365.com',
+  'apple.com',
+  'icloud.com',
+  'facebook.com',
+  'instagram.com',
+  'meta.com',
+  'tiktok.com',
+  'youtube.com',
+  'youtu.be',
+  'amazon.com',
+  'temu.com',
+  'reddit.com',
+  'linkedin.com',
+  'x.com',
+  'twitter.com',
+  'netflix.com',
+  'spotify.com',
+  'shopee.ph',
+  'lazada.com.ph',
+  'grab.com',
+  'foodpanda.ph',
+};
+
 /// Builds the effective native allowlist by combining Guardia's verified
-/// official PH domains (excluding domains explicitly blocked by user custom
-/// rules or enabled Focus packs so intentional blocks always work) with the
-/// user's explicit allowlist (which always takes highest precedence).
+/// official PH banks, e-wallets, telcos, couriers & government domains
+/// (excluding ad-bearing big-tech/social parent roots and any domain explicitly
+/// blocked by user custom rules or enabled Focus packs) with the user's
+/// explicit allowlist (which always takes highest precedence).
 List<String> buildEffectiveWebGuardAllowlist({
   required Iterable<String> userAllowlist,
   required Iterable<String> officialDomains,
@@ -898,6 +1038,8 @@ List<String> buildEffectiveWebGuardAllowlist({
   for (final raw in officialDomains) {
     final clean = raw.trim().toLowerCase();
     if (clean.isEmpty) continue;
+    // Never suffix-allowlist big-tech/social/e-commerce roots that host ad subdomains.
+    if (kAdBearingParentDomains.contains(clean)) continue;
     final blockedByUser = explicitBlocks.any(
       (b) => matchesBlockedDomain(clean, b) || matchesBlockedDomain(b, clean),
     );

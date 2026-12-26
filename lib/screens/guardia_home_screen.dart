@@ -37,6 +37,8 @@ class GuardiaHomeScreen extends StatefulWidget {
     required this.onOpenEmergencyRescue,
     required this.onOpenLearn,
     required this.onScanText,
+    this.unreadAlertCount = 0,
+    this.onOpenAlerts,
     this.webGuardActive = false,
     this.webGuardBlockedCount = 0,
     this.webGuardIsDirectEdition = false,
@@ -53,9 +55,11 @@ class GuardiaHomeScreen extends StatefulWidget {
   final bool callGuardActive;
   final bool callGuardAlert;
   final int smsFlaggedCount;
+  final int unreadAlertCount;
   final String aiEngineLabel;
   final VoidCallback onToggleBigText;
   final VoidCallback onOpenHistory;
+  final VoidCallback? onOpenAlerts;
   final VoidCallback onOpenSettings;
   final ValueChanged<int> onSelectTab;
   final ValueChanged<AnalysisResult> onOpenResult;
@@ -382,7 +386,7 @@ class _GuardiaHomeScreenState extends State<GuardiaHomeScreen>
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Top bar: streak badge (left) + Aa+ + Settings (rightmost)
+                    // Top bar: streak badge (left) + Aa+ + Alerts bell + Settings (right)
                     Row(
                       children: [
                         if (widget.settings.streakDays > 0) ...[
@@ -398,7 +402,16 @@ class _GuardiaHomeScreenState extends State<GuardiaHomeScreen>
                           hapticsEnabled: haptics,
                           onTap: widget.onToggleBigText,
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 4),
+                        if (widget.onOpenAlerts != null) ...[
+                          _CanopyNotificationButton(
+                            unreadCount: widget.unreadAlertCount,
+                            tooltip: strings.alertsTooltip,
+                            hapticsEnabled: haptics,
+                            onTap: widget.onOpenAlerts!,
+                          ),
+                          const SizedBox(width: 2),
+                        ],
                         _CanopyIconButton(
                           iconName: 'settings',
                           tooltip: strings.tabSettings,
@@ -1015,6 +1028,79 @@ class _HomeBentoTile extends StatelessWidget {
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CanopyNotificationButton extends StatelessWidget {
+  const _CanopyNotificationButton({
+    required this.unreadCount,
+    required this.tooltip,
+    required this.hapticsEnabled,
+    required this.onTap,
+  });
+
+  final int unreadCount;
+  final String tooltip;
+  final bool hapticsEnabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final badgeLabel = unreadCount > 99 ? '99+' : '$unreadCount';
+    return Tooltip(
+      message: tooltip,
+      child: SpringButton(
+        onPressed: onTap,
+        haptic: hapticsEnabled,
+        borderRadius: AppRadius.borderPill,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              const PixelIcon(
+                'bell',
+                size: 20,
+                color: GuardiaHeroCanopy.ink,
+              ),
+              if (unreadCount > 0)
+                Positioned(
+                  top: -5,
+                  right: -6,
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.0,
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 16),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFF4D57),
+                        borderRadius: AppRadius.borderPill,
+                        border: Border.all(
+                          color: const Color(0xFF141417),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Text(
+                        badgeLabel,
+                        textAlign: TextAlign.center,
+                        style: AppTypography.monoSmall.copyWith(
+                          fontSize: 9.5,
+                          height: 1.05,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

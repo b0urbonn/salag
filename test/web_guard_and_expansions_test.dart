@@ -13,6 +13,7 @@ import 'package:hinto_muna/core/models/web_guard_models.dart';
 import 'package:hinto_muna/core/platform/android_bridge.dart';
 import 'package:hinto_muna/core/rules/scam_analyzer.dart';
 import 'package:hinto_muna/core/storage/local_store.dart';
+import 'package:hinto_muna/core/pro/pro_entitlement.dart';
 import 'package:hinto_muna/screens/emergency_rescue_screen.dart';
 import 'package:hinto_muna/screens/guardia_home_screen.dart';
 import 'package:hinto_muna/screens/learn_history_screen.dart';
@@ -46,6 +47,27 @@ class _FakeWebGuardBridge extends AndroidBridge {
   String? lastSettingsTarget;
   String? lastSettingsPackage;
   String? lastUninstallPackage;
+  int refreshFilterListsCalls = 0;
+  List<WebGuardFilterListInfo> filterLists = [
+    const WebGuardFilterListInfo(
+      id: 'hagezi_light',
+      name: 'HaGeZi Multi LIGHT',
+      description: 'Low-breakage ad & tracker DNS filterlist',
+      url: 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/light.txt',
+      enabled: true,
+      isCustom: false,
+      domainCount: 42100,
+    ),
+    const WebGuardFilterListInfo(
+      id: 'adguard_dns',
+      name: 'AdGuard DNS Filter',
+      description: 'Popular mobile & web ad filterlist',
+      url: 'https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt',
+      enabled: false,
+      isCustom: false,
+      domainCount: 0,
+    ),
+  ];
 
   WebGuardDnsSelfTestResult selfTestResult = const WebGuardDnsSelfTestResult(
     status: 'active',
@@ -247,6 +269,83 @@ class _FakeWebGuardBridge extends AndroidBridge {
     dialedNumber = phoneNumber;
     return true;
   }
+
+  @override
+  Future<List<WebGuardFilterListInfo>> getWebGuardFilterLists() async =>
+      directEdition ? List<WebGuardFilterListInfo>.of(filterLists) : const [];
+
+  @override
+  Future<List<WebGuardFilterListInfo>> toggleWebGuardFilterList({
+    required String id,
+    required bool enabled,
+  }) async {
+    filterLists = [
+      for (final l in filterLists)
+        if (l.id == id)
+          WebGuardFilterListInfo(
+            id: l.id,
+            name: l.name,
+            description: l.description,
+            url: l.url,
+            enabled: enabled,
+            isCustom: l.isCustom,
+            domainCount: l.domainCount,
+            lastUpdatedEpochMs: l.lastUpdatedEpochMs,
+            lastError: l.lastError,
+          )
+        else
+          l,
+    ];
+    return List<WebGuardFilterListInfo>.of(filterLists);
+  }
+
+  @override
+  Future<WebGuardFilterListRefreshResult> refreshWebGuardFilterLists({
+    String? id,
+    int onlyIfStaleMs = 0,
+  }) async {
+    refreshFilterListsCalls += 1;
+    return WebGuardFilterListRefreshResult(
+      supported: directEdition,
+      updatedCount: 1,
+      unchangedCount: 0,
+      failedCount: 0,
+      lists: List<WebGuardFilterListInfo>.of(filterLists),
+    );
+  }
+
+  @override
+  Future<({bool ok, String? error, List<WebGuardFilterListInfo> lists})>
+      addCustomWebGuardFilterList({
+    required String name,
+    required String url,
+  }) async {
+    filterLists = [
+      ...filterLists,
+      WebGuardFilterListInfo(
+        id: 'custom_${filterLists.length + 1}',
+        name: name,
+        description: 'Custom online list',
+        url: url,
+        enabled: true,
+        isCustom: true,
+        domainCount: 120,
+      ),
+    ];
+    return (
+      ok: true,
+      error: null,
+      lists: List<WebGuardFilterListInfo>.of(filterLists),
+    );
+  }
+
+  @override
+  Future<List<WebGuardFilterListInfo>> removeCustomWebGuardFilterList(
+    String id,
+  ) async {
+    filterLists = filterLists.where((l) => l.id != id).toList();
+    return List<WebGuardFilterListInfo>.of(filterLists);
+  }
 }
 
 Future<void> _pumpFrames(WidgetTester tester, {int ms = 500}) async {
@@ -273,6 +372,12 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    ProEntitlement.instance.debugReset();
+    ProEntitlement.instance.debugSetUnlocked(true);
+  });
+
+  tearDown(() {
+    ProEntitlement.instance.debugReset();
   });
 
   group('Web Guard models, normalization & allowlist precedence', () {

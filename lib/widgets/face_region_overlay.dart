@@ -162,6 +162,8 @@ class FaceRegionOverlay extends StatelessWidget {
     this.maxHeight = 224,
     this.showMetadataStrip = true,
     this.onDarkSurface = false,
+    this.cropToRegion = false,
+    this.onImageTap,
   });
 
   final String verdict;
@@ -179,6 +181,13 @@ class FaceRegionOverlay extends StatelessWidget {
   final double maxHeight;
   final bool showMetadataStrip;
   final bool onDarkSurface;
+
+  /// When true and a valid [cropBox] exists, the viewport shows only the
+  /// detected capture region instead of the full frame (history detail view).
+  final bool cropToRegion;
+
+  /// Optional tap handler on the image stage (e.g. open fullscreen viewer).
+  final VoidCallback? onImageTap;
 
   Color _verdictAccent(AppPalette palette) {
     return switch (verdict) {
@@ -242,6 +251,7 @@ class FaceRegionOverlay extends StatelessWidget {
     final hasValidFaceBox =
         faceDetected && faceBox != null && faceBox!.isValid;
     final hasValidCropBox = cropBox != null && cropBox!.isValid;
+    final showCropRegion = cropToRegion && hasValidCropBox;
 
     final rawRatio = (imageWidth > 0 && imageHeight > 0)
         ? imageWidth / imageHeight
@@ -271,7 +281,9 @@ class FaceRegionOverlay extends StatelessWidget {
             final stageHeight =
                 math.min(maxHeight, maxW / stageRatio).clamp(142.0, maxHeight);
 
-            return ClipRRect(
+            return GestureDetector(
+              onTap: onImageTap,
+              child: ClipRRect(
               borderRadius: stageRadius,
               child: Container(
                 width: maxW,
@@ -307,16 +319,48 @@ class FaceRegionOverlay extends StatelessWidget {
                             return Stack(
                               fit: StackFit.expand,
                               children: [
-                                _AsyncLocalPreviewImage(
-                                  path: previewImagePath,
-                                  fit: BoxFit.fill,
-                                  filterQuality: FilterQuality.medium,
-                                  fallbackBuilder: (_) =>
-                                      _RadarViewportBackground(
-                                    accentColor: stageAccent,
-                                    isDetected: faceDetected,
+                                if (showCropRegion)
+                                  // Cropped forensic view: only the detected
+                                  // capture region fills the viewport.
+                                  ClipRect(
+                                    child: Transform.translate(
+                                      offset: Offset(
+                                        -cropBox!.left * vw,
+                                        -cropBox!.top * vh,
+                                      ),
+                                      child: Transform.scale(
+                                        scaleX: 1 / cropBox!.width,
+                                        scaleY: 1 / cropBox!.height,
+                                        alignment: Alignment.topLeft,
+                                        child: SizedBox(
+                                          width: vw,
+                                          height: vh,
+                                          child: _AsyncLocalPreviewImage(
+                                            path: previewImagePath,
+                                            fit: BoxFit.fill,
+                                            filterQuality:
+                                                FilterQuality.medium,
+                                            fallbackBuilder: (_) =>
+                                                _RadarViewportBackground(
+                                              accentColor: stageAccent,
+                                              isDetected: faceDetected,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  _AsyncLocalPreviewImage(
+                                    path: previewImagePath,
+                                    fit: BoxFit.fill,
+                                    filterQuality: FilterQuality.medium,
+                                    fallbackBuilder: (_) =>
+                                        _RadarViewportBackground(
+                                      accentColor: stageAccent,
+                                      isDetected: faceDetected,
+                                    ),
                                   ),
-                                ),
 
                                 // Ultra-subtle 6% technical framing grid over image & stage
                                 Positioned.fill(
@@ -331,30 +375,34 @@ class FaceRegionOverlay extends StatelessWidget {
                                 ),
 
                                 // Precision dashed 1.55× ROI + color-coded L-brackets
-                                Positioned.fill(
-                                  child: IgnorePointer(
-                                    child: CustomPaint(
-                                      painter: _FaceRegionPainter(
-                                        faceBox:
-                                            hasValidFaceBox ? faceBox : null,
-                                        cropBox:
-                                            hasValidCropBox ? cropBox : null,
-                                        faceDetected: faceDetected,
-                                        accentColor: stageAccent,
+                                // (hidden in cropped mode — boxes are in full-frame coords)
+                                if (!showCropRegion)
+                                  Positioned.fill(
+                                    child: IgnorePointer(
+                                      child: CustomPaint(
+                                        painter: _FaceRegionPainter(
+                                          faceBox: hasValidFaceBox
+                                              ? faceBox
+                                              : null,
+                                          cropBox: hasValidCropBox
+                                              ? cropBox
+                                              : null,
+                                          faceDetected: faceDetected,
+                                          accentColor: stageAccent,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
 
                                 // Face-anchored verdict pill
-                                if (hasValidFaceBox)
+                                if (hasValidFaceBox && !showCropRegion)
                                   _buildFloatingFacePill(
                                     vw: vw,
                                     vh: vh,
                                     box: faceBox!,
                                     accent: stageAccent,
                                   )
-                                else if (!faceDetected)
+                                else if (!faceDetected && !showCropRegion)
                                   Center(
                                     child: Padding(
                                       padding: const EdgeInsets.symmetric(
@@ -536,8 +584,33 @@ class FaceRegionOverlay extends StatelessWidget {
                         ),
                       ),
                     ),
+
+                    // Expand affordance when the stage opens a fullscreen viewer
+                    if (onImageTap != null)
+                      Positioned(
+                        right: 8,
+                        bottom: 8,
+                        child: IgnorePointer(
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: const Color(0xB30B1210),
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.18),
+                              ),
+                            ),
+                            child: PixelIcon(
+                              'scan-face',
+                              size: 14,
+                              color: Colors.white.withValues(alpha: 0.9),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
+              ),
               ),
             );
           },
@@ -1122,6 +1195,7 @@ class FaceRegionThumbnail extends StatelessWidget {
               children: [
                 Image.file(
                   file,
+                  key: ValueKey<String>(file.path),
                   fit: BoxFit.cover,
                   gaplessPlayback: true,
                   errorBuilder: (_, _, _) => buildFallback(),
@@ -1133,6 +1207,8 @@ class FaceRegionThumbnail extends StatelessWidget {
                     child: CustomPaint(
                       painter: _MiniFaceBoxPainter(
                         faceBox: entry.faceBox!,
+                        imageWidth: entry.imageWidth,
+                        imageHeight: entry.imageHeight,
                         color: meta.accent,
                       ),
                     ),
@@ -1162,6 +1238,19 @@ class FaceRegionThumbnail extends StatelessWidget {
   }
 }
 
+/// Evicts a Call Guard preview JPEG path from both Flutter's decoded image cache
+/// and the local file-existence cache so replaced/deleted snapshots never show stale frames.
+void evictCallGuardPreviewCache(String? path) {
+  final trimmed = path?.trim();
+  if (trimmed == null || trimmed.isEmpty) return;
+  _PreviewFileCache.invalidate(trimmed);
+  try {
+    PaintingBinding.instance.imageCache.evict(FileImage(File(trimmed)));
+  } catch (_) {
+    // Ignore when called outside an active PaintingBinding
+  }
+}
+
 /// Bounded asynchronous file-existence cache preventing synchronous `existsSync`
 /// calls inside `build()` during History and Call Guard list scrolling.
 class _PreviewFileCache {
@@ -1172,17 +1261,21 @@ class _PreviewFileCache {
 
   static Future<bool> checkExists(String path) async {
     final existing = _existsCache[path];
-    if (existing != null) return existing;
+    if (existing == true) return true;
     bool exists = false;
     try {
       exists = await File(path).exists();
     } catch (_) {
       exists = false;
     }
-    if (_existsCache.length >= _maxEntries) {
-      _existsCache.clear();
+    if (exists) {
+      if (_existsCache.length >= _maxEntries) {
+        _existsCache.clear();
+      }
+      _existsCache[path] = true;
+    } else {
+      _existsCache.remove(path);
     }
-    _existsCache[path] = exists;
     return exists;
   }
 
@@ -1276,6 +1369,7 @@ class _AsyncLocalPreviewImage extends StatelessWidget {
       fileBuilder: (context, file) {
         return Image.file(
           file,
+          key: ValueKey<String>(file.path),
           fit: fit,
           gaplessPlayback: true,
           filterQuality: filterQuality,
@@ -1293,19 +1387,40 @@ class _MiniFaceBoxPainter extends CustomPainter {
   const _MiniFaceBoxPainter({
     required this.faceBox,
     required this.color,
+    this.imageWidth = 0,
+    this.imageHeight = 0,
   });
 
   final NormalizedRectBox faceBox;
   final Color color;
+  final int imageWidth;
+  final int imageHeight;
 
   @override
   void paint(Canvas canvas, Size size) {
+    double drawW = size.width;
+    double drawH = size.height;
+    double offsetX = 0.0;
+    double offsetY = 0.0;
+
+    // Match BoxFit.cover scaling & center crop when source dimensions are known
+    if (imageWidth > 0 && imageHeight > 0 && size.width > 0 && size.height > 0) {
+      final srcW = imageWidth.toDouble();
+      final srcH = imageHeight.toDouble();
+      final scale = math.max(size.width / srcW, size.height / srcH);
+      drawW = srcW * scale;
+      drawH = srcH * scale;
+      offsetX = (size.width - drawW) * 0.5;
+      offsetY = (size.height - drawH) * 0.5;
+    }
+
     final r = Rect.fromLTRB(
-      (faceBox.left * size.width).clamp(2.0, size.width - 4.0),
-      (faceBox.top * size.height).clamp(2.0, size.height - 4.0),
-      (faceBox.right * size.width).clamp(4.0, size.width - 2.0),
-      (faceBox.bottom * size.height).clamp(4.0, size.height - 2.0),
+      (offsetX + faceBox.left * drawW).clamp(2.0, size.width - 4.0),
+      (offsetY + faceBox.top * drawH).clamp(2.0, size.height - 4.0),
+      (offsetX + faceBox.right * drawW).clamp(4.0, size.width - 2.0),
+      (offsetY + faceBox.bottom * drawH).clamp(4.0, size.height - 2.0),
     );
+    if (r.width < 3.0 || r.height < 3.0) return;
     final len = (math.min(r.width, r.height) * 0.32).clamp(3.5, 7.0);
     final path = Path()
       ..moveTo(r.left, r.top + len)
@@ -1342,7 +1457,10 @@ class _MiniFaceBoxPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MiniFaceBoxPainter oldDelegate) {
-    return oldDelegate.faceBox != faceBox || oldDelegate.color != color;
+    return oldDelegate.faceBox != faceBox ||
+        oldDelegate.color != color ||
+        oldDelegate.imageWidth != imageWidth ||
+        oldDelegate.imageHeight != imageHeight;
   }
 }
 
@@ -1383,6 +1501,86 @@ String _formatRelativeTimestamp(DateTime dt, {required bool isTaglish}) {
     return isTaglish ? '${diff.inHours}h nakalipas' : '${diff.inHours}h ago';
   }
   return isTaglish ? '${diff.inDays}d nakalipas' : '${diff.inDays}d ago';
+}
+
+/// Fullscreen forensic image viewer for saved call-guard scans — pinch-zoom,
+/// pan, and a clean close affordance over a true-black stage.
+Future<void> showCallGuardFullscreenImage({
+  required BuildContext context,
+  required String? imagePath,
+  String caption = '',
+}) async {
+  if (imagePath == null || imagePath.trim().isEmpty) return;
+  await showDialog<void>(
+    context: context,
+    barrierColor: Colors.black,
+    builder: (dialogCtx) {
+      final viewSize = MediaQuery.sizeOf(dialogCtx);
+      return Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            InteractiveViewer(
+              minScale: 0.5,
+              maxScale: 6,
+              child: SizedBox(
+                width: viewSize.width,
+                height: viewSize.height,
+                child: _AsyncLocalPreviewImage(
+                  path: imagePath,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                  fallbackBuilder: (_) => Center(
+                    child: PixelIcon(
+                      'scan-face',
+                      size: 48,
+                      color: Colors.white.withValues(alpha: 0.35),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (caption.trim().isNotEmpty)
+              Positioned(
+                left: 16,
+                right: 64,
+                bottom: 20,
+                child: IgnorePointer(
+                  child: Text(
+                    caption,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.meta.copyWith(
+                      fontSize: 12,
+                      color: Colors.white.withValues(alpha: 0.75),
+                    ),
+                  ),
+                ),
+              ),
+            Positioned(
+              top: MediaQuery.paddingOf(dialogCtx).top + 8,
+              right: 12,
+              child: IconButton.filledTonal(
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+                icon: const PixelIcon(
+                  'x-circle',
+                  size: 18,
+                  color: Colors.white,
+                ),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.14),
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 /// Shared Apple-sheet-grade two-tone forensic detail sheet for viewing a
@@ -1480,6 +1678,12 @@ Future<void> showCallGuardEntryDetailSheet({
                             isLive: false,
                             isTaglish: isTaglish,
                             maxHeight: 236,
+                            onImageTap: () => showCallGuardFullscreenImage(
+                              context: sheetCtx,
+                              imagePath: entry.previewImagePath,
+                              caption:
+                                  '$sourceTitle · ${meta.label} · $relativeTime',
+                            ),
                           ),
                           const SizedBox(height: 14),
 

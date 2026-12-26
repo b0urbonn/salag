@@ -131,7 +131,7 @@ class ScamAnalyzer {
       _addFlag(flags, 'malicious_apk_link', matchedSnippet: apkMatch);
     }
 
-    // 1c. remote_access_scam (45)
+    // 1c. remote_access_scam (50)
     final remoteAccessMatch = _evaluateRemoteAccessScam(trimmed);
     if (remoteAccessMatch != null) {
       _addFlag(flags, 'remote_access_scam', matchedSnippet: remoteAccessMatch);
@@ -574,7 +574,7 @@ class ScamAnalyzer {
   );
 
   static final RegExp _negatedShareWarningPattern = RegExp(
-    r'\b(?:never|do\s+not|don\x27?t|huwag(?:\s+po)?|wag(?:\s+po)?)\s+(?:ever\s+)?(?:share|give|send|disclose|reveal|tell|provide|reply|forward|enter|ibigay|i-?share|i-?send|sabihin|ipasa)\b[^.!?\n]*',
+    r'\b(?:never|do\s+not|don\x27?t|huwag(?:\s+po)?|wag(?:\s+po)?)\s+(?:ever\s+)?(?:share|give|send|disclose|reveal|tell|provide|reply|forward|enter|ibigay|i-?share|i-?send|sabihin|ipasa)\b[^.!?\n]*|\bwill\s+never\s+ask\b[^.!?\n]*',
     caseSensitive: false,
   );
 

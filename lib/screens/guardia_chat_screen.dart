@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +22,7 @@ import '../widgets/pixel_icon.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/surface_card.dart';
 import 'guardia_engine_screen.dart';
+import 'pro_paywall_screen.dart';
 
 /// Unified **Scam Check** screen combining instant offline Text & Link X-Ray
 /// scanning, Deepfake photo inspection, and Offline / On-Device / Cloud AI
@@ -41,10 +43,17 @@ class GuardiaChatScreen extends StatefulWidget {
     this.pendingForward,
     this.onConsumeForward,
     this.modelManager,
+    this.aiConfigListenable,
+    this.downloadState,
+    this.downloadedModelsRevision,
+    this.onStartDownload,
+    this.onCancelDownload,
+    this.onDeleteModel,
   });
 
   final AppSettings settings;
   final GuardiaAiConfig aiConfig;
+  final ValueListenable<GuardiaAiConfig>? aiConfigListenable;
   final ValueChanged<GuardiaAiConfig> onUpdateAiConfig;
   final LocalStore store;
   final AndroidBridge androidBridge;
@@ -56,6 +65,11 @@ class GuardiaChatScreen extends StatefulWidget {
   final GuardiaChatForward? pendingForward;
   final VoidCallback? onConsumeForward;
   final LocalModelManager? modelManager;
+  final ValueListenable<({String? modelId, double fraction})>? downloadState;
+  final ValueListenable<int>? downloadedModelsRevision;
+  final Future<void> Function(LocalLlmModelSpec)? onStartDownload;
+  final VoidCallback? onCancelDownload;
+  final Future<void> Function(LocalLlmModelSpec spec)? onDeleteModel;
 
   @override
   State<GuardiaChatScreen> createState() => _GuardiaChatScreenState();
@@ -72,21 +86,35 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
   List<String> _downloadedModelIds = const [];
   LlmDeviceInfo _deviceInfo = const LlmDeviceInfo();
 
+  // Multi-conversation sidebar state
+  List<GuardiaChatConversation> _conversations = const [];
+  String _activeConvId = '';
+  bool _isModelLoadedInRam = false;
+  bool _modelRamBusy = false;
+  Future<void> _persistChain = Future<void>.value();
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
   String? _pendingImagePath;
   bool _isGenerating = false;
   bool _isModelLoading = false;
   String _streamingBuffer = '';
   String? _lastHandledForwardId;
 
-  // Active brain download state (shared live with AI Settings sheet)
-  final ValueNotifier<({String? modelId, double fraction})> _downloadState =
-      ValueNotifier((modelId: null, fraction: 0.0));
+  // Active brain download state (uses app-scoped shared notifier when provided)
+  ValueNotifier<({String? modelId, double fraction})>? _ownedDownloadState;
   ModelDownloadTask? _activeDownloadTask;
+
+  ValueListenable<({String? modelId, double fraction})> get _effectiveDownloadState =>
+      widget.downloadState ?? _ownedDownloadState!;
 
   @override
   void initState() {
     super.initState();
     _modelManager = widget.modelManager ?? LocalModelManager();
+    if (widget.downloadState == null) {
+      _ownedDownloadState = ValueNotifier((modelId: null, fraction: 0.0));
+    }
+    widget.downloadedModelsRevision?.addListener(_onDownloadedModelsRevision);
     _chatEngine = GuardiaChatEngine(
       androidBridge: widget.androidBridge,
       modelManager: _modelManager,
@@ -94,10 +122,25 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
     unawaited(_bootstrap());
   }
 
+  void _onDownloadedModelsRevision() {
+    unawaited(_refreshDownloadedModels());
+  }
+
   Future<void> _bootstrap() async {
-    final history = await widget.store.loadChatHistory();
+    final convs = await widget.store.loadChatConversations();
     if (!mounted) return;
+    final String activeId;
+    final List<GuardiaChatMessage> history;
+    if (convs.isEmpty) {
+      activeId = _newConvId();
+      history = const [];
+    } else {
+      activeId = convs.first.id;
+      history = convs.first.messages;
+    }
     setState(() {
+      _conversations = convs;
+      _activeConvId = activeId;
       _messages = List<GuardiaChatMessage>.of(history);
     });
     _handlePendingForwardIfAny();
@@ -115,11 +158,169 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
         setState(() => _deviceInfo = info);
       }),
     );
+    unawaited(_refreshModelRamState());
+  }
+
+  String _newConvId() => 'conv_${DateTime.now().microsecondsSinceEpoch}';
+
+  /// Persists the active conversation into the recents list (empty chats are
+  /// dropped by the store upsert), serialized so rapid back-to-back saves
+  /// cannot overwrite newer turns.
+  Future<void> _persistActiveConversation() {
+    if (_activeConvId.isEmpty) return Future<void>.value();
+    final conv = GuardiaChatConversation(
+      id: _activeConvId,
+      title: LocalStore.chatConversationTitle(_messages),
+      updatedAt: DateTime.now(),
+      messages: List<GuardiaChatMessage>.of(_messages),
+    );
+    final nextSave = _persistChain.then((_) async {
+      final next = await widget.store.upsertChatConversation(conv);
+      if (!mounted) return;
+      setState(() => _conversations = next);
+    });
+    _persistChain = nextSave.catchError((_) {});
+    return nextSave;
+  }
+
+  Future<void> _startNewChat() async {
+    if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
+    await _persistActiveConversation();
+    if (!mounted) return;
+    setState(() {
+      _activeConvId = _newConvId();
+      _messages = const [];
+      _streamingBuffer = '';
+      _pendingImagePath = null;
+      _inputController.clear();
+    });
+    _scrollToBottom(jump: true);
+    unawaited(widget.androidBridge.llmResetConversation());
+    _scaffoldKey.currentState?.closeDrawer();
+  }
+
+  Future<void> _openConversation(String id) async {
+    if (id == _activeConvId) {
+      _scaffoldKey.currentState?.closeDrawer();
+      return;
+    }
+    if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
+    await _persistActiveConversation();
+    final conv = _conversations.where((c) => c.id == id).firstOrNull;
+    if (conv == null || !mounted) return;
+    setState(() {
+      _activeConvId = id;
+      _messages = List<GuardiaChatMessage>.of(conv.messages);
+      _streamingBuffer = '';
+      _pendingImagePath = null;
+      _inputController.clear();
+    });
+    _scrollToBottom(jump: true);
+    unawaited(widget.androidBridge.llmResetConversation());
+    _scaffoldKey.currentState?.closeDrawer();
+  }
+
+  Future<void> _deleteConversation(String id) async {
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    final ok = await showConfirmModal(
+      context: context,
+      title: isTl ? 'Burahin ang chat?' : 'Delete this chat?',
+      message: isTl
+          ? 'Mabubura ang conversation na ito sa iyong device.'
+          : 'This removes the conversation from your device.',
+      confirmLabel: isTl ? 'Burahin' : 'Delete',
+      cancelLabel: isTl ? 'Kanselahin' : 'Cancel',
+      iconName: 'trash',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    final wasActive = id == _activeConvId;
+    await widget.store.deleteChatConversation(id);
+    if (!mounted) return;
+    setState(() {
+      _conversations =
+          _conversations.where((c) => c.id != id).toList(growable: false);
+      if (wasActive) {
+        _activeConvId = _newConvId();
+        _messages = const [];
+        _streamingBuffer = '';
+      }
+    });
+    if (wasActive) {
+      unawaited(widget.androidBridge.llmResetConversation());
+    }
+  }
+
+  Future<void> _refreshModelRamState() async {
+    final loaded = await widget.androidBridge.llmIsModelLoaded();
+    if (!mounted) return;
+    setState(() => _isModelLoadedInRam = loaded);
+  }
+
+  /// Preloads the active on-device brain into RAM (or unloads it) without
+  /// waiting for the next chat message.
+  Future<void> _toggleModelInRam() async {
+    if (_modelRamBusy) return;
+    final isTl = widget.settings.language == AppLanguage.taglish;
+    final spec = findLocalModelSpec(widget.aiConfig.activeModelId);
+    if (spec == null || !_downloadedModelIds.contains(spec.id)) {
+      _showToast(
+        isTl
+            ? 'Wala pang na-download na on-device brain.'
+            : 'No on-device brain downloaded yet.',
+      );
+      return;
+    }
+    if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
+    setState(() => _modelRamBusy = true);
+    try {
+      if (_isModelLoadedInRam) {
+        await _chatEngine.unloadLocalModel();
+        if (!mounted) return;
+        setState(() => _isModelLoadedInRam = false);
+        _showToast(
+          isTl
+              ? 'Na-unload ang ${spec.name} sa RAM.'
+              : '${spec.name} unloaded from RAM.',
+        );
+      } else {
+        await _chatEngine.preloadLocalModel(
+          spec: spec,
+          preferredBackend: widget.aiConfig.backend,
+        );
+        if (!mounted) return;
+        setState(() => _isModelLoadedInRam = true);
+        _showToast(
+          isTl
+              ? 'Naka-load na ang ${spec.name} sa RAM — handa na sa chat.'
+              : '${spec.name} loaded into RAM — ready for chat.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        _showToast(
+          isTl
+              ? 'Hindi ma-load ang model: $e'
+              : 'Could not load model: $e',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _modelRamBusy = false);
+    }
   }
 
   @override
   void didUpdateWidget(covariant GuardiaChatScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.downloadedModelsRevision != widget.downloadedModelsRevision) {
+      oldWidget.downloadedModelsRevision
+          ?.removeListener(_onDownloadedModelsRevision);
+      widget.downloadedModelsRevision?.addListener(_onDownloadedModelsRevision);
+    }
+    if (oldWidget.aiConfig.activeModelId != widget.aiConfig.activeModelId ||
+        oldWidget.aiConfig.engineMode != widget.aiConfig.engineMode) {
+      unawaited(_refreshDownloadedModels());
+    }
     if (widget.pendingForward != null &&
         widget.pendingForward!.id != _lastHandledForwardId) {
       _handlePendingForwardIfAny();
@@ -156,9 +357,11 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
 
   @override
   void dispose() {
+    widget.downloadedModelsRevision
+        ?.removeListener(_onDownloadedModelsRevision);
     _activeDownloadTask?.cancel();
     unawaited(_chatEngine.stopActiveGeneration());
-    _downloadState.dispose();
+    _ownedDownloadState?.dispose();
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -195,14 +398,9 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
 
   void _handleEngineSelection(AiEngineMode mode, {String? modelId}) {
     final isTl = widget.settings.language == AppLanguage.taglish;
-    if (widget.aiConfig.engineMode == AiEngineMode.local &&
-        mode != AiEngineMode.local) {
-      unawaited(widget.androidBridge.llmUnloadModel());
-    }
     if (mode == AiEngineMode.cloud &&
         (!widget.aiConfig.cloudConsentAccepted ||
             !widget.aiConfig.hasGeminiKey)) {
-      widget.onUpdateAiConfig(widget.aiConfig.copyWith(engineMode: mode));
       _openEngineScreen(focusMode: AiEngineMode.cloud);
       return;
     }
@@ -263,10 +461,10 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       _inputController.clear();
       _pendingImagePath = null;
       _isGenerating = true;
-      _isModelLoading = widget.aiConfig.engineMode == AiEngineMode.local;
+      _isModelLoading = false;
       _streamingBuffer = '';
     });
-    unawaited(widget.store.saveChatHistory(_messages));
+    unawaited(_persistActiveConversation());
     _scrollToBottom();
 
     final result = await _chatEngine.reply(
@@ -277,6 +475,10 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       analyzer: widget.analyzer,
       precomputedAnalysis: precomputedAnalysis,
       imagePath: imagePath,
+      onModelLoadingChanged: (isLoadingModel) {
+        if (!mounted || _isModelLoading == isLoadingModel) return;
+        setState(() => _isModelLoading = isLoadingModel);
+      },
       onPartialToken: (partial) {
         if (!mounted) return;
         setState(() {
@@ -303,13 +505,16 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       _isGenerating = false;
       _isModelLoading = false;
       _streamingBuffer = '';
+      if (widget.aiConfig.engineMode == AiEngineMode.local && !result.isError) {
+        _isModelLoadedInRam = true;
+      }
     });
     if (result.analysis != null &&
         (result.analysis!.flags.isNotEmpty ||
             result.analysis!.detectedUrls.isNotEmpty)) {
       widget.onSaveAnalysis?.call(result.analysis!);
     }
-    unawaited(widget.store.saveChatHistory(_messages));
+    unawaited(_persistActiveConversation());
     _scrollToBottom();
   }
 
@@ -325,17 +530,24 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       context: context,
       title: isTl ? 'Burahin ang usapan?' : 'Clear chat history?',
       message: isTl
-          ? 'Mabubura ang lahat ng mensahe sa Guardia AI chat na ito.'
-          : 'This removes all messages in this Guardia AI conversation.',
+          ? 'Mabubura ang conversation na ito. Mananatili ang iba pang recent chats sa sidebar.'
+          : 'This removes the current conversation. Other recent chats stay in the sidebar.',
       confirmLabel: isTl ? 'Burahin' : 'Clear',
       cancelLabel: isTl ? 'Kanselahin' : 'Cancel',
       iconName: 'trash',
       destructive: true,
     );
     if (!ok || !mounted) return;
-    await widget.store.clearChatHistory();
+    await widget.store.deleteChatConversation(_activeConvId);
     unawaited(widget.androidBridge.clearChatImages());
-    setState(() => _messages = const []);
+    unawaited(widget.androidBridge.llmResetConversation());
+    setState(() {
+      _conversations = _conversations
+          .where((c) => c.id != _activeConvId)
+          .toList(growable: false);
+      _activeConvId = _newConvId();
+      _messages = const [];
+    });
   }
 
   Future<void> _dialOrCopy(String number, String label) async {
@@ -777,7 +989,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
         )
         .toList(growable: false);
     setState(() => _messages = updated);
-    unawaited(widget.store.saveChatHistory(_messages));
+    unawaited(_persistActiveConversation());
 
     final engineTag =
         (msg.engineTag != null && msg.engineTag!.trim().isNotEmpty)
@@ -845,38 +1057,66 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
 
   void _openEngineScreen({AiEngineMode? focusMode}) {
     if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
-    Navigator.of(context).push(
+    Navigator.of(context)
+        .push(
       PageRouteBuilder<void>(
         transitionDuration: AppDurations.pageTransition,
         reverseTransitionDuration: const Duration(milliseconds: 220),
         pageBuilder: (context, animation, secondaryAnimation) {
-          return GuardiaEngineScreen(
-            settings: widget.settings,
-            config: widget.aiConfig,
-            onUpdateConfig: widget.onUpdateAiConfig,
-            androidBridge: widget.androidBridge,
-            modelManager: _modelManager,
-            initialDownloadedModelIds: _downloadedModelIds,
-            initialDeviceInfo: _deviceInfo,
-            downloadState: _downloadState,
-            initialFocusMode: focusMode,
-            onStartDownload: (spec) => _startBrainDownload(spec),
-            onCancelDownload: () {
-              _activeDownloadTask?.cancel();
-              _downloadState.value = (modelId: null, fraction: 0.0);
-            },
-            onDeleteModel: (spec) async {
-              await widget.androidBridge.llmUnloadModel();
-              await _modelManager.deleteModel(spec);
-              await _refreshDownloadedModels();
-              if (widget.aiConfig.activeModelId == spec.id &&
-                  widget.aiConfig.engineMode == AiEngineMode.local) {
-                widget.onUpdateAiConfig(
-                  widget.aiConfig.copyWith(engineMode: AiEngineMode.offline),
-                );
-              }
-            },
-          );
+          Widget buildScreen(GuardiaAiConfig liveConfig) {
+            return GuardiaEngineScreen(
+              settings: widget.settings,
+              config: liveConfig,
+              onUpdateConfig: widget.onUpdateAiConfig,
+              androidBridge: widget.androidBridge,
+              modelManager: _modelManager,
+              initialDownloadedModelIds: _downloadedModelIds,
+              initialDeviceInfo: _deviceInfo,
+              downloadState: _effectiveDownloadState,
+              initialFocusMode: focusMode,
+              onStartDownload: (spec) async {
+                if (widget.onStartDownload != null) {
+                  widget.onStartDownload!(spec);
+                } else {
+                  await _startBrainDownload(spec);
+                }
+              },
+              onCancelDownload: () {
+                if (widget.onCancelDownload != null) {
+                  widget.onCancelDownload!();
+                } else {
+                  _activeDownloadTask?.cancel();
+                  _ownedDownloadState?.value = (modelId: null, fraction: 0.0);
+                }
+              },
+              onDeleteModel: (spec) async {
+                if (widget.onDeleteModel != null) {
+                  await widget.onDeleteModel!(spec);
+                } else {
+                  if (liveConfig.activeModelId == spec.id) {
+                    await widget.androidBridge.llmUnloadModel();
+                  }
+                  await _modelManager.deleteModel(spec);
+                  if (liveConfig.activeModelId == spec.id &&
+                      liveConfig.engineMode == AiEngineMode.local) {
+                    widget.onUpdateAiConfig(
+                      liveConfig.copyWith(engineMode: AiEngineMode.offline),
+                    );
+                  }
+                }
+                await _refreshDownloadedModels();
+              },
+            );
+          }
+
+          final listenable = widget.aiConfigListenable;
+          if (listenable != null) {
+            return ValueListenableBuilder<GuardiaAiConfig>(
+              valueListenable: listenable,
+              builder: (_, liveCfg, _) => buildScreen(liveCfg),
+            );
+          }
+          return buildScreen(widget.aiConfig);
         },
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           if (MediaQuery.disableAnimationsOf(context)) return child;
@@ -896,19 +1136,32 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
           );
         },
       ),
-    );
+    )
+        .then((_) {
+      if (mounted) {
+        unawaited(_refreshDownloadedModels());
+        unawaited(_refreshModelRamState());
+      }
+    });
   }
 
   Future<void> _startBrainDownload(LocalLlmModelSpec spec) async {
-    if (_downloadState.value.modelId != null) return;
-    _downloadState.value = (modelId: spec.id, fraction: 0.0);
+    if (!await showProPaywall(
+      context,
+      isTaglish: widget.settings.language == AppLanguage.taglish,
+    )) {
+      return;
+    }
+    final owned = _ownedDownloadState;
+    if (owned == null || owned.value.modelId != null) return;
+    owned.value = (modelId: spec.id, fraction: 0.0);
 
     final task = _modelManager.startDownload(
       spec,
       hfToken: spec.requiresToken ? widget.aiConfig.hfToken : null,
       onProgress: (p) {
         if (!mounted) return;
-        _downloadState.value = (modelId: spec.id, fraction: p.fraction);
+        owned.value = (modelId: spec.id, fraction: p.fraction);
       },
     );
     _activeDownloadTask = task;
@@ -932,7 +1185,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       }
     } finally {
       if (mounted) {
-        _downloadState.value = (modelId: null, fraction: 0.0);
+        owned.value = (modelId: null, fraction: 0.0);
         _activeDownloadTask = null;
       }
     }
@@ -991,23 +1244,43 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
     final isTl = widget.settings.language == AppLanguage.taglish;
     final haptics = widget.settings.hapticsEnabled;
 
-    return SafeArea(
-      top: true,
-      bottom: false,
-      child: Column(
-        children: [
-          // 1. Unified Scam Check Header (Guard-Dog Icon + Title + Engine Pill + Sliders + Settings)
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              border: Border(
-                bottom: BorderSide(color: palette.line, width: 0.75),
+    return Scaffold(
+      key: _scaffoldKey,
+      drawer: Drawer(
+        width: 322,
+        backgroundColor: palette.surface,
+        child: SafeArea(
+          child: _buildChatDrawer(palette, isTl, haptics),
+        ),
+      ),
+      onDrawerChanged: (open) {
+        if (open) unawaited(_refreshModelRamState());
+      },
+      body: SafeArea(
+        top: true,
+        bottom: false,
+        child: Column(
+          children: [
+            // 1. Unified Scam Check Header (menu + Guard-Dog Icon + Title + Engine Pill + Sliders + Settings)
+            Container(
+              padding: const EdgeInsets.fromLTRB(4, 10, 8, 10),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                border: Border(
+                  bottom: BorderSide(color: palette.line, width: 0.75),
+                ),
               ),
-            ),
-            child: Row(
-              children: [
-                const GuardiaBrandMark(),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: isTl ? 'Menu' : 'Menu',
+                    onPressed: () =>
+                        _scaffoldKey.currentState?.openDrawer(),
+                    icon: PixelIcon('menu', size: 20, color: palette.ink),
+                    constraints:
+                        const BoxConstraints(minWidth: 40, minHeight: 40),
+                  ),
+                  const GuardiaBrandMark(),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -1045,6 +1318,9 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
                   hasPendingImage: _pendingImagePath != null,
                   isTaglish: isTl,
                   hapticsEnabled: haptics,
+                  modelRamLoaded: _isModelLoadedInRam,
+                  modelRamBusy: _modelRamBusy,
+                  onToggleModelRam: _toggleModelInRam,
                   onSelect: _handleEngineSelection,
                   onOpenBrainSettings: () =>
                       _openEngineScreen(focusMode: AiEngineMode.local),
@@ -1086,9 +1362,255 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
 
           // 3. Composer Bar (Pending image preview + Attach + Paste + Input + Send/Stop)
           _buildComposer(palette, isTl, haptics),
-        ],
+          ],
+        ),
       ),
     );
+  }
+
+  /// Left sidebar opened from the header menu: RAM donut + clear-chat,
+  /// New Chat, recent chats, and the Guardia AI Engine shortcut.
+  Widget _buildChatDrawer(AppPalette palette, bool isTl, bool haptics) {
+    final totalBytes = _deviceInfo.totalMemoryBytes;
+    final usedBytes = totalBytes > 0
+        ? (totalBytes - _deviceInfo.availableMemoryBytes)
+            .clamp(0, totalBytes)
+        : 0;
+    final ramFraction =
+        totalBytes > 0 ? (usedBytes / totalBytes).clamp(0.0, 1.0) : 0.0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Top: memory donut + brain status + clear-chat (delete) icon
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 8, 8),
+          child: Row(
+            children: [
+              _RamDonut(
+                fraction: ramFraction,
+                accent: palette.brand,
+                track: palette.line,
+                size: 46,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isTl ? 'MEMORY NG DEVICE' : 'DEVICE MEMORY',
+                      style: AppTypography.monoSmall.copyWith(
+                        fontSize: 10.5,
+                        letterSpacing: 0.6,
+                        color: palette.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      totalBytes > 0
+                          ? '${(usedBytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} / ${_deviceInfo.totalRamGb.toStringAsFixed(1)} GB'
+                          : 'RAM N/A',
+                      style: AppTypography.label.copyWith(
+                        fontSize: 14,
+                        color: palette.ink,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      switch (widget.aiConfig.engineMode) {
+                        AiEngineMode.offline =>
+                          isTl ? 'Engine: Offline Rules' : 'Engine: Offline',
+                        AiEngineMode.local =>
+                          isTl ? 'Engine: On-Device AI' : 'Engine: On-Device',
+                        AiEngineMode.cloud =>
+                          isTl ? 'Engine: Cloud Gemini' : 'Engine: Cloud',
+                      },
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.meta.copyWith(
+                        fontSize: 11.5,
+                        color: palette.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_messages.isNotEmpty)
+                IconButton(
+                  tooltip: isTl ? 'Burahin ang chat' : 'Clear chat',
+                  onPressed: _confirmClearChat,
+                  icon: PixelIcon('trash', size: 18, color: palette.muted),
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+
+        // New Chat
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _startNewChat,
+              icon: PixelIcon(
+                'message-square',
+                size: 16,
+                color: palette.onBrand,
+              ),
+              label: Text(isTl ? 'Bagong Chat' : 'New Chat'),
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.brand,
+                foregroundColor: palette.onBrand,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppRadius.borderPill,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        // Recent chats
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Text(
+            isTl ? 'MGA NAKARAANG CHAT' : 'RECENT CHATS',
+            style: AppTypography.monoSmall.copyWith(
+              fontSize: 10.5,
+              letterSpacing: 0.6,
+              color: palette.muted,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Expanded(
+          child: _conversations.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  child: Text(
+                    isTl
+                        ? 'Wala pang naka-save na chat. Mag-send ng unang mensahe para magsimula.'
+                        : 'No saved chats yet. Send your first message to start.',
+                    style: AppTypography.meta.copyWith(
+                      fontSize: 12.5,
+                      color: palette.muted,
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  itemCount: _conversations.length,
+                  separatorBuilder: (_, _) =>
+                      Divider(height: 1, color: palette.line),
+                  itemBuilder: (context, index) {
+                    final conv = _conversations[index];
+                    final isActive = conv.id == _activeConvId;
+                    return ListTile(
+                      dense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      tileColor: isActive ? palette.brandTint : null,
+                      leading: PixelIcon(
+                        'message-square',
+                        size: 17,
+                        color: isActive ? palette.brand : palette.muted,
+                      ),
+                      title: Text(
+                        conv.title.isEmpty ? 'New chat' : conv.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.label.copyWith(
+                          fontSize: 13,
+                          color: palette.ink,
+                          fontWeight:
+                              isActive ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                      subtitle: Text(
+                        _formatConvTime(conv.updatedAt, isTl),
+                        style: AppTypography.meta.copyWith(
+                          fontSize: 11,
+                          color: palette.muted,
+                        ),
+                      ),
+                      trailing: IconButton(
+                        tooltip: isTl ? 'Burahin' : 'Delete',
+                        onPressed: () => _deleteConversation(conv.id),
+                        icon: PixelIcon(
+                          'x-circle',
+                          size: 16,
+                          color: palette.muted,
+                        ),
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                      ),
+                      onTap: () => _openConversation(conv.id),
+                    );
+                  },
+                ),
+        ),
+
+        // Bottom: AI engine settings + app settings
+        Divider(height: 1, color: palette.line),
+        ListTile(
+          dense: true,
+          leading: PixelIcon('sliders', size: 18, color: palette.ink),
+          title: Text(
+            isTl ? 'Guardia AI Engine' : 'Guardia AI Engine',
+            style: AppTypography.label.copyWith(
+              fontSize: 13.5,
+              color: palette.ink,
+            ),
+          ),
+          onTap: () {
+            _scaffoldKey.currentState?.closeDrawer();
+            _openEngineScreen();
+          },
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: Text(
+            'Guardia ${AppReleaseInfo.appVersionLabel}',
+            style: AppTypography.monoSmall.copyWith(
+              fontSize: 10.5,
+              color: palette.muted,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _formatConvTime(DateTime t, bool isTl) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(t.year, t.month, t.day);
+    final hh = t.hour.toString().padLeft(2, '0');
+    final mm = t.minute.toString().padLeft(2, '0');
+    if (day == today) return '$hh:$mm';
+    if (day == today.subtract(const Duration(days: 1))) {
+      return isTl ? 'Kahapon · $hh:$mm' : 'Yesterday · $hh:$mm';
+    }
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${months[t.month - 1]} ${t.day} · $hh:$mm';
   }
 
   Widget _buildWelcomeState(AppPalette palette, bool isTl, bool haptics) {
@@ -2579,4 +3101,96 @@ class _FormattedAiReply extends StatelessWidget {
 
     return selectable ? SelectionArea(child: column) : column;
   }
+}
+
+/// Small circular RAM-usage donut for the chat sidebar header.
+class _RamDonut extends StatelessWidget {
+  const _RamDonut({
+    required this.fraction,
+    required this.accent,
+    required this.track,
+    required this.size,
+  });
+
+  final double fraction;
+  final Color accent;
+  final Color track;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _RamDonutPainter(
+          fraction: fraction,
+          accent: accent,
+          track: track,
+        ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${(fraction * 100).round()}%',
+                maxLines: 1,
+                style: AppTypography.monoSmall.copyWith(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: accent,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RamDonutPainter extends CustomPainter {
+  _RamDonutPainter({
+    required this.fraction,
+    required this.accent,
+    required this.track,
+  });
+
+  final double fraction;
+  final Color accent;
+  final Color track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * 0.11;
+    final rect = Offset.zero & size;
+    final center = rect.center;
+    final radius = (size.shortestSide - stroke) / 2;
+
+    final bgPaint = Paint()
+      ..color = track
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    canvas.drawCircle(center, radius, bgPaint);
+
+    final fgPaint = Paint()
+      ..color = accent
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -1.5708, // -pi/2, start at 12 o'clock
+      fraction.clamp(0.0, 1.0) * 6.2832,
+      false,
+      fgPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RamDonutPainter oldDelegate) =>
+      oldDelegate.fraction != fraction ||
+      oldDelegate.accent != accent ||
+      oldDelegate.track != track;
 }

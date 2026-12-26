@@ -62,6 +62,51 @@ class GuardiaChatEngine {
   final LocalModelManager modelManager;
   final GeminiCloudClient _cloudClient;
 
+  static final Expando<String> _loadedSignatureByBridge =
+      Expando<String>('guardia_llm_loaded_signature');
+
+  /// Preloads [spec] into native RAM using the same backend resolution,
+  /// crash-guard, and hot-signature tracking as [_replyLocal], preventing
+  /// redundant load banners on the next chat message.
+  Future<void> preloadLocalModel({
+    required LocalLlmModelSpec spec,
+    required AiComputeBackend preferredBackend,
+  }) async {
+    final effectiveBackend = await _resolveBackend(spec, preferredBackend);
+    final modelPath = await modelManager.getModelPath(spec);
+    final targetSignature =
+        '${spec.id}|$effectiveBackend|${spec.supportsVision}';
+
+    final nativeLoaded = await androidBridge.llmIsModelLoaded();
+    if (nativeLoaded &&
+        _loadedSignatureByBridge[androidBridge] == targetSignature) {
+      return;
+    }
+
+    _loadedSignatureByBridge[androidBridge] = null;
+    await modelManager.beginLoadAttempt(effectiveBackend);
+    try {
+      await androidBridge.llmLoadModel(
+        modelPath: modelPath,
+        maxTokens: spec.maxTokens,
+        enableVision: spec.supportsVision,
+        backend: effectiveBackend,
+      );
+      _loadedSignatureByBridge[androidBridge] = targetSignature;
+    } catch (_) {
+      _loadedSignatureByBridge[androidBridge] = null;
+      rethrow;
+    } finally {
+      await modelManager.endLoadAttempt();
+    }
+  }
+
+  /// Unloads the active on-device model and clears the hot-signature tracker.
+  Future<void> unloadLocalModel() async {
+    _loadedSignatureByBridge[androidBridge] = null;
+    await androidBridge.llmUnloadModel();
+  }
+
   GeminiCancelToken? _activeCloudCancel;
   String? _activeLocalRequestId;
 
@@ -216,6 +261,7 @@ class GuardiaChatEngine {
     AnalysisResult? precomputedAnalysis,
     String? imagePath,
     ValueChanged<String>? onPartialToken,
+    void Function(bool isLoadingModel)? onModelLoadingChanged,
   }) async {
     final trimmed = prompt.trim();
     final hasImage = imagePath != null && imagePath.trim().isNotEmpty;
@@ -271,6 +317,7 @@ class GuardiaChatEngine {
           priorAnalysis: priorAnalysis,
           imagePath: imagePath,
           onPartialToken: onPartialToken,
+          onModelLoadingChanged: onModelLoadingChanged,
         );
 
       case AiEngineMode.cloud:
@@ -447,6 +494,7 @@ class GuardiaChatEngine {
     required AnalysisResult? priorAnalysis,
     required String? imagePath,
     ValueChanged<String>? onPartialToken,
+    void Function(bool isLoadingModel)? onModelLoadingChanged,
   }) async {
     final spec = findLocalModelSpec(config.activeModelId);
     if (spec == null || !await modelManager.isModelDownloaded(spec)) {
@@ -473,27 +521,41 @@ class GuardiaChatEngine {
 
     final effectiveBackend = await _resolveBackend(spec, config.backend);
     final modelPath = await modelManager.getModelPath(spec);
+    final targetSignature =
+        '${spec.id}|$effectiveBackend|${spec.supportsVision}';
 
-    await modelManager.beginLoadAttempt(effectiveBackend);
-    try {
-      await androidBridge.llmLoadModel(
-        modelPath: modelPath,
-        maxTokens: spec.maxTokens,
-        enableVision: spec.supportsVision,
-        backend: effectiveBackend,
-      );
-    } catch (e) {
+    final nativeLoaded = await androidBridge.llmIsModelLoaded();
+    final alreadyHot = nativeLoaded &&
+        _loadedSignatureByBridge[androidBridge] == targetSignature;
+
+    if (!alreadyHot) {
+      _loadedSignatureByBridge[androidBridge] = null;
+      onModelLoadingChanged?.call(true);
+      await modelManager.beginLoadAttempt(effectiveBackend);
+      try {
+        await androidBridge.llmLoadModel(
+          modelPath: modelPath,
+          maxTokens: spec.maxTokens,
+          enableVision: spec.supportsVision,
+          backend: effectiveBackend,
+        );
+        _loadedSignatureByBridge[androidBridge] = targetSignature;
+      } catch (e) {
+        _loadedSignatureByBridge[androidBridge] = null;
+        await modelManager.endLoadAttempt();
+        onModelLoadingChanged?.call(false);
+        return GuardiaReplyResult(
+          text: isTaglish
+              ? 'Hindi ma-load ang on-device brain (${e.toString()}). Subukan ang CPU backend sa AI Settings o lumipat muna sa Offline mode.'
+              : 'Could not load the on-device brain (${e.toString()}). Try CPU backend in AI Settings or switch to Offline mode.',
+          engineTag: 'On-Device · ${spec.name}',
+          analysis: analysis,
+          isError: true,
+        );
+      }
       await modelManager.endLoadAttempt();
-      return GuardiaReplyResult(
-        text: isTaglish
-            ? 'Hindi ma-load ang on-device brain (${e.toString()}). Subukan ang CPU backend sa AI Settings o lumipat muna sa Offline mode.'
-            : 'Could not load the on-device brain (${e.toString()}). Try CPU backend in AI Settings or switch to Offline mode.',
-        engineTag: 'On-Device · ${spec.name}',
-        analysis: analysis,
-        isError: true,
-      );
+      onModelLoadingChanged?.call(false);
     }
-    await modelManager.endLoadAttempt();
 
     final requestId = 'req_${DateTime.now().microsecondsSinceEpoch}';
     _activeLocalRequestId = requestId;
@@ -552,6 +614,9 @@ class GuardiaChatEngine {
         analysis: analysis,
       );
     } catch (e) {
+      if (e.toString().toLowerCase().contains('no on-device brain loaded')) {
+        _loadedSignatureByBridge[androidBridge] = null;
+      }
       final partial = _sanitizeReply(buffer.toString());
       if (partial.isNotEmpty) {
         return GuardiaReplyResult(
@@ -676,6 +741,17 @@ class GuardiaChatEngine {
         return GuardiaReplyResult(
           text: isTaglish ? 'Itinigil ang sagot.' : 'Generation stopped.',
           engineTag: 'Cloud',
+          analysis: analysis,
+        );
+      }
+      if (e.kind == GeminiErrorKind.network &&
+          latestStreamed.trim().isNotEmpty) {
+        final pauseNote = isTaglish
+            ? '\n\n_(Naputol sandali ang koneksyon habang nagpalit ng app — mag-send o sabihing "ituloy" para tapusin.)_'
+            : '\n\n_(Connection paused while switching apps — tap Send or ask to continue.)_';
+        return GuardiaReplyResult(
+          text: '${latestStreamed.trim()}$pauseNote',
+          engineTag: 'Cloud · Gemini',
           analysis: analysis,
         );
       }

@@ -1,0 +1,4 @@
+Guardia v1.4.0:
+- NEW Guardia Lifetime (one-time unlock): unlimited Deepfake Call Guard (10 free/day), On-Device AI brain downloads, Phone Adware Cleaner & extended history (1,000 scans / 500 calls)
+- NEW Scam Check sidebar: saved chats, New Chat & live RAM donut
+- FIXED SMS alert score parity & history, AI engine stability, Alerts bell & distinct deepfake frames

@@ -1,11 +1,20 @@
-# POCO Physical Device QA Checklist — Guardia v1.2.0+12
+# POCO Physical Device QA Checklist — Guardia v1.4.0+15
 
-Run this checklist on your POCO Android phone with `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` installed before Google Play Closed Testing / Production submission.
+Run this checklist on your POCO Android phone with `build/app/outputs/flutter-apk/app-arm64-v8a-play-release.apk` installed before Google Play Closed Testing / Production submission.
 
 ## 1. Install, Carbon Minimal Identity & Airplane Mode Verification
-- [ ] Install APK: `adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`
+- [ ] Install Play APK: `adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-play-release.apk`
 - [ ] Verify launcher icon (**Crimson Guard Dog mark `#D91E2A`** on Carbon Minimal `#121316`/`#F6F5F2`) renders cleanly on MIUI/HyperOS launcher across circle, squircle, and rounded-square icon packs.
-- [ ] Open Android **App Info → Permissions**: verify zero runtime permissions are pre-granted and confirm **zero `READ_CALL_LOG`, location, camera, microphone, or Accessibility permissions** appear.
+- [ ] Open Android **App Info → Permissions**: verify zero runtime permissions are pre-granted and confirm **zero `READ_CALL_LOG`, `QUERY_ALL_PACKAGES`, `REQUEST_DELETE_PACKAGES`, `GET_ACCOUNTS`, location, camera, microphone, or Accessibility permissions** appear.
+- [ ] **v1.4.0 Guardia Lifetime IAP & Free-Tier QA (via Play Internal Testing + License Tester Gmail):**
+  - Open **Settings → Guardia Lifetime**: confirm localized price loads from Play Store, **"Web Guard Filterlists"** is NOT listed on Play paywall, Taglish reads `"Isang beses lang. Sa'yo na forever."`, and **Restore purchase** shows feedback when no purchase exists.
+  - Verify free tier allows 10 Deepfake scans/day (`10 of 10 free scans left today`) and prompts paywall on 11th scan; verify Adware Cleaner and On-Device AI brain downloads prompt paywall when locked.
+  - Complete sandbox purchase with License Tester (`Test card, always approves`) → verify paywall auto-closes, Settings shows `LIFETIME`, unlimited Deepfake / AI downloads / Adware Cleaner unlock, and reinstall + **Restore purchase** restores access cleanly.
+- [ ] **v1.4.0 Scam Check Sidebar, Alerts Bell & Deepfake Frame QA:**
+  - Open Scam Check header menu → verify live RAM donut, New Chat, saved conversations (up to 30), and delete confirmation.
+  - Trigger/view Alerts bell on Home → confirm unread badge, AlertsScreen Back button (arrow icon), category filters, and **Mark all read**.
+  - Verify live SMS alert SnackBar score matches Inspect `ResultScreen` 1:1 and persists to Alerts.
+  - Verify Deepfake Guard saves a distinct matched frame per detection and tapping opens fullscreen pinch-zoom viewer with visible white Close button.
 - [ ] Turn **Airplane Mode ON** (Wi-Fi OFF, Mobile Data OFF) to prove 100% of core features run offline.
 - [ ] Cold-launch **Guardia**: confirm clean splash transition (zero white flash), local fonts (`InterTight`, `Inter`, `JetBrainsMono`), all SVG icons crisp, and all 4 Carbon Minimal themes (**Light `#F6F5F2`**, **Warm**, **OLED Dark `#09090B`**, **High Contrast**) render legibly.
 - [ ] Verify the 5-tab bottom navigation bar: **`Home`**, **`Scam Check`**, **`Deepfake`**, **`SMS`**, **`Calls`** (`Tawag` in Taglish).

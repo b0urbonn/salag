@@ -8,9 +8,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -30,6 +34,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -149,20 +154,44 @@ class GuardiaWebGuardVpnService : VpnService() {
         private const val VPN_IPV6_ADDRESS = "fd00:111:222::1"
         private const val VPN_IPV6_DNS = "fd00:111:222::2"
 
+        private const val IP_PROTO_TCP = 6
         private const val IP_PROTO_UDP = 17
         private const val DNS_PORT = 53
+        private const val DOT_PORT = 853
+        private const val HTTPS_PORT = 443
         internal const val DNS_QTYPE_A = 1
         internal const val DNS_QTYPE_AAAA = 28
-        internal const val DNS_QTYPE_HTTPS = 65
         internal const val DNS_QCLASS_IN = 1
         private const val SINKHOLE_TTL_SECONDS = 60
         private const val CANARY_TTL_SECONDS = 5
         internal const val CANARY_DOMAIN = "check.guardia-shield.internal"
         private val CANARY_IPV4 = byteArrayOf(10, 111, 222.toByte(), 99)
 
-        private const val UPSTREAM_TIMEOUT_MS = 2500
-        private const val UPSTREAM_WORKERS = 4
-        private const val UPSTREAM_QUEUE_CAPACITY = 128
+        // Browser / OS DoH bypass canaries: returning NXDOMAIN tells Chrome/Firefox/Safari
+        // to disable automatic DoH bypass and route DNS through the active local VPN TUN.
+        internal val DOH_CANARY_DOMAINS = setOf(
+            "use-application-dns.net",
+            "mask.icloud.com",
+            "mask-h2.icloud.com"
+        )
+
+        // Hardcoded public DNS IPs commonly queried directly by mobile ad SDKs & browsers
+        private val INTERCEPTED_PUBLIC_DNS_IPV4 = listOf(
+            "8.8.8.8",
+            "8.8.4.4",
+            "1.1.1.1",
+            "1.0.0.1",
+            "9.9.9.9"
+        )
+        private val INTERCEPTED_PUBLIC_DNS_IPV6 = listOf(
+            "2001:4860:4860::8888",
+            "2606:4700:4700::1111"
+        )
+
+        private const val UPSTREAM_TIMEOUT_MS = 2200
+        private const val UPSTREAM_CORE_WORKERS = 4
+        private const val UPSTREAM_MAX_WORKERS = 16
+        private const val UPSTREAM_QUEUE_CAPACITY = 256
 
         private const val MAX_LOGS = 100
         private const val DEDUP_WINDOW_MS = 2000L
@@ -176,9 +205,21 @@ class GuardiaWebGuardVpnService : VpnService() {
         const val REASON_MALVERTISING = "malvertising"
         const val REASON_AD_TRACKER = "ad_tracker"
 
-        private val UPSTREAM_DNS_SERVERS: List<InetAddress> = listOf(
+        private val FALLBACK_UPSTREAM_DNS_SERVERS: List<InetAddress> = listOf(
             InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1)),
-            InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8))
+            InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8)),
+            InetAddress.getByAddress(
+                byteArrayOf(
+                    0x26, 0x06, 0x47, 0x00, 0x47, 0x00, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0x11, 0x11
+                )
+            ),
+            InetAddress.getByAddress(
+                byteArrayOf(
+                    0x20, 0x01, 0x48, 0x60, 0x48, 0x60, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0x88.toByte(), 0x88.toByte()
+                )
+            )
         )
 
         private val IPV4_LITERAL_REGEX = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
@@ -280,12 +321,62 @@ class GuardiaWebGuardVpnService : VpnService() {
             "huggingface.co", "vercel.app"
         )
 
+        // Tight Anti-Breakage Shield applied to deterministic blocklists (Steps 9–11 & online lists):
+        // Suffix-matched ONLY for critical PH banks, e-wallets, government, payment gateways,
+        // and core OS push/auth/captcha endpoints — NEVER big-tech/social/e-commerce roots so
+        // `adservice.google.com`, `an.facebook.com`, `ads.tiktok.com`, `ads.shopee.ph`, etc.
+        // are ALWAYS blocked cleanly while core apps never break!
+        private val ANTI_BREAKAGE_SUFFIX_DOMAINS = setOf(
+            // PH banks, e-wallets, government & payment gateways
+            "gcash.com", "maya.ph", "paymaya.com", "bdo.com.ph", "bpi.com.ph",
+            "metrobank.com.ph", "landbank.com", "unionbankph.com", "rcbc.com",
+            "securitybank.com", "pnb.com.ph", "chinabank.ph", "eastwestbanker.com",
+            "psbank.com.ph", "seabank.ph", "gotyme.com.ph", "cimbbank.com.ph",
+            "tonikbank.com", "aub.com.ph", "bankcom.com.ph", "coins.ph",
+            "gov.ph", "edu.ph",
+            "paymongo.com", "dragonpay.ph", "xendit.co", "pesopay.com",
+            "paynamics.net", "instapay.org.ph",
+            // Core OS push, Play Store, auth, connectivity & captcha
+            "fcm.googleapis.com", "mtalk.google.com", "play.googleapis.com",
+            "accounts.google.com", "android.clients.google.com",
+            "connectivitycheck.gstatic.com", "clients3.google.com",
+            "challenges.cloudflare.com", "hcaptcha.com", "recaptcha.net",
+            "ocsp.digicert.com", "ocsp.pki.goog", "letsencrypt.org",
+            "windowsupdate.com", "msftncsi.com", "msftconnecttest.com",
+            "huggingface.co", "cdn.jsdelivr.net"
+        )
+
+        // Exact-host-only apex exemptions so core sites/apps stay reachable while
+        // ad subdomains (`adservice.google.com`, `an.facebook.com`, `ads.tiktok.com`,
+        // `ads.shopee.ph`, `ads.lazada.com.ph`, `ads.grab.com`) ARE BLOCKED!
+        private val ANTI_BREAKAGE_EXACT_HOSTS = setOf(
+            "google.com", "www.google.com", "mail.google.com", "drive.google.com",
+            "maps.google.com", "play.google.com",
+            "facebook.com", "www.facebook.com", "m.facebook.com", "graph.facebook.com",
+            "instagram.com", "www.instagram.com",
+            "tiktok.com", "www.tiktok.com", "m.tiktok.com",
+            "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
+            "shopee.ph", "www.shopee.ph", "mall.shopee.ph",
+            "lazada.com.ph", "www.lazada.com.ph",
+            "grab.com", "www.grab.com", "foodpanda.ph", "www.foodpanda.ph",
+            "microsoft.com", "www.microsoft.com", "login.microsoftonline.com",
+            "apple.com", "www.apple.com", "icloud.com", "www.icloud.com",
+            "amazon.com", "www.amazon.com",
+            "whatsapp.com", "www.whatsapp.com", "whatsapp.net",
+            "messenger.com", "www.messenger.com", "viber.com", "telegram.org",
+            "github.com", "raw.githubusercontent.com"
+        )
+
         private val serviceRunning = AtomicBoolean(false)
         private val ipIdCounter = AtomicInteger(1)
+        private val totalQueriesSeen = AtomicLong(0L)
         private val logLock = Any()
         private val lastLoggedAtByDomain = HashMap<String, Long>()
         private val inMemoryBlockedCount = AtomicLong(-1L)
         private val lastCountFlushMs = AtomicLong(0L)
+        private val logWriteExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "GuardiaWebGuardLogWriter").apply { isDaemon = true }
+        }
 
         @Volatile
         private var currentConfig: ConfigSnapshot? = null
@@ -294,6 +385,16 @@ class GuardiaWebGuardVpnService : VpnService() {
         private var activeInstance: WeakReference<GuardiaWebGuardVpnService>? = null
 
         fun isServiceRunning(): Boolean = serviceRunning.get()
+
+        fun reloadPacksIfRunning(context: Context) {
+            val appCtx = context.applicationContext
+            val reloaded = reloadConfigFromPrefs(appCtx)
+            currentConfig = reloaded
+            val runningInst = activeInstance?.get()
+            if (runningInst != null && serviceRunning.get()) {
+                runningInst.applyConfigUpdate(reloaded)
+            }
+        }
 
         fun start(context: Context): Boolean {
             return try {
@@ -352,7 +453,9 @@ class GuardiaWebGuardVpnService : VpnService() {
                 "supportUrl" to BuildConfig.SUPPORT_URL,
                 "autoInstallRuleCount" to (packCounts["autoInstallCount"] ?: 0),
                 "malvertisingRuleCount" to (packCounts["malvertisingCount"] ?: 0),
-                "adsFullRuleCount" to (packCounts["adsFullCount"] ?: 0)
+                "adsFullRuleCount" to (packCounts["adsFullCount"] ?: 0),
+                "onlineFilterListCount" to (packCounts["onlineFilterListCount"] ?: 0),
+                "queriesIntercepted" to totalQueriesSeen.get()
             )
         }
 
@@ -386,12 +489,14 @@ class GuardiaWebGuardVpnService : VpnService() {
 
             var privateDnsActive = false
             var privateDnsHost = ""
+            var privateDnsMode = "off"
             var hasInternet = false
             var vpnTransportActive = false
 
             try {
                 val cm = appCtx.getSystemService(ConnectivityManager::class.java)
                 if (cm != null) {
+                    @Suppress("DEPRECATION")
                     val networks = cm.allNetworks
                     for (net in networks) {
                         val caps = cm.getNetworkCapabilities(net) ?: continue
@@ -406,10 +511,14 @@ class GuardiaWebGuardVpnService : VpnService() {
                                 val lp = cm.getLinkProperties(net)
                                 if (lp != null && lp.isPrivateDnsActive) {
                                     val host = lp.privateDnsServerName?.trim().orEmpty()
-                                    // Strict Private DNS hostname (DoT) bypasses local UDP/53 VPN DNS
                                     if (host.isNotEmpty()) {
+                                        // Strict Private DNS hostname (DoT) bypasses local UDP/53 VPN DNS
                                         privateDnsActive = true
                                         privateDnsHost = host
+                                        privateDnsMode = "strict"
+                                    } else if (privateDnsMode != "strict") {
+                                        // Opportunistic Private DNS ("Automatic") — note TCP/853 RST handles fallback
+                                        privateDnsMode = "opportunistic"
                                     }
                                 }
                             }
@@ -426,6 +535,7 @@ class GuardiaWebGuardVpnService : VpnService() {
                 Log.w(TAG, "Connectivity inspection during DNS self-test failed", e)
             }
 
+            val queriesSeen = totalQueriesSeen.get()
             val status = when {
                 !running || !tunLive -> "vpn_off"
                 isPaused -> "paused"
@@ -440,6 +550,8 @@ class GuardiaWebGuardVpnService : VpnService() {
                 "intercepted" to intercepted,
                 "privateDnsActive" to privateDnsActive,
                 "privateDnsHost" to privateDnsHost,
+                "privateDnsMode" to privateDnsMode,
+                "queriesIntercepted" to queriesSeen,
                 "isPaused" to isPaused,
                 "activeRuleCount" to config.activeRuleCount
             )
@@ -651,10 +763,20 @@ class GuardiaWebGuardVpnService : VpnService() {
         }
 
         private fun recordBlockedLog(context: Context, domain: String, reason: String) {
+            val appCtx = context.applicationContext
             val now = System.currentTimeMillis()
+            // Offload SharedPreferences & JSON serialization off the TUN packet loop thread
+            runCatching {
+                logWriteExecutor.execute {
+                    recordBlockedLogSync(appCtx, domain, reason, now)
+                }
+            }
+        }
+
+        private fun recordBlockedLogSync(context: Context, domain: String, reason: String, now: Long) {
             synchronized(logLock) {
                 try {
-                    val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     var current = inMemoryBlockedCount.get()
                     if (current < 0L) {
                         current = prefs.getLong(KEY_BLOCKED_COUNT, 0L)
@@ -756,21 +878,29 @@ class GuardiaWebGuardVpnService : VpnService() {
                 return REASON_FOCUS
             }
 
-            // 6. Core OS, Anti-Breakage & 110 Official PH Domains protect from pack/heuristic FPs
-            val isSafeEssential = matchesExactSafeDomain(qname, SAFE_HEURISTIC_DOMAINS)
+            // 6. Heuristic-only broad safety vs tight Anti-Breakage Shield for deterministic packs:
+            //    - `isSafeForHeuristics` protects big-tech/CDN/social/PH hosts from heuristic FPs (Steps 7b & 8).
+            //    - `isProtectedAntiBreakage` protects ONLY PH banks/ewallets/gov/payment gateways, core OS
+            //      push/auth/captcha suffixes, and exact apex/core hosts (`www.google.com`, `www.facebook.com`,
+            //      `shopee.ph`, etc.) — allowing deterministic packs to block `adservice.google.com`,
+            //      `an.facebook.com`, `ads.tiktok.com`, `ads.shopee.ph`, `imasdk.googleapis.com`, etc.!
+            val isSafeForHeuristics = matchesExactSafeDomain(qname, SAFE_HEURISTIC_DOMAINS)
+            val isProtectedAntiBreakage =
+                qname in ANTI_BREAKAGE_EXACT_HOSTS ||
+                    WebGuardRulePacks.matchesSuffix(qname, ANTI_BREAKAGE_SUFFIX_DOMAINS)
 
             // 7. Gambling & Scatter Pack
             if (config.blockGamblingPack) {
                 if (WebGuardRulePacks.matchesSuffix(qname, config.normalizedGambling)) {
                     return REASON_GAMBLING
                 }
-                if (!isSafeEssential && matchesGamblingHeuristic(qname)) {
+                if (!isSafeForHeuristics && matchesGamblingHeuristic(qname)) {
                     return REASON_GAMBLING
                 }
             }
 
             // 8. Scam & Burner DGA/TLD Shield
-            if (config.blockScamDgaPack && !isSafeEssential) {
+            if (config.blockScamDgaPack && !isSafeForHeuristics) {
                 val tld = qname.substringAfterLast('.')
                 if (tld in ABUSE_SCAM_TLDS) {
                     return REASON_SCAM_DGA
@@ -784,21 +914,27 @@ class GuardiaWebGuardVpnService : VpnService() {
             }
 
             // 9. OEM Auto-Installer & Bloatware Shield (Play + Direct)
-            if (config.blockAutoInstallPack && !isSafeEssential) {
+            if (config.blockAutoInstallPack && !isProtectedAntiBreakage) {
                 if (WebGuardRulePacks.matchesSuffix(qname, config.packBundle.autoInstallDomains)) {
                     return REASON_AUTO_INSTALL
                 }
             }
 
             // 10. Malvertising & Pop-Up Adware Shield (Play + Direct)
-            if (config.blockMalvertisingPack && !isSafeEssential) {
+            if (config.blockMalvertisingPack && !isProtectedAntiBreakage) {
                 if (WebGuardRulePacks.matchesSuffix(qname, config.packBundle.malvertisingDomains)) {
                     return REASON_MALVERTISING
                 }
             }
 
-            // 11. Full System-Wide Ad & Tracker Blocker Pack (Direct flavor only)
-            if (config.blockAdsTrackersPack && !isSafeEssential) {
+            // 11. Full System-Wide Ad & Tracker Blocker Pack + Online Filterlists (Direct flavor only)
+            if (config.blockAdsTrackersPack && !isProtectedAntiBreakage) {
+                // Honor upstream ABP `@@||allow^` anti-breakage overrides from online lists
+                if (config.packBundle.adsExceptionDomains.isNotEmpty() &&
+                    WebGuardRulePacks.matchesSuffix(qname, config.packBundle.adsExceptionDomains)
+                ) {
+                    return null
+                }
                 if (WebGuardRulePacks.matchesSuffix(qname, config.packBundle.adsFullDomains)) {
                     return REASON_AD_TRACKER
                 }
@@ -1302,13 +1438,111 @@ class GuardiaWebGuardVpnService : VpnService() {
             return packet
         }
 
+        /**
+         * Builds an IPv4 TCP RST|ACK packet so opportunistic DoT (`:853`) and
+         * DoH (`:443` to intercepted public DNS IPs) fail fast in <1ms and
+         * immediately fall back to local filtered UDP/53 without 5-15s SYN stalls.
+         */
+        internal fun buildIpv4TcpRstPacket(
+            srcIp: ByteArray,
+            dstIp: ByteArray,
+            srcPort: Int,
+            dstPort: Int,
+            ackNumber: Long
+        ): ByteArray? {
+            if (srcIp.size != 4 || dstIp.size != 4) return null
+            val tcpLen = 20
+            val totalLen = 20 + tcpLen
+            val packet = ByteArray(totalLen)
+
+            // IPv4 header
+            packet[0] = 0x45.toByte()
+            writeU16(packet, 2, totalLen)
+            writeU16(packet, 4, ipIdCounter.getAndIncrement() and 0xFFFF)
+            packet[8] = 64.toByte()
+            packet[9] = IP_PROTO_TCP.toByte()
+            System.arraycopy(srcIp, 0, packet, 12, 4)
+            System.arraycopy(dstIp, 0, packet, 16, 4)
+            val ipChecksum = finalizeChecksum(sumOnesComplement(packet, 0, 20, 0))
+            writeU16(packet, 10, ipChecksum)
+
+            // TCP header (20 bytes): RST (0x04) | ACK (0x10) = 0x14
+            val tcpOffset = 20
+            writeU16(packet, tcpOffset, srcPort)
+            writeU16(packet, tcpOffset + 2, dstPort)
+            // Seq = 0
+            writeU32(packet, tcpOffset + 8, ackNumber)
+            packet[tcpOffset + 12] = 0x50.toByte() // Data offset = 5 (20 bytes)
+            packet[tcpOffset + 13] = 0x14.toByte() // RST | ACK
+
+            var sum = sumOnesComplement(srcIp, 0, 4, 0)
+            sum = sumOnesComplement(dstIp, 0, 4, sum)
+            sum += IP_PROTO_TCP
+            sum += tcpLen
+            sum = sumOnesComplement(packet, tcpOffset, tcpLen, sum)
+            writeU16(packet, tcpOffset + 16, finalizeChecksum(sum))
+            return packet
+        }
+
+        internal fun buildIpv6TcpRstPacket(
+            srcIp: ByteArray,
+            dstIp: ByteArray,
+            srcPort: Int,
+            dstPort: Int,
+            ackNumber: Long
+        ): ByteArray? {
+            if (srcIp.size != 16 || dstIp.size != 16) return null
+            val tcpLen = 20
+            val totalLen = 40 + tcpLen
+            val packet = ByteArray(totalLen)
+
+            // IPv6 header
+            packet[0] = 0x60.toByte()
+            writeU16(packet, 4, tcpLen)
+            packet[6] = IP_PROTO_TCP.toByte()
+            packet[7] = 64.toByte()
+            System.arraycopy(srcIp, 0, packet, 8, 16)
+            System.arraycopy(dstIp, 0, packet, 24, 16)
+
+            // TCP header (20 bytes): RST | ACK
+            val tcpOffset = 40
+            writeU16(packet, tcpOffset, srcPort)
+            writeU16(packet, tcpOffset + 2, dstPort)
+            writeU32(packet, tcpOffset + 8, ackNumber)
+            packet[tcpOffset + 12] = 0x50.toByte()
+            packet[tcpOffset + 13] = 0x14.toByte()
+
+            var sum = sumOnesComplement(srcIp, 0, 16, 0)
+            sum = sumOnesComplement(dstIp, 0, 16, sum)
+            sum += (tcpLen ushr 16) and 0xFFFF
+            sum += tcpLen and 0xFFFF
+            sum += IP_PROTO_TCP
+            sum = sumOnesComplement(packet, tcpOffset, tcpLen, sum)
+            writeU16(packet, tcpOffset + 16, finalizeChecksum(sum))
+            return packet
+        }
+
         private fun readU16(buf: ByteArray, offset: Int): Int {
             return ((buf[offset].toInt() and 0xFF) shl 8) or (buf[offset + 1].toInt() and 0xFF)
+        }
+
+        private fun readU32(buf: ByteArray, offset: Int): Long {
+            return ((buf[offset].toLong() and 0xFF) shl 24) or
+                ((buf[offset + 1].toLong() and 0xFF) shl 16) or
+                ((buf[offset + 2].toLong() and 0xFF) shl 8) or
+                (buf[offset + 3].toLong() and 0xFF)
         }
 
         private fun writeU16(buf: ByteArray, offset: Int, value: Int) {
             buf[offset] = ((value ushr 8) and 0xFF).toByte()
             buf[offset + 1] = (value and 0xFF).toByte()
+        }
+
+        private fun writeU32(buf: ByteArray, offset: Int, value: Long) {
+            buf[offset] = ((value ushr 24) and 0xFF).toByte()
+            buf[offset + 1] = ((value ushr 16) and 0xFF).toByte()
+            buf[offset + 2] = ((value ushr 8) and 0xFF).toByte()
+            buf[offset + 3] = (value and 0xFF).toByte()
         }
 
         private fun sumOnesComplement(
@@ -1344,6 +1578,15 @@ class GuardiaWebGuardVpnService : VpnService() {
     private val tunWriteLock = Any()
     private val isRunning = AtomicBoolean(false)
     private val activeSessionId = AtomicLong(0L)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val configReloadExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "GuardiaWebGuardConfigLoader").apply { isDaemon = true }
+    }
+    private val pauseExpiryRefreshRunnable = Runnable {
+        if (isRunning.get()) {
+            updateNotification(configSnapshot)
+        }
+    }
 
     @Volatile
     private var configSnapshot: ConfigSnapshot = ConfigSnapshot()
@@ -1352,6 +1595,13 @@ class GuardiaWebGuardVpnService : VpnService() {
     private var tunOutputStream: FileOutputStream? = null
     private var readerThread: Thread? = null
     private var upstreamExecutor: ExecutorService? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    @Volatile
+    private var activeUnderlyingNetwork: Network? = null
+
+    @Volatile
+    private var underlyingDnsServers: List<InetAddress> = emptyList()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: ACTION_START
@@ -1370,21 +1620,27 @@ class GuardiaWebGuardVpnService : VpnService() {
                 return if (isRunning.get()) START_STICKY else START_NOT_STICKY
             }
             ACTION_RELOAD -> {
-                val updated = reloadConfigFromPrefs(applicationContext)
-                configSnapshot = updated
-                if (isRunning.get()) {
-                    updateNotification(updated)
-                    return START_STICKY
+                if (!isRunning.get()) {
+                    stopSelf(startId)
+                    return START_NOT_STICKY
                 }
-                stopSelf(startId)
-                return START_NOT_STICKY
+                val appCtx = applicationContext
+                runCatching {
+                    configReloadExecutor.execute {
+                        val updated = reloadConfigFromPrefs(appCtx)
+                        applyConfigUpdate(updated)
+                    }
+                }
+                return START_STICKY
             }
             else -> {
-                // ACTION_START (or system restart with null intent)
+                // ACTION_START (or system restart with null intent):
+                // Enter foreground IMMEDIATELY to satisfy Android 12-16 5s FGS deadline
+                // BEFORE loading large rule packs from disk.
                 createNotificationChannel()
-                val loaded = reloadConfigFromPrefs(applicationContext)
-                configSnapshot = loaded
-                startAsForeground(loaded)
+                val initialSnapshot = currentConfig ?: ConfigSnapshot()
+                configSnapshot = initialSnapshot
+                startAsForeground(initialSnapshot)
 
                 if (prepare(this) != null) {
                     Log.w(TAG, "VPN permission not granted; stopping Web Guard service")
@@ -1397,7 +1653,14 @@ class GuardiaWebGuardVpnService : VpnService() {
                     stopVpnAndSelf()
                     return START_NOT_STICKY
                 }
-                updateNotification(loaded)
+
+                val appCtx = applicationContext
+                runCatching {
+                    configReloadExecutor.execute {
+                        val loaded = reloadConfigFromPrefs(appCtx)
+                        applyConfigUpdate(loaded)
+                    }
+                }
                 return START_STICKY
             }
         }
@@ -1410,6 +1673,8 @@ class GuardiaWebGuardVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(pauseExpiryRefreshRunnable)
+        runCatching { configReloadExecutor.shutdownNow() }
         teardownVpnResources()
         super.onDestroy()
     }
@@ -1418,6 +1683,11 @@ class GuardiaWebGuardVpnService : VpnService() {
 
     private fun applyConfigUpdate(snapshot: ConfigSnapshot) {
         configSnapshot = snapshot
+        mainHandler.removeCallbacks(pauseExpiryRefreshRunnable)
+        val remainingPauseMs = snapshot.pauseUntilEpochMs - System.currentTimeMillis()
+        if (remainingPauseMs > 0L) {
+            mainHandler.postDelayed(pauseExpiryRefreshRunnable, remainingPauseMs + 500L)
+        }
         if (isRunning.get()) {
             updateNotification(snapshot)
         }
@@ -1435,15 +1705,29 @@ class GuardiaWebGuardVpnService : VpnService() {
                 .setSession("Guardia Web Guard")
                 .setMtu(VPN_MTU)
                 .setBlocking(true)
-                .addAddress(VPN_IPV4_ADDRESS, 32)
+                .addAddress(VPN_IPV4_ADDRESS, 24)
                 .addDnsServer(VPN_IPV4_DNS)
                 .addRoute(VPN_IPV4_DNS, 32)
 
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                builder.setMetered(false)
+            }
+
+            // Route hardcoded public DNS IPs through our local filter so ad SDKs &
+            // browsers bypassing system DNS still get filtered (upstream sockets are
+            // explicitly protect()'d and packageName is disallowed -> zero routing loop).
+            for (publicDnsIp in INTERCEPTED_PUBLIC_DNS_IPV4) {
+                runCatching { builder.addRoute(publicDnsIp, 32) }
+            }
+
             try {
                 builder
-                    .addAddress(VPN_IPV6_ADDRESS, 128)
+                    .addAddress(VPN_IPV6_ADDRESS, 126)
                     .addDnsServer(VPN_IPV6_DNS)
                     .addRoute(VPN_IPV6_DNS, 128)
+                for (publicDnsIpv6 in INTERCEPTED_PUBLIC_DNS_IPV6) {
+                    runCatching { builder.addRoute(publicDnsIpv6, 128) }
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "IPv6 TUN configuration skipped on this device", e)
             }
@@ -1463,6 +1747,7 @@ class GuardiaWebGuardVpnService : VpnService() {
 
             if (pfd == null) {
                 Log.w(TAG, "VpnService.Builder.establish() returned null")
+                serviceRunning.set(false)
                 return false
             }
 
@@ -1473,6 +1758,7 @@ class GuardiaWebGuardVpnService : VpnService() {
             isRunning.set(true)
             serviceRunning.set(true)
             activeInstance = WeakReference(this)
+            registerUnderlyingNetworkMonitor()
 
             val thread = Thread(
                 { runPacketLoop(pfd, sessionId) },
@@ -1487,6 +1773,83 @@ class GuardiaWebGuardVpnService : VpnService() {
         }
     }
 
+    private fun registerUnderlyingNetworkMonitor() {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        unregisterUnderlyingNetworkMonitor()
+        refreshUnderlyingNetworkSnapshot(cm)
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                updateUnderlyingNetwork(cm, network)
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: android.net.LinkProperties) {
+                updateUnderlyingNetwork(cm, network, linkProperties)
+            }
+
+            override fun onLost(network: Network) {
+                if (activeUnderlyingNetwork == network) {
+                    refreshUnderlyingNetworkSnapshot(cm)
+                }
+            }
+        }
+        try {
+            cm.registerNetworkCallback(request, cb)
+            networkCallback = cb
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not register underlying NetworkCallback", e)
+        }
+    }
+
+    private fun unregisterUnderlyingNetworkMonitor() {
+        val cb = networkCallback ?: return
+        networkCallback = null
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        runCatching { cm.unregisterNetworkCallback(cb) }
+    }
+
+    private fun refreshUnderlyingNetworkSnapshot(cm: ConnectivityManager) {
+        try {
+            @Suppress("DEPRECATION")
+            val candidate = cm.allNetworks.firstOrNull { net ->
+                val caps = cm.getNetworkCapabilities(net)
+                caps != null &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            }
+            if (candidate != null) {
+                updateUnderlyingNetwork(cm, candidate)
+            } else {
+                activeUnderlyingNetwork = null
+                underlyingDnsServers = emptyList()
+            }
+        } catch (_: Exception) {
+            // Best-effort
+        }
+    }
+
+    private fun updateUnderlyingNetwork(
+        cm: ConnectivityManager,
+        network: Network,
+        knownLp: android.net.LinkProperties? = null
+    ) {
+        activeUnderlyingNetwork = network
+        val lp = knownLp ?: runCatching { cm.getLinkProperties(network) }.getOrNull()
+        val filteredDns = lp?.dnsServers?.filter { addr ->
+            val host = addr.hostAddress.orEmpty()
+            !addr.isLoopbackAddress &&
+                host != VPN_IPV4_DNS &&
+                host != VPN_IPV6_DNS &&
+                host != VPN_IPV4_ADDRESS &&
+                host != VPN_IPV6_ADDRESS
+        }.orEmpty()
+        underlyingDnsServers = filteredDns
+        runCatching { setUnderlyingNetworks(arrayOf(network)) }
+    }
+
     private fun createUpstreamExecutor(): ExecutorService {
         val threadCounter = AtomicInteger(1)
         val factory = ThreadFactory { runnable ->
@@ -1495,10 +1858,10 @@ class GuardiaWebGuardVpnService : VpnService() {
             }
         }
         return ThreadPoolExecutor(
-            UPSTREAM_WORKERS,
-            UPSTREAM_WORKERS,
-            0L,
-            TimeUnit.MILLISECONDS,
+            UPSTREAM_CORE_WORKERS,
+            UPSTREAM_MAX_WORKERS,
+            30L,
+            TimeUnit.SECONDS,
             ArrayBlockingQueue(UPSTREAM_QUEUE_CAPACITY),
             factory,
             ThreadPoolExecutor.DiscardOldestPolicy()
@@ -1539,6 +1902,9 @@ class GuardiaWebGuardVpnService : VpnService() {
             upstreamExecutor = null
         }
 
+        unregisterUnderlyingNetworkMonitor()
+        activeUnderlyingNetwork = null
+        underlyingDnsServers = emptyList()
         runCatching { flushBlockedCountIfNeeded(applicationContext, force = true) }
         runCatching { pfdToClose?.close() }
         runCatching { executorToShutdown?.shutdownNow() }
@@ -1607,6 +1973,10 @@ class GuardiaWebGuardVpnService : VpnService() {
         if ((fragField and 0x1FFF) != 0 || (fragField and 0x2000) != 0) return
 
         val protocol = packet[9].toInt() and 0xFF
+        if (protocol == IP_PROTO_TCP) {
+            handleIpv4TcpFastReset(packet, ihl, ipTotalLen)
+            return
+        }
         if (protocol != IP_PROTO_UDP) return
 
         val udpOffset = ihl
@@ -1641,6 +2011,10 @@ class GuardiaWebGuardVpnService : VpnService() {
         if (payloadLen < 8 || 40 + payloadLen > len) return
 
         val nextHeader = packet[6].toInt() and 0xFF
+        if (nextHeader == IP_PROTO_TCP) {
+            handleIpv6TcpFastReset(packet, payloadLen)
+            return
+        }
         if (nextHeader != IP_PROTO_UDP) return
 
         val udpOffset = 40
@@ -1669,6 +2043,55 @@ class GuardiaWebGuardVpnService : VpnService() {
         )
     }
 
+    private fun handleIpv4TcpFastReset(packet: ByteArray, ihl: Int, ipTotalLen: Int) {
+        if (ipTotalLen < ihl + 20) return
+        val tcpFlags = packet[ihl + 13].toInt() and 0xFF
+        val isSyn = (tcpFlags and 0x02) != 0
+        val isRst = (tcpFlags and 0x04) != 0
+        if (!isSyn || isRst) return
+
+        val srcPort = readU16(packet, ihl)
+        val dstPort = readU16(packet, ihl + 2)
+        if (dstPort != DOT_PORT && dstPort != HTTPS_PORT && dstPort != DNS_PORT) return
+
+        val seq = readU32(packet, ihl + 4)
+        val clientIp = packet.copyOfRange(12, 16)
+        val serverIp = packet.copyOfRange(16, 20)
+        val rst = buildIpv4TcpRstPacket(
+            srcIp = serverIp,
+            dstIp = clientIp,
+            srcPort = dstPort,
+            dstPort = srcPort,
+            ackNumber = (seq + 1L) and 0xFFFFFFFFL
+        ) ?: return
+        writeTunPacket(rst)
+    }
+
+    private fun handleIpv6TcpFastReset(packet: ByteArray, payloadLen: Int) {
+        if (payloadLen < 20) return
+        val tcpOffset = 40
+        val tcpFlags = packet[tcpOffset + 13].toInt() and 0xFF
+        val isSyn = (tcpFlags and 0x02) != 0
+        val isRst = (tcpFlags and 0x04) != 0
+        if (!isSyn || isRst) return
+
+        val srcPort = readU16(packet, tcpOffset)
+        val dstPort = readU16(packet, tcpOffset + 2)
+        if (dstPort != DOT_PORT && dstPort != HTTPS_PORT && dstPort != DNS_PORT) return
+
+        val seq = readU32(packet, tcpOffset + 4)
+        val clientIp = packet.copyOfRange(8, 24)
+        val serverIp = packet.copyOfRange(24, 40)
+        val rst = buildIpv6TcpRstPacket(
+            srcIp = serverIp,
+            dstIp = clientIp,
+            srcPort = dstPort,
+            dstPort = srcPort,
+            ackNumber = (seq + 1L) and 0xFFFFFFFFL
+        ) ?: return
+        writeTunPacket(rst)
+    }
+
     private fun processDnsQuery(
         isIpv6: Boolean,
         clientIp: ByteArray,
@@ -1680,6 +2103,7 @@ class GuardiaWebGuardVpnService : VpnService() {
         val flags = readU16(dnsPayload, 2)
         // Ignore DNS responses; forward non-standard DNS opcodes straight upstream
         if ((flags and 0x8000) != 0) return
+        totalQueriesSeen.incrementAndGet()
         val opcode = (flags ushr 11) and 0x0F
 
         val parsed = if (opcode == 0) parseDnsQuestion(dnsPayload, dnsPayload.size) else null
@@ -1690,6 +2114,18 @@ class GuardiaWebGuardVpnService : VpnService() {
                     buildIpv6UdpPacket(serverIp, clientIp, serverPort, clientPort, canary)
                 } else {
                     buildIpv4UdpPacket(serverIp, clientIp, serverPort, clientPort, canary)
+                } ?: return
+                writeTunPacket(replyPacket)
+                return
+            }
+
+            // Signal browsers (Chrome/Firefox/Safari) to disable DoH bypass cleanly
+            if (parsed.qname in DOH_CANARY_DOMAINS) {
+                val nx = buildNxdomainResponse(dnsPayload, parsed.questionEndOffset) ?: return
+                val replyPacket = if (isIpv6) {
+                    buildIpv6UdpPacket(serverIp, clientIp, serverPort, clientPort, nx)
+                } else {
+                    buildIpv4UdpPacket(serverIp, clientIp, serverPort, clientPort, nx)
                 } ?: return
                 writeTunPacket(replyPacket)
                 return
@@ -1762,34 +2198,58 @@ class GuardiaWebGuardVpnService : VpnService() {
     }
 
     private fun queryUpstreamDns(dnsPayload: ByteArray): ByteArray? {
-        for (server in UPSTREAM_DNS_SERVERS) {
-            if (!isRunning.get()) return null
-            var socket: DatagramSocket? = null
-            try {
-                socket = DatagramSocket()
-                if (!protect(socket)) {
-                    Log.w(TAG, "protect(DatagramSocket) returned false")
-                    continue
-                }
-                socket.soTimeout = UPSTREAM_TIMEOUT_MS
-                val request = DatagramPacket(dnsPayload, dnsPayload.size, server, DNS_PORT)
-                socket.send(request)
-
-                val respBuf = ByteArray(4096)
-                val response = DatagramPacket(respBuf, respBuf.size)
-                socket.receive(response)
-                if (response.length >= 12) {
-                    return respBuf.copyOf(response.length)
-                }
-            } catch (_: IOException) {
-                // Timeout or transient network failure; try fallback upstream DNS server
-            } catch (_: Exception) {
-                // Unexpected socket error; try fallback upstream DNS server
-            } finally {
-                runCatching { socket?.close() }
-            }
+        val underlyingNet = activeUnderlyingNetwork
+        val candidates = ArrayList<InetAddress>(8)
+        val seen = HashSet<String>(8)
+        for (addr in underlyingDnsServers) {
+            val key = addr.hostAddress ?: continue
+            if (seen.add(key)) candidates.add(addr)
         }
-        return null
+        for (addr in FALLBACK_UPSTREAM_DNS_SERVERS) {
+            val key = addr.hostAddress ?: continue
+            if (seen.add(key)) candidates.add(addr)
+        }
+
+        fun attemptUpstream(bindToUnderlying: Boolean): ByteArray? {
+            for (server in candidates) {
+                if (!isRunning.get()) return null
+                var socket: DatagramSocket? = null
+                try {
+                    socket = DatagramSocket()
+                    if (!protect(socket)) {
+                        Log.w(TAG, "protect(DatagramSocket) returned false")
+                        continue
+                    }
+                    if (bindToUnderlying && underlyingNet != null) {
+                        runCatching { underlyingNet.bindSocket(socket) }
+                    }
+                    socket.soTimeout = UPSTREAM_TIMEOUT_MS
+                    val request = DatagramPacket(dnsPayload, dnsPayload.size, server, DNS_PORT)
+                    socket.send(request)
+
+                    val respBuf = ByteArray(4096)
+                    val response = DatagramPacket(respBuf, respBuf.size)
+                    socket.receive(response)
+                    if (response.length >= 12) {
+                        return respBuf.copyOf(response.length)
+                    }
+                } catch (_: IOException) {
+                    // Timeout or transient network failure; try fallback upstream DNS server
+                } catch (_: Exception) {
+                    // Unexpected socket error; try fallback upstream DNS server
+                } finally {
+                    runCatching { socket?.close() }
+                }
+            }
+            return null
+        }
+
+        val boundReply = attemptUpstream(bindToUnderlying = underlyingNet != null)
+        if (boundReply != null || underlyingNet == null || !isRunning.get()) {
+            return boundReply
+        }
+        // Retry once without bindSocket in case activeUnderlyingNetwork went stale
+        return attemptUpstream(bindToUnderlying = false)
     }
 
     private fun writeTunPacket(packet: ByteArray) {

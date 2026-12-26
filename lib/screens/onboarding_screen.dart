@@ -7,11 +7,13 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/l10n/app_strings.dart';
 import '../core/models/scam_models.dart';
+import '../core/pro/pro_entitlement.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/pixel_icon.dart';
 import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/surface_card.dart';
+import 'pro_paywall_screen.dart';
 
 /// Minimalist, story-driven onboarding flow for Guardia:
 /// - Step 0: Self-animating Welcome Intro (guard-dog squircle pops in ->
@@ -1106,6 +1108,44 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    ListenableBuilder(
+                      listenable: ProEntitlement.instance,
+                      builder: (context, _) {
+                        final pro = ProEntitlement.instance;
+                        if (pro.isPro) {
+                          return const SizedBox.shrink();
+                        }
+                        final price = pro.priceLabel ?? '₱499';
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SecondaryButton(
+                              label: strings.isTaglish
+                                  ? 'I-unlock ang Lifetime — $price'
+                                  : 'Unlock Lifetime — $price',
+                              leadingIcon: 'sparkles',
+                              minHeight: 50,
+                              onPressed: () => unawaited(showProPaywall(
+                                context,
+                                isTaglish: strings.isTaglish,
+                              )),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              strings.isTaglish
+                                  ? 'Isang beses lang · deepfake guard, on-device AI, Adware Cleaner & extended history'
+                                  : 'One-time · deepfake guard, on-device AI, Adware Cleaner & extended history',
+                              textAlign: TextAlign.center,
+                              style: AppTypography.meta.copyWith(
+                                color: palette.muted,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+                        );
+                      },
+                    ),
                     PrimaryButton(
                       label: strings.onboardFinishCta,
                       trailingIcon: 'arrow-right',

@@ -27,7 +27,8 @@ class GuardiaCallScreeningService : CallScreeningService() {
         const val KEY_BLOCKED_PREFIXES = "blocked_prefixes"
         const val KEY_APPROVED_NUMBERS = "approved_numbers"
         const val KEY_BLOCKED_LOGS_JSON = "blocked_logs_json"
-        private const val MAX_LOGS = 60
+        private const val MAX_LOGS = 250
+        private val logLock = Any()
 
         /**
          * High-risk overseas scam-hub & Wangiri callback country codes (sorted longest-first).
@@ -71,44 +72,120 @@ class GuardiaCallScreeningService : CallScreeningService() {
             return false
         }
 
-        fun appendLog(context: Context, number: String, reason: String) {
-            try {
-                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val existing = try {
-                    JSONArray(prefs.getString(KEY_BLOCKED_LOGS_JSON, "[]") ?: "[]")
+        fun appendLog(
+            context: Context,
+            number: String,
+            reason: String,
+            wasBlocked: Boolean = true,
+            callType: String = if (wasBlocked) "blocked" else "incoming"
+        ) {
+            synchronized(logLock) {
+                try {
+                    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    val existing = try {
+                        JSONArray(prefs.getString(KEY_BLOCKED_LOGS_JSON, "[]") ?: "[]")
+                    } catch (_: Exception) {
+                        JSONArray()
+                    }
+                    val now = System.currentTimeMillis()
+                    val next = JSONArray()
+                    val entry = JSONObject().apply {
+                        put("id", "native_${now}_${(number.hashCode() and 0xFFFF)}")
+                        put("number", number.ifBlank { "Unknown / Hidden" })
+                        put("reason", reason)
+                        put("timestamp", now)
+                        put("wasBlocked", wasBlocked)
+                        put("callType", callType)
+                        put("durationSeconds", 0)
+                        put("source", "call_screening")
+                    }
+                    next.put(entry)
+                    val limit = minOf(existing.length(), MAX_LOGS - 1)
+                    for (i in 0 until limit) {
+                        next.put(existing.get(i))
+                    }
+                    prefs.edit().putString(KEY_BLOCKED_LOGS_JSON, next.toString()).apply()
                 } catch (_: Exception) {
-                    JSONArray()
+                    // Best-effort local log
                 }
-                val next = JSONArray()
-                val entry = JSONObject().apply {
-                    put("id", "native_${System.currentTimeMillis()}")
-                    put("number", number.ifBlank { "Unknown / Hidden" })
-                    put("reason", reason)
-                    put("timestamp", System.currentTimeMillis())
-                    put("wasBlocked", true)
+            }
+        }
+
+        fun loadLogs(context: Context): List<Map<String, Any?>> {
+            synchronized(logLock) {
+                return try {
+                    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    val raw = prefs.getString(KEY_BLOCKED_LOGS_JSON, "[]") ?: "[]"
+                    val arr = JSONArray(raw)
+                    val out = mutableListOf<Map<String, Any?>>()
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val wasBlocked = obj.optBoolean("wasBlocked", true)
+                        val callType = obj.optString("callType", "").ifEmpty {
+                            if (wasBlocked) "blocked" else "incoming"
+                        }
+                        val contactName = obj.optString("contactName", "").trim().ifEmpty { null }
+                        out.add(
+                            mapOf(
+                                "id" to obj.optString("id"),
+                                "number" to obj.optString("number"),
+                                "reason" to obj.optString("reason"),
+                                "timestamp" to obj.optLong("timestamp"),
+                                "wasBlocked" to wasBlocked,
+                                "contactName" to contactName,
+                                "callType" to callType,
+                                "durationSeconds" to obj.optInt("durationSeconds", 0),
+                                "source" to obj.optString("source", "call_screening")
+                            )
+                        )
+                    }
+                    out
+                } catch (_: Exception) {
+                    emptyList()
                 }
-                next.put(entry)
-                val limit = minOf(existing.length(), MAX_LOGS - 1)
-                for (i in 0 until limit) {
-                    next.put(existing.get(i))
+            }
+        }
+
+        fun clearLogs(context: Context): Boolean {
+            synchronized(logLock) {
+                return try {
+                    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    prefs.edit()
+                        .putString(KEY_BLOCKED_LOGS_JSON, "[]")
+                        .apply()
+                    true
+                } catch (_: Exception) {
+                    false
                 }
-                prefs.edit().putString(KEY_BLOCKED_LOGS_JSON, next.toString()).apply()
-            } catch (_: Exception) {
-                // Best-effort local log
             }
         }
     }
 
     override fun onScreenCall(callDetails: Call.Details) {
+        val rawNumber = callDetails.handle?.schemeSpecificPart?.trim().orEmpty()
+
+        // Log outgoing calls for unified CallBlock history — NEVER block or silence them.
+        if (callDetails.callDirection == Call.Details.DIRECTION_OUTGOING) {
+            appendLog(
+                context = applicationContext,
+                number = rawNumber,
+                reason = "Outgoing call",
+                wasBlocked = false,
+                callType = "outgoing"
+            )
+            respondToCall(callDetails, CallResponse.Builder().build())
+            return
+        }
+
         if (callDetails.callDirection != Call.Details.DIRECTION_INCOMING) {
             respondToCall(callDetails, CallResponse.Builder().build())
             return
         }
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val rawNumber = callDetails.handle?.schemeSpecificPart?.trim().orEmpty()
         val isPresentationAllowed =
             callDetails.handlePresentation == TelecomManager.PRESENTATION_ALLOWED
+        val loggedNumber = if (isPresentationAllowed) rawNumber else ""
         val rawDigits = if (isPresentationAllowed) rawNumber.replace(Regex("[^0-9]"), "") else ""
         val rawDigitsNo00 = if (rawDigits.startsWith("00") && rawDigits.length > 2) {
             rawDigits.substring(2)
@@ -123,9 +200,16 @@ class GuardiaCallScreeningService : CallScreeningService() {
         }
         val isHiddenOrUnknown = !isPresentationAllowed || normalized.isEmpty()
 
-        // Approved List ALWAYS overrides every block rule.
+        // Approved List ALWAYS overrides every block rule — NEVER block or silence.
         val approved = prefs.getStringSet(KEY_APPROVED_NUMBERS, emptySet()).orEmpty()
         if (!isHiddenOrUnknown && approved.contains(normalized)) {
+            appendLog(
+                context = applicationContext,
+                number = loggedNumber,
+                reason = "Allowed · Approved list",
+                wasBlocked = false,
+                callType = "incoming"
+            )
             respondToCall(callDetails, CallResponse.Builder().build())
             return
         }
@@ -178,8 +262,13 @@ class GuardiaCallScreeningService : CallScreeningService() {
         }
 
         if (shouldBlock) {
-            val loggedNumber = if (isPresentationAllowed) rawNumber else ""
-            appendLog(applicationContext, loggedNumber, reason)
+            appendLog(
+                context = applicationContext,
+                number = loggedNumber,
+                reason = reason,
+                wasBlocked = true,
+                callType = "blocked"
+            )
             val response = CallResponse.Builder()
                 .setDisallowCall(true)
                 .setRejectCall(true)
@@ -189,6 +278,13 @@ class GuardiaCallScreeningService : CallScreeningService() {
                 .build()
             respondToCall(callDetails, response)
         } else {
+            appendLog(
+                context = applicationContext,
+                number = loggedNumber,
+                reason = "Allowed · Screened",
+                wasBlocked = false,
+                callType = "incoming"
+            )
             respondToCall(callDetails, CallResponse.Builder().build())
         }
     }

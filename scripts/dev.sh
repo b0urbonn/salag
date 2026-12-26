@@ -5,7 +5,14 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 export PATH="/opt/homebrew/bin:$PATH"
-export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}"
+if [ -z "${JAVA_HOME:-}" ]; then
+  if [ -d "/opt/homebrew/opt/openjdk@21" ]; then
+    export JAVA_HOME="/opt/homebrew/opt/openjdk@21"
+  else
+    export JAVA_HOME="/opt/homebrew/opt/openjdk@17"
+  fi
+fi
+export PATH="$JAVA_HOME/bin:$PATH"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle-local}"
@@ -50,11 +57,13 @@ case "$cmd" in
     python3 scripts/build_web_guard_lists.py --verify
     flutter analyze
     flutter test
+    (cd android && ./gradlew testPlayDebugUnitTest testDirectDebugUnitTest --no-daemon)
     ;;
   apk)
     python3 scripts/build_web_guard_lists.py --verify
     flutter analyze
     flutter test
+    (cd android && ./gradlew testPlayDebugUnitTest testDirectDebugUnitTest --no-daemon)
     flutter build apk --release --flavor "$flavor" --split-per-abi
     APK="$ROOT_DIR/build/app/outputs/flutter-apk/app-arm64-v8a-${flavor}-release.apk"
     echo "=== Release APK Permission Check ($flavor) ==="
@@ -69,6 +78,7 @@ case "$cmd" in
     python3 scripts/build_web_guard_lists.py --verify
     flutter analyze
     flutter test
+    (cd android && ./gradlew testPlayDebugUnitTest testDirectDebugUnitTest --no-daemon)
     flutter build appbundle --release --flavor play
     AAB="$ROOT_DIR/build/app/outputs/bundle/playRelease/app-play-release.aab"
     echo "=== Google Play Release App Bundle Built ==="

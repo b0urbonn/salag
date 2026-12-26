@@ -42,6 +42,7 @@ android {
             dimension = "distribution"
             buildConfigField("boolean", "ENABLE_FULL_ADBLOCK", "false")
             buildConfigField("boolean", "ENABLE_GHOST_APK_SCAN", "false")
+            buildConfigField("boolean", "ENABLE_FULL_CALL_LOG", "false")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"play\"")
             buildConfigField("String", "SUPPORT_URL", "\"\"")
         }
@@ -49,6 +50,7 @@ android {
             dimension = "distribution"
             buildConfigField("boolean", "ENABLE_FULL_ADBLOCK", "true")
             buildConfigField("boolean", "ENABLE_GHOST_APK_SCAN", "true")
+            buildConfigField("boolean", "ENABLE_FULL_CALL_LOG", "true")
             buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"direct\"")
             buildConfigField("String", "SUPPORT_URL", "\"https://buymeacoffee.com/b0urbon\"")
         }
