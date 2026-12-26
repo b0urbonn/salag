@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Changelog — Guardia</title>
-  <meta name="description" content="Release notes for Guardia v1.4.0 (Build 15): NEW Guardia Lifetime one-time unlock (on-device AI brains, Web Guard filterlists, Deepfake Call Guard, Adware Cleaner, extended history), Scam Check sidebar with saved chats, plus fixes for SMS alerts, AI engine, Alerts bell, deepfake history, and call history." />
+  <meta name="description" content="Release notes for Guardia v1.4.1 (Build 16): Guardia Lifetime entitlement hardening (refund/chargeback revoke, account-switch restore) and a purchase watchdog fixing the stuck Processing paywall, plus v1.4.0 Guardia Lifetime one-time unlock, Scam Check sidebar, and bug fixes." />
   <meta name="theme-color" content="#F6F5F2" />
   <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
   <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://salag.vercel.app/changelog" />
   <meta property="og:title" content="Changelog — Guardia" />
-  <meta property="og:description" content="Release notes for Guardia v1.4.0 (Build 15) and earlier releases." />
+  <meta property="og:description" content="Release notes for Guardia v1.4.1 (Build 16) and earlier releases." />
   <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
   <link rel="canonical" href="https://salag.vercel.app/changelog" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -74,7 +74,16 @@
 
     <section class="container-narrow doc-body">
       <article class="doc-card card-tint">
-        <h2>v1.4.0 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Latest &mdash; Guardia (Build 15)</span></h2>
+        <h2>v1.4.1 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Latest &mdash; Guardia (Build 16)</span></h2>
+        <p><strong>Lifetime Entitlement Hardening: Google Play Re-Verification, Refund Revoke &amp; Purchase Watchdog</strong></p>
+        <ul>
+          <li><strong>Fixed &mdash; Lifetime Access Verified with Google Play:</strong> Guardia Lifetime is now re-checked against Google Play on every launch and on Restore purchase. If an order was refunded, charged back, or cancelled &mdash; or a different Play account is signed in &mdash; access is revoked automatically and can be restored on the correct account via Settings &rarr; Guardia Lifetime &rarr; Restore purchase. Offline or billing errors never revoke a legitimate purchase.</li>
+          <li><strong>Fixed &mdash; Paywall Stuck on Processing:</strong> If Google Play never returns a purchase result (for example a declined test card), the paywall now resets after 60 seconds with a clear error instead of spinning forever. A late genuine purchase still unlocks automatically.</li>
+        </ul>
+      </article>
+
+      <article class="doc-card">
+        <h2>v1.4.0 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Guardia (Build 15)</span></h2>
         <p><strong>Guardia Lifetime One-Time Unlock &amp; Bug Fixes: On-Device AI Brains, Web Guard Filterlists, Deepfake Call Guard, Adware Cleaner, Scam Check Sidebar, SMS Alert Scoring &amp; Call History</strong></p>
         <ul>
           <li><strong>New &mdash; Guardia Lifetime (One-Time Purchase):</strong> A single unlock via Google Play Billing opens the premium toolkit &mdash; unlimited Deepfake Call Guard (10 free scans/day), On-Device AI brain downloads, Web Guard online filterlists (Direct edition), Phone Adware Cleaner, and extended scan history (1,000 scans &amp; 500 call records). Core scam protection stays free forever; Settings &rarr; Guardia Lifetime to unlock or restore purchases.</li>

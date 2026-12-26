@@ -850,7 +850,7 @@ void main() {
     expect(find.text('PREFERENCES'), findsOneWidget);
     expect(find.text('DATA & GUIDE'), findsOneWidget);
     expect(find.text('HELP, LEGAL & ABOUT'), findsOneWidget);
-    expect(find.textContaining('v1.4.0'), findsWidgets);
+    expect(find.textContaining('v1.4.1'), findsWidgets);
 
     await tester.ensureVisible(find.text('Warm'));
     await _settleFrames(tester, ms: 200);
@@ -1931,7 +1931,7 @@ void main() {
     expect(find.text('PREFERENCES'), findsOneWidget);
     expect(find.text('DATA & GUIDE'), findsOneWidget);
     expect(find.text('HELP, LEGAL & ABOUT'), findsOneWidget);
-    expect(find.textContaining('v1.4.0'), findsWidgets);
+    expect(find.textContaining('v1.4.1'), findsWidgets);
     expect(find.textContaining('Rules 2.1.0'), findsOneWidget);
 
     // Video Call Floating Pill triggers requestOverlayPermission & flips Allow -> Enabled
@@ -1968,7 +1968,7 @@ void main() {
     await tester.tap(find.text('Changelog'));
     await _settleFrames(tester);
     expect(find.byType(ChangelogScreen), findsOneWidget);
-    expect(find.text('Guardia v1.4.0'), findsOneWidget);
+    expect(find.text('Guardia v1.4.1'), findsOneWidget);
     expect(find.text('LATEST'), findsOneWidget);
     expect(find.text('v1.2.0'), findsOneWidget);
     await tester.tap(find.text('Check for Updates on Play Store'));
@@ -2005,7 +2005,7 @@ void main() {
     await _settleFrames(tester);
     expect(find.byType(InfoDocumentScreen), findsOneWidget);
     expect(
-      find.text('Effective Date: December 2026 · Version 1.4.0'),
+      find.text('Effective Date: December 2026 · Version 1.4.1'),
       findsOneWidget,
     );
     expect(find.textContaining('ROLE_CALL_SCREENING'), findsWidgets);

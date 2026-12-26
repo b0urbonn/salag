@@ -1,0 +1,4 @@
+Guardia v1.4.1:
+- FIXED Guardia Lifetime access is re-verified with Google Play on launch & Restore — refunded/chargeback/cancelled orders are revoked automatically
+- FIXED Paywall stuck on "Processing..." — auto-resets with a clear error after 60s if Play returns no result (declined test cards)
+- Offline or billing errors never revoke a legitimate purchase

@@ -72,6 +72,7 @@ class ProEntitlement extends ChangeNotifier {
   ProBillingClient _billing = const _PlayBillingClient();
   DateTime Function() _nowProvider = DateTime.now;
   Duration _restoreTimeout = const Duration(seconds: 4);
+  Duration _purchaseWatchdogTimeout = const Duration(seconds: 60);
 
   bool _unlocked = false;
   bool _isDirectEdition = false;
@@ -89,6 +90,10 @@ class ProEntitlement extends ChangeNotifier {
   String _deepfakeDay = '';
 
   Timer? _restoreTimer;
+  Timer? _syncTimer;
+  Timer? _purchaseWatchdog;
+  bool _syncing = false;
+  bool _ownedSeenInQuery = false;
   StreamSubscription<List<PurchaseDetails>>? _purchaseSub;
 
   /// True on the GitHub/website Direct Edition APK (no Google Play Billing).
@@ -160,6 +165,8 @@ class ProEntitlement extends ChangeNotifier {
   @override
   void dispose() {
     _restoreTimer?.cancel();
+    _syncTimer?.cancel();
+    _purchaseWatchdog?.cancel();
     unawaited(_purchaseSub?.cancel());
     super.dispose();
   }
@@ -217,6 +224,12 @@ class ProEntitlement extends ChangeNotifier {
         },
       );
       await _refreshPrice();
+      // Entitlement sync: a locally unlocked Play build must still own the
+      // product on Google Play. Refunded/chargeback/cancelled orders lose
+      // Lifetime access on next launch. Inconclusive checks keep access.
+      if (_unlocked && !_ownerMode) {
+        unawaited(syncEntitlement());
+      }
     } catch (_) {
       // Play Billing unavailable (tests, non-Play devices) — Pro stays locked,
       // paywall shows localized fallback.
@@ -275,6 +288,18 @@ class ProEntitlement extends ChangeNotifier {
         purchasing = false;
         lastError = 'purchase_failed';
         notifyListeners();
+      } else {
+        // Watchdog: declined/cancelled test instruments (and some Play
+        // billing flows) never emit a purchase-stream event, which would
+        // leave the paywall stuck on "Processing..." forever. Reset the
+        // busy state; a late genuine purchase event still unlocks.
+        _purchaseWatchdog?.cancel();
+        _purchaseWatchdog = Timer(_purchaseWatchdogTimeout, () {
+          if (!purchasing) return;
+          purchasing = false;
+          lastError = 'purchase_failed';
+          notifyListeners();
+        });
       }
       return launched;
     } catch (_) {
@@ -285,9 +310,37 @@ class ProEntitlement extends ChangeNotifier {
     }
   }
 
+  /// Silent entitlement sync with Google Play. If this device is locally
+  /// unlocked but Play no longer reports [productId] as owned (refunded,
+  /// chargeback, cancelled order, or a different Play account signed in),
+  /// Lifetime access is revoked and the local flag is cleared — Restore
+  /// purchase brings it back on the correct account. Offline/billing errors
+  /// and pending payments are inconclusive and never revoke access.
+  /// Direct Edition and owner builds never sync.
+  Future<void> syncEntitlement() async {
+    if (_isDirectEdition || _ownerMode || !_unlocked) return;
+    if (!storeAvailable || _syncing || restoring || purchasing) return;
+    _syncing = true;
+    _ownedSeenInQuery = false;
+    try {
+      await _billing.restorePurchases();
+    } catch (_) {
+      _syncing = false;
+      return;
+    }
+    if (!_syncing) return; // Owned purchase already arrived via stream.
+    _syncTimer?.cancel();
+    _syncTimer = Timer(_restoreTimeout, () {
+      _syncing = false;
+      if (!_ownedSeenInQuery && _unlocked) {
+        _setUnlocked(false);
+      }
+    });
+  }
+
   Future<void> restorePurchases() async {
     await ensureBillingInitialized();
-    if (isPro) {
+    if (_isDirectEdition || _ownerMode) {
       restoreMessage = 'restored';
       notifyListeners();
       return;
@@ -300,12 +353,15 @@ class ProEntitlement extends ChangeNotifier {
       return;
     }
     restoring = true;
+    _ownedSeenInQuery = false;
     notifyListeners();
     _restoreTimer?.cancel();
     _restoreTimer = Timer(_restoreTimeout, () {
       if (!restoring) return;
       restoring = false;
-      if (!isPro) {
+      // A silent timeout is inconclusive (offline/flaky billing): access is
+      // kept. Only an actual empty/unmatched store batch revokes Lifetime.
+      if (!_ownedSeenInQuery && !_unlocked) {
         restoreMessage = 'nothing_to_restore';
       }
       notifyListeners();
@@ -360,9 +416,10 @@ class ProEntitlement extends ChangeNotifier {
     if (purchases.isEmpty && restoring) {
       _restoreTimer?.cancel();
       restoring = false;
-      if (!isPro) {
-        restoreMessage = 'nothing_to_restore';
+      if (_unlocked && !_isDirectEdition && !_ownerMode) {
+        _setUnlocked(false);
       }
+      restoreMessage = 'nothing_to_restore';
       notifyListeners();
       return;
     }
@@ -371,23 +428,37 @@ class ProEntitlement extends ChangeNotifier {
     for (final purchase in purchases) {
       if (purchase.productID != productId) continue;
       matched = true;
+      _purchaseWatchdog?.cancel();
       switch (purchase.status) {
         case PurchaseStatus.purchased:
+          _ownedSeenInQuery = true;
+          _syncing = false;
+          _syncTimer?.cancel();
           _setUnlocked(true);
           if (purchase.pendingCompletePurchase) {
             unawaited(_safeComplete(purchase));
           }
         case PurchaseStatus.restored:
+          _ownedSeenInQuery = true;
+          _syncing = false;
+          _syncTimer?.cancel();
           _setUnlocked(true, fromRestore: true);
           if (purchase.pendingCompletePurchase) {
             unawaited(_safeComplete(purchase));
           }
         case PurchaseStatus.pending:
+          // A pending payment is inconclusive: never let the sync/restore
+          // timers revoke access while Play is still deciding.
+          _syncing = false;
+          _syncTimer?.cancel();
           purchasing = false;
           purchasePending = true;
           lastError = null;
           notifyListeners();
         case PurchaseStatus.error:
+          // Billing error during sync is inconclusive: never revoke.
+          _syncing = false;
+          _syncTimer?.cancel();
           purchasing = false;
           purchasePending = false;
           restoring = false;
@@ -411,9 +482,10 @@ class ProEntitlement extends ChangeNotifier {
     if (!matched && restoring) {
       _restoreTimer?.cancel();
       restoring = false;
-      if (!isPro) {
-        restoreMessage = 'nothing_to_restore';
+      if (_unlocked && !_isDirectEdition && !_ownerMode) {
+        _setUnlocked(false);
       }
+      restoreMessage = 'nothing_to_restore';
       notifyListeners();
     }
   }
@@ -442,15 +514,24 @@ class ProEntitlement extends ChangeNotifier {
     ProBillingClient? billingClient,
     DateTime Function()? nowProvider,
     Duration? restoreTimeout,
+    Duration? purchaseWatchdogTimeout,
     bool isDirectEdition = false,
   }) {
     _restoreTimer?.cancel();
     _restoreTimer = null;
+    _syncTimer?.cancel();
+    _syncTimer = null;
+    _purchaseWatchdog?.cancel();
+    _purchaseWatchdog = null;
+    _syncing = false;
+    _ownedSeenInQuery = false;
     unawaited(_purchaseSub?.cancel());
     _purchaseSub = null;
     _billing = billingClient ?? const _PlayBillingClient();
     _nowProvider = nowProvider ?? DateTime.now;
     _restoreTimeout = restoreTimeout ?? const Duration(seconds: 4);
+    _purchaseWatchdogTimeout =
+        purchaseWatchdogTimeout ?? const Duration(seconds: 60);
     _unlocked = false;
     _isDirectEdition = isDirectEdition;
     _localInitFuture = null;

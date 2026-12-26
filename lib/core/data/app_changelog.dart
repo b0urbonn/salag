@@ -5,9 +5,9 @@ import 'package:flutter/foundation.dart';
 class AppReleaseInfo {
   AppReleaseInfo._();
 
-  static const String appVersion = '1.4.0';
+  static const String appVersion = '1.4.1';
   static const String appVersionLabel = 'v$appVersion';
-  static const int buildNumber = 15;
+  static const int buildNumber = 16;
   static const String bundledRulesVersion = '2.1.0';
   static const String effectiveDateEn = 'December 2026';
   static const String effectiveDateTaglish = 'Disyembre 2026';
@@ -89,6 +89,36 @@ class AppChangelog {
 
   static const List<ChangelogRelease> releases = [
     ChangelogRelease(
+      version: 'v1.4.1',
+      dateEn: 'December 26, 2026',
+      dateTaglish: 'Disyembre 26, 2026',
+      headlineEn:
+          'Lifetime Entitlement Hardening — Refund Revoke & Purchase Watchdog',
+      headlineTaglish:
+          'Mas Mahigpit na Lifetime Entitlement — Awtomatikong Revoke at Purchase Watchdog',
+      isLatest: true,
+      items: [
+        ChangelogItem(
+          tag: ChangelogTag.fixed,
+          titleEn: 'Lifetime Access Now Verified with Google Play',
+          titleTaglish: 'Binuo nang I-verify ang Lifetime sa Google Play',
+          detailEn:
+              'Guardia Lifetime is now re-checked against Google Play on every launch and on Restore purchase. If an order was refunded, charged back, or cancelled — or a different Play account is signed in — access is revoked automatically and restored only via Restore purchase on the correct account. Offline or billing errors never revoke a legitimate purchase.',
+          detailTaglish:
+              'Binuo nang i-double-check ng Guardia Lifetime sa Google Play sa bawat bubukas at sa Restore purchase. Kapag na-refund, na-chargeback, o na-cancel ang order — o ibang Play account ang naka-sign in — awtomatikong mare-revoke ang access at maibabalik lang sa tamang account gamit ang Restore purchase. Hindi nagre-revoke ang offline o billing error sa lehitimong purchase.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.fixed,
+          titleEn: 'Paywall No Longer Stuck on Processing',
+          titleTaglish: 'Hindi na Maaipit ang Paywall sa Processing',
+          detailEn:
+              'If Google Play never returns a purchase result (for example a declined test card), the paywall now resets after 60 seconds with a clear error instead of spinning on "Processing..." forever. A late genuine purchase still unlocks automatically.',
+          detailTaglish:
+              'Kapag walang purchase result na bumabalik mula sa Google Play (halimbawa declined na test card), ire-reset na ng paywall ang button pagkatapos ng 60 segundo na may malinaw na error sa halip na mas stuck sa "Processing..." habambuhay. Awtomatikong ma-u-unlock pa rin ang totoong purchase kahit huli.',
+        ),
+      ],
+    ),
+    ChangelogRelease(
       version: 'v1.4.0',
       dateEn: 'December 26, 2026',
       dateTaglish: 'Disyembre 26, 2026',
@@ -96,7 +126,7 @@ class AppChangelog {
           'Guardia Lifetime & Bug Fixes — One-Time Unlock, Scam Check Sidebar, SMS Alerts & Call History',
       headlineTaglish:
           'Guardia Lifetime at mga Inayos na Bug — Isang Beses na Unlock, Scam Check Sidebar, SMS Alerts at Call History',
-      isLatest: true,
+      isLatest: false,
       items: [
         ChangelogItem(
           tag: ChangelogTag.fixed,

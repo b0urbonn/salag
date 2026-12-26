@@ -1,4 +1,4 @@
-# POCO Physical Device QA Checklist — Guardia v1.4.0+15
+# POCO Physical Device QA Checklist — Guardia v1.4.1+16
 
 Run this checklist on your POCO Android phone with `build/app/outputs/flutter-apk/app-arm64-v8a-play-release.apk` installed before Google Play Closed Testing / Production submission.
 

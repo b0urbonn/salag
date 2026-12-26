@@ -310,6 +310,76 @@ void main() {
       expect(pro.purchasePending, isFalse);
       expect(billing.completedPurchases.length, 1);
     });
+
+    test('entitlement sync revokes refunded access, keeps owned/offline, watchdog unsticks declined',
+        () async {
+      final pro = ProEntitlement.instance;
+
+      // Refunded/chargeback: locally unlocked, Play reports nothing owned
+      // on startup sync -> Lifetime revoked and local flag cleared.
+      SharedPreferences.setMockInitialValues({
+        ProEntitlement.unlockedPrefKey: true,
+      });
+      pro.debugReset(
+        billingClient: billing,
+        nowProvider: () => fakeNow,
+        restoreTimeout: const Duration(milliseconds: 80),
+      );
+      await pro.ensureBillingInitialized();
+      expect(pro.isPro, isTrue); // Local cache first, sync in background.
+      await Future<void>.delayed(const Duration(milliseconds: 160));
+      expect(billing.restoreCalls, greaterThanOrEqualTo(1));
+      expect(pro.isPro, isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(ProEntitlement.unlockedPrefKey), isFalse);
+
+      // Still owned: restored purchase arrives during sync -> stays unlocked.
+      SharedPreferences.setMockInitialValues({
+        ProEntitlement.unlockedPrefKey: true,
+      });
+      pro.debugReset(
+        billingClient: billing,
+        nowProvider: () => fakeNow,
+        restoreTimeout: const Duration(milliseconds: 80),
+      );
+      await pro.ensureBillingInitialized();
+      billing.controller.add([
+        _makePurchase(status: PurchaseStatus.restored, pendingComplete: false),
+      ]);
+      await Future<void>.delayed(const Duration(milliseconds: 160));
+      expect(pro.isPro, isTrue);
+
+      // Inconclusive (billing error/offline): access is never revoked.
+      billing.throwOnRestore = true;
+      SharedPreferences.setMockInitialValues({
+        ProEntitlement.unlockedPrefKey: true,
+      });
+      pro.debugReset(
+        billingClient: billing,
+        nowProvider: () => fakeNow,
+        restoreTimeout: const Duration(milliseconds: 80),
+      );
+      await pro.ensureBillingInitialized();
+      await Future<void>.delayed(const Duration(milliseconds: 160));
+      expect(pro.isPro, isTrue);
+      billing.throwOnRestore = false;
+
+      // Declined instrument with no stream event: watchdog resets
+      // purchasing instead of sticking on Processing forever.
+      SharedPreferences.setMockInitialValues({});
+      pro.debugReset(
+        billingClient: billing,
+        nowProvider: () => fakeNow,
+        restoreTimeout: const Duration(milliseconds: 80),
+        purchaseWatchdogTimeout: const Duration(milliseconds: 80),
+      );
+      expect(await pro.purchase(), isTrue);
+      expect(pro.purchasing, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 160));
+      expect(pro.purchasing, isFalse);
+      expect(pro.lastError, 'purchase_failed');
+      expect(pro.isPro, isFalse);
+    });
   });
 
   group('ProPaywallScreen flavor accuracy, Taglish copy & 200% font scale', () {

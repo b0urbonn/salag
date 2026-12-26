@@ -1,4 +1,4 @@
-Guardia v1.4.0:
-- NEW Guardia Lifetime (one-time unlock): unlimited Deepfake Call Guard (10 free/day), On-Device AI brain downloads, Phone Adware Cleaner & extended history (1,000 scans / 500 calls)
-- NEW Scam Check sidebar: saved chats, New Chat & live RAM donut
-- FIXED SMS alert score parity & history, AI engine stability, Alerts bell & distinct deepfake frames
+Guardia v1.4.1:
+- FIXED Guardia Lifetime access is re-verified with Google Play on launch & Restore — refunded/chargeback/cancelled orders are revoked automatically
+- FIXED Paywall stuck on "Processing..." — auto-resets with a clear error after 60s if Play returns no result (declined test cards)
+- Offline or billing errors never revoke a legitimate purchase

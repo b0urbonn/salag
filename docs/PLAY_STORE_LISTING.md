@@ -1,9 +1,9 @@
-# Guardia — Google Play Store Listing & Launch Pack (v1.4.0+15)
+# Guardia — Google Play Store Listing & Launch Pack (v1.4.1+16)
 
 | Metadata Field | Verified Value |
 | :--- | :--- |
 | **Product Name** | **Guardia** *(formerly Salag)* |
-| **Version / Build** | `1.4.0` (`versionCode: 15`, Gradle flavor: **`play`**) |
+| **Version / Build** | `1.4.1` (`versionCode: 16`, Gradle flavor: **`play`**) |
 | **Package ID** | `ph.pixel6.hinto_muna` *(preserved for seamless upgrades)* |
 | **SDK Targets** | `targetSdk 36`, `minSdk 24` |
 | **Live Website** | `https://salag.vercel.app` |
@@ -31,9 +31,9 @@
 ### Full Description & Release Notes
 
 - **Full Description:** Synced 1:1 with [`metadata/android/en-US/full_description.txt`](../metadata/android/en-US/full_description.txt) *(<= 4,000 chars including CRLF)*.
-- **Release Notes (`versionCode 15`):** Synced 1:1 with [`metadata/android/en-US/changelogs/15.txt`](../metadata/android/en-US/changelogs/15.txt) *(<= 500 chars including CRLF, Play-only features)*.
+- **Release Notes (`versionCode 16`):** Synced 1:1 with [`metadata/android/en-US/changelogs/16.txt`](../metadata/android/en-US/changelogs/15.txt) *(<= 500 chars including CRLF, Play-only features)*.
 
-> **Play Policy Compliance Note (`play` Flavor — v1.4.0+15):**
+> **Play Policy Compliance Note (`play` Flavor — v1.4.1+16):**
 > - **Default SMS Handler (`ROLE_SMS`):** Guardia declares `READ_SMS`, `RECEIVE_SMS`, `SEND_SMS`, and `RECEIVE_MMS`, so the Play Store listing prominently leads with the Protected Default SMS Inbox (including offline Rules v2.1.0 alerts — 24 rules, 110 official domains, 75 brands — & IMSI-catcher spoofed-thread warning guidance) as a core feature.
 > - **Upgraded Web Guard (`VpnService` + `FOREGROUND_SERVICE_SPECIAL_USE`):** Core user-facing local on-device DNS-only URL shield (Home Screen shortcut) routing ONLY local DNS queries (`10.111.222.2/32`) with an `O(labels)` suffix-walk lookup engine, `0.0.0.0` / `::` 60s TTL fail-fast sinkhole responses, and debounced counter flushes. Includes the Play-safe **OEM Auto-Installer & Bloatware Shield** (`141` roots: Digital Turbine, ironSource AppCloud/Aura, Transsion Palm Store/Aha Games/HiOS/XOS, Xiaomi MSA/Analytics, Oppo/Realme HeyTap, Vivo push), **Pop-Up Adware & Malvertising Shield** (`219` roots: pop-unders, scam redirectors, fake-virus push spam, cryptojackers), Illegal Gambling & Scatter Pack, Scam & Burner DGA/TLD Shield (**110 official PH domains & PH payment gateways always exempt**), Focus Pack, Custom domains (`*.domain`) + Allowlist, **Quick Pause (`5m`/`15m` + notification `Pause 10m`/`Resume`)**, **Live DNS & Android Private DNS bypass Self-Test**, vendor attribution tags & **1-tap `Allow`** inside the local Blocked Log, and optional 30s Anti-Impulse Focus Lock. Contains **zero general ad-network blocking**, **zero remote VPN servers**, **zero traffic logging**, **zero uploaded browsing history**, **zero ad manipulation**, and **zero `AccessibilityService`** — with prominent disclosure before start and an ongoing notification with 1-tap Stop. Documented explicitly in `full_description.txt` and `docs/PLAY_STORE_DECLARATIONS.md` (Sections 5B & 6).
 > - **NEW Phone Adware & Auto-Install Cleaner (`<queries><package>`):** Uses Play-safe explicit `<queries><package>` entries in `AndroidManifest.xml` to detect **~44 known OEM auto-installers & system ad daemons** with 1-tap App Info shortcuts, paired with a 3-step **Pop-up (`Display over other apps`) / `Install unknown apps` / Browser Notification Spam** audit and brand-tailored EN/Taglish guides (Xiaomi/Redmi/POCO, Tecno/Infinix/itel, Samsung, Oppo/Realme, Vivo, Generic) + optional no-root ADB reference commands. Physically excludes `QUERY_ALL_PACKAGES` and `REQUEST_DELETE_PACKAGES` from the `play` flavor.
