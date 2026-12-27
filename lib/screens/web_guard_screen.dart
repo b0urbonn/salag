@@ -21,6 +21,7 @@ import '../widgets/surface_card.dart';
 import '../widgets/web_guard/web_guard_extensions.dart';
 import 'phone_adware_guard_screen.dart';
 import 'pro_paywall_screen.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// Guardia **Web Guard** — 100% on-device Android `VpnService` DNS sinkhole
 /// for blocking distracting sites, PH illegal gambling/scatter domains, and
@@ -66,7 +67,7 @@ class _WebGuardScreenState extends State<WebGuardScreen>
   List<WebGuardFilterListInfo> _filterLists = const [];
   Set<String> _officialDomains = const <String>{};
 
-  String? _normalizedPreview;
+  List<String> _parsedSites = const [];
   String? _allowlistPreview;
   bool _isToggling = false;
   bool _isTestingDns = false;
@@ -128,16 +129,27 @@ class _WebGuardScreenState extends State<WebGuardScreen>
     super.dispose();
   }
 
-  void _onSiteInputChanged() {
-    final next = normalizeWebGuardDomain(_siteController.text);
-    if (next != _normalizedPreview) {
-      setState(() => _normalizedPreview = next);
-    } else if (_siteController.text.trim().isEmpty && _normalizedPreview != null) {
-      setState(() => _normalizedPreview = null);
-    } else {
-      // Rebuild to keep clear button & invalid-domain helper accurate.
-      setState(() {});
+  /// Splits the quick-add field into individual domains so users can paste a
+  /// whole list (one per line, or comma/space separated) at once.
+  List<String> _parseSiteTokens() {
+    final tokens = _siteController.text
+        .split(RegExp(r'[\s,;]+'))
+        .map((t) => t.trim())
+        .where((t) => t.isNotEmpty);
+    final seen = <String>{};
+    final out = <String>[];
+    for (final token in tokens) {
+      final normalized = normalizeWebGuardDomain(token);
+      if (normalized != null && seen.add(normalized)) {
+        out.add(normalized);
+      }
     }
+    return out;
+  }
+
+  void _onSiteInputChanged() {
+    _parsedSites = _parseSiteTokens();
+    setState(() {});
   }
 
   void _onAllowlistInputChanged() {
@@ -162,8 +174,9 @@ class _WebGuardScreenState extends State<WebGuardScreen>
     final loadedRules = List<WebGuardRule>.of(results[1] as List<WebGuardRule>);
     final loadedAllowlist = List<String>.of(results[2] as List<String>);
     final loadedStatus = results[3] as WebGuardStatus;
-    final loadedLogs =
-        List<WebGuardLogEntry>.of(results[4] as List<WebGuardLogEntry>);
+    final loadedLogs = List<WebGuardLogEntry>.of(
+      results[4] as List<WebGuardLogEntry>,
+    );
     final loadedFilterLists = loadedStatus.isDirectEdition
         ? await widget.androidBridge.getWebGuardFilterLists()
         : const <WebGuardFilterListInfo>[];
@@ -268,7 +281,9 @@ class _WebGuardScreenState extends State<WebGuardScreen>
             TextField(
               controller: nameCtrl,
               decoration: InputDecoration(
-                labelText: isTl ? 'Pangalan (hal. HaGeZi TIF)' : 'Name (e.g. HaGeZi TIF)',
+                labelText: isTl
+                    ? 'Pangalan (hal. HaGeZi TIF)'
+                    : 'Name (e.g. HaGeZi TIF)',
               ),
             ),
             const SizedBox(height: 10),
@@ -316,7 +331,9 @@ class _WebGuardScreenState extends State<WebGuardScreen>
         });
         widget.onStatusChanged?.call(nextStatus);
         _showSnack(
-          isTl ? 'Naidagdag ang custom filterlist.' : 'Custom filterlist added.',
+          isTl
+              ? 'Naidagdag ang custom filterlist.'
+              : 'Custom filterlist added.',
         );
       } else {
         _showSnack(
@@ -345,8 +362,9 @@ class _WebGuardScreenState extends State<WebGuardScreen>
       destructive: true,
     );
     if (!confirmed || !mounted) return;
-    final updated =
-        await widget.androidBridge.removeCustomWebGuardFilterList(list.id);
+    final updated = await widget.androidBridge.removeCustomWebGuardFilterList(
+      list.id,
+    );
     final nextStatus = await widget.androidBridge.getWebGuardStatus();
     if (!mounted) return;
     setState(() {
@@ -363,8 +381,9 @@ class _WebGuardScreenState extends State<WebGuardScreen>
     ]);
     if (!mounted) return;
     final nextStatus = results[0] as WebGuardStatus;
-    final nextLogs =
-        List<WebGuardLogEntry>.of(results[1] as List<WebGuardLogEntry>);
+    final nextLogs = List<WebGuardLogEntry>.of(
+      results[1] as List<WebGuardLogEntry>,
+    );
     setState(() {
       _status = nextStatus;
       _logs = nextLogs;
@@ -373,8 +392,9 @@ class _WebGuardScreenState extends State<WebGuardScreen>
   }
 
   Future<void> _syncNativeConfig() async {
-    final customDomains =
-        _customRules.map((r) => r.domain).toList(growable: false);
+    final customDomains = _customRules
+        .map((r) => r.domain)
+        .toList(growable: false);
     final gamblingDomains = _webSettings.blockGamblingPack
         ? kGamblingPresetDomains
         : const <String>[];
@@ -462,9 +482,7 @@ class _WebGuardScreenState extends State<WebGuardScreen>
       _dnsSelfTestResult = null;
     });
     widget.onStatusChanged?.call(nextStatus);
-    _showSnack(
-      _isTl ? 'Aktibo na ulit ang Web Guard.' : 'Web Guard resumed.',
-    );
+    _showSnack(_isTl ? 'Aktibo na ulit ang Web Guard.' : 'Web Guard resumed.');
   }
 
   Future<void> _runDnsSelfTest() async {
@@ -530,7 +548,8 @@ class _WebGuardScreenState extends State<WebGuardScreen>
   }
 
   Future<void> _allowDomainFromLog(String domain) async {
-    final normalized = normalizeWebGuardDomain(domain) ?? domain.trim().toLowerCase();
+    final normalized =
+        normalizeWebGuardDomain(domain) ?? domain.trim().toLowerCase();
     if (normalized.isEmpty) return;
     final allowed = await _guardWithFocusLock(
       _isTl ? 'Payagan ang $normalized' : 'Allow $normalized',
@@ -545,18 +564,26 @@ class _WebGuardScreenState extends State<WebGuardScreen>
     setState(() => _allowlist = nextAllowlist);
     await widget.store.saveWebGuardAllowlist(nextAllowlist);
     await _syncNativeConfig();
-    _showSnack(
-      _isTl
-          ? 'Idinagdag ang $normalized sa Allowlist.'
-          : 'Added $normalized to Allowlist.',
+    if (!mounted) return;
+    showGuardiaSnackBar(
+      context,
+      SnackBar(
+        content: Text(
+          _isTl
+              ? 'Idinagdag ang $normalized sa Allowlist.'
+              : 'Added $normalized to Allowlist.',
+        ),
+        action: SnackBarAction(
+          label: _isTl ? 'I-undo' : 'Undo',
+          onPressed: () => unawaited(_removeAllowlistDomain(normalized)),
+        ),
+      ),
     );
   }
 
   void _showSnack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showGuardiaSnackBar(context, SnackBar(content: Text(message)));
   }
 
   Future<bool> _guardWithFocusLock(String actionDescription) async {
@@ -584,8 +611,9 @@ class _WebGuardScreenState extends State<WebGuardScreen>
           isTaglish: _isTl,
         );
         if (!accepted || !mounted) return;
-        final updatedSettings =
-            _webSettings.copyWith(vpnDisclosureAccepted: true);
+        final updatedSettings = _webSettings.copyWith(
+          vpnDisclosureAccepted: true,
+        );
         setState(() => _webSettings = updatedSettings);
         await widget.store.saveWebGuardSettings(updatedSettings);
       }
@@ -636,9 +664,7 @@ class _WebGuardScreenState extends State<WebGuardScreen>
         final nextStatus = refreshed.copyWith(isRunning: false);
         setState(() => _status = nextStatus);
         widget.onStatusChanged?.call(nextStatus);
-        _showSnack(
-          _isTl ? 'Naka-off na ang Web Guard.' : 'Web Guard stopped.',
-        );
+        _showSnack(_isTl ? 'Naka-off na ang Web Guard.' : 'Web Guard stopped.');
       } finally {
         if (mounted) setState(() => _isToggling = false);
       }
@@ -646,8 +672,8 @@ class _WebGuardScreenState extends State<WebGuardScreen>
   }
 
   Future<void> _addCustomSite() async {
-    final normalized = normalizeWebGuardDomain(_siteController.text);
-    if (normalized == null) {
+    final parsed = _parseSiteTokens();
+    if (parsed.isEmpty) {
       _showSnack(
         _isTl
             ? 'Maglagay ng valid na website domain (hal. tiktok.com).'
@@ -657,36 +683,60 @@ class _WebGuardScreenState extends State<WebGuardScreen>
     }
     if (_haptics) HapticFeedback.lightImpact();
 
-    final rule = WebGuardRule(
-      id: 'wg_${DateTime.now().microsecondsSinceEpoch}',
-      domain: normalized,
-      label: '',
-      addedAt: DateTime.now(),
-    );
+    final existing = _customRules.map((r) => r.domain).toSet();
+    final fresh = parsed.where((d) => !existing.contains(d)).toList();
+    final alreadyBlocked = parsed.length - fresh.length;
+    if (fresh.isEmpty) {
+      _showSnack(
+        _isTl
+            ? 'Naka-block na lahat ng na-enter na sites.'
+            : 'All entered sites are already blocked.',
+      );
+      _siteController.clear();
+      setState(() => _parsedSites = const []);
+      return;
+    }
 
-    final nextRules = [
-      rule,
-      ..._customRules.where((r) => r.domain != normalized),
+    final now = DateTime.now();
+    final newRules = [
+      for (final domain in fresh)
+        WebGuardRule(
+          id: 'wg_${now.microsecondsSinceEpoch}_${domain.hashCode}',
+          domain: domain,
+          label: '',
+          addedAt: now,
+        ),
+      ..._customRules,
     ];
-    final nextAllowlist =
-        _allowlist.where((d) => d != normalized).toList(growable: false);
+    final nextAllowlist = _allowlist
+        .where((d) => !fresh.contains(d))
+        .toList(growable: false);
 
     _siteController.clear();
 
     setState(() {
-      _customRules = nextRules;
+      _customRules = newRules;
       _allowlist = nextAllowlist;
-      _normalizedPreview = null;
+      _parsedSites = const [];
     });
 
-    await widget.store.saveWebGuardBlocklist(nextRules);
+    await widget.store.saveWebGuardBlocklist(newRules);
     await widget.store.saveWebGuardAllowlist(nextAllowlist);
     await _syncNativeConfig();
 
+    final skippedNote = alreadyBlocked > 0
+        ? (_isTl
+              ? ' ($alreadyBlocked nakasama na)'
+              : ' ($alreadyBlocked already listed)')
+        : '';
     _showSnack(
-      _isTl
-          ? 'Naka-block na ang $normalized at lahat ng subdomain nito.'
-          : 'Blocked $normalized & all subdomains.',
+      fresh.length == 1
+          ? (_isTl
+                ? 'Naka-block na ang ${fresh.first} at lahat ng subdomain nito.$skippedNote'
+                : 'Blocked ${fresh.first} & all subdomains.$skippedNote')
+          : (_isTl
+                ? 'Na-block ang ${fresh.length} site kasama ang lahat ng subdomain.$skippedNote'
+                : 'Blocked ${fresh.length} sites incl. all subdomains.$skippedNote'),
     );
   }
 
@@ -697,8 +747,9 @@ class _WebGuardScreenState extends State<WebGuardScreen>
     if (!allowed || !mounted) return;
     if (_haptics) HapticFeedback.lightImpact();
 
-    final nextRules =
-        _customRules.where((r) => r.id != rule.id).toList(growable: false);
+    final nextRules = _customRules
+        .where((r) => r.id != rule.id)
+        .toList(growable: false);
     setState(() => _customRules = nextRules);
     await widget.store.saveWebGuardBlocklist(nextRules);
     await _syncNativeConfig();
@@ -807,8 +858,9 @@ class _WebGuardScreenState extends State<WebGuardScreen>
 
   Future<void> _removeAllowlistDomain(String domain) async {
     if (_haptics) HapticFeedback.lightImpact();
-    final nextAllowlist =
-        _allowlist.where((d) => d != domain).toList(growable: false);
+    final nextAllowlist = _allowlist
+        .where((d) => d != domain)
+        .toList(growable: false);
     setState(() => _allowlist = nextAllowlist);
     await widget.store.saveWebGuardAllowlist(nextAllowlist);
     await _syncNativeConfig();
@@ -857,10 +909,7 @@ class _WebGuardScreenState extends State<WebGuardScreen>
       );
     }
     if (lower.contains('malvert') || lower.contains('popup')) {
-      return (
-        label: _isTl ? 'Pop-Up' : 'Pop-Up',
-        tone: GuardiaTone.danger,
-      );
+      return (label: _isTl ? 'Pop-Up' : 'Pop-Up', tone: GuardiaTone.danger);
     }
     if (lower.contains('ad_tracker') || lower == 'ads') {
       return (
@@ -869,30 +918,18 @@ class _WebGuardScreenState extends State<WebGuardScreen>
       );
     }
     if (lower.contains('gambl') || lower.contains('scatter')) {
-      return (
-        label: _isTl ? 'Sugal' : 'Gambling',
-        tone: GuardiaTone.danger,
-      );
+      return (label: _isTl ? 'Sugal' : 'Gambling', tone: GuardiaTone.danger);
     }
     if (lower.contains('scam') ||
         lower.contains('dga') ||
         lower.contains('phish') ||
         lower.contains('burner')) {
-      return (
-        label: 'Scam',
-        tone: GuardiaTone.warning,
-      );
+      return (label: 'Scam', tone: GuardiaTone.warning);
     }
     if (lower.contains('focus') || lower.contains('social')) {
-      return (
-        label: 'Focus',
-        tone: GuardiaTone.brand,
-      );
+      return (label: 'Focus', tone: GuardiaTone.brand);
     }
-    return (
-      label: 'Custom',
-      tone: GuardiaTone.neutral,
-    );
+    return (label: 'Custom', tone: GuardiaTone.neutral);
   }
 
   Future<void> _showHowItWorksSheet() async {
@@ -1008,6 +1045,646 @@ class _WebGuardScreenState extends State<WebGuardScreen>
     );
   }
 
+  /// Bottom sheet shown when a custom blocked site row is tapped — shows the
+  /// rule details and offers a one-tap unblock.
+  Future<void> _showRuleDetails(WebGuardRule rule) async {
+    if (_haptics) HapticFeedback.selectionClick();
+    final palette = context.palette;
+    final isTl = _isTl;
+    final locked = _webSettings.focusLockEnabled;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: palette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        final bottomPad = MediaQuery.paddingOf(ctx).bottom;
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(20, 14, 20, bottomPad + 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: palette.lineStrong,
+                      borderRadius: AppRadius.borderPill,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    const TintedIconBadge(
+                      iconName: 'shield-ban',
+                      size: 38,
+                      iconSize: 18,
+                      radius: 11,
+                      tone: GuardiaTone.danger,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        isTl ? 'Site na na-block' : 'Blocked site',
+                        style: AppTypography.h2.copyWith(
+                          fontSize: 18,
+                          color: palette.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.canvas,
+                    borderRadius: AppRadius.borderMd,
+                    border: Border.all(color: palette.line),
+                  ),
+                  child: Text(
+                    rule.domain,
+                    style: AppTypography.mono.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: palette.ink,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _DetailRow(
+                  iconName: 'clock',
+                  label: isTl ? 'Na-block' : 'Blocked',
+                  value: _formatRelativeTime(rule.addedAt),
+                ),
+                _DetailRow(
+                  iconName: 'globe',
+                  label: isTl ? 'Saklaw' : 'Covers',
+                  value: isTl
+                      ? 'Domain + lahat ng subdomain'
+                      : 'Domain + all subdomains',
+                ),
+                if (rule.label.isNotEmpty)
+                  _DetailRow(
+                    iconName: 'info',
+                    label: isTl ? 'Label' : 'Label',
+                    value: rule.label,
+                  ),
+                _DetailRow(
+                  iconName: 'smartphone-otp',
+                  label: isTl ? 'Gumagana sa' : 'Applies to',
+                  value: isTl
+                      ? 'Lahat ng browser at apps sa phone'
+                      : 'All browsers & apps on this phone',
+                ),
+                const SizedBox(height: 16),
+                PrimaryButton(
+                  label: locked
+                      ? (isTl
+                            ? 'I-unblock (Focus Lock: hintayin ang 30s)'
+                            : 'Unblock (Focus Lock: wait 30s)')
+                      : (isTl ? 'I-unblock ang site' : 'Unblock this site'),
+                  leadingIcon: 'shield-check',
+                  minHeight: 48,
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    unawaited(_removeCustomRule(rule));
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Full-height sheet listing every custom blocked site with its own scroll
+  /// and search — keeps the Blocked tab compact even with hundreds of rules.
+  Future<void> _showBlockedSitesSheet() async {
+    final palette = context.palette;
+    final isTl = _isTl;
+    final locked = _webSettings.focusLockEnabled;
+    var query = '';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: palette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        final bottomPad = MediaQuery.paddingOf(ctx).bottom;
+        final maxHeight = MediaQuery.sizeOf(ctx).height * 0.85;
+        return SafeArea(
+          top: false,
+          child: SizedBox(
+            height: maxHeight,
+            child: StatefulBuilder(
+              builder: (ctx, setSheetState) {
+                final q = query.trim().toLowerCase();
+                final rules = q.isEmpty
+                    ? _customRules
+                    : _customRules
+                          .where(
+                            (r) =>
+                                r.domain.toLowerCase().contains(q) ||
+                                r.label.toLowerCase().contains(q),
+                          )
+                          .toList(growable: false);
+                return Column(
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: palette.lineStrong,
+                        borderRadius: AppRadius.borderPill,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+                      child: Row(
+                        children: [
+                          const TintedIconBadge(
+                            iconName: 'shield-ban',
+                            size: 38,
+                            iconSize: 18,
+                            radius: 11,
+                            tone: GuardiaTone.danger,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isTl
+                                      ? 'Mga na-block na site'
+                                      : 'Blocked sites',
+                                  style: AppTypography.h2.copyWith(
+                                    fontSize: 18,
+                                    color: palette.ink,
+                                  ),
+                                ),
+                                Text(
+                                  '${_customRules.length} ${isTl ? 'site' : 'sites'}',
+                                  style: AppTypography.meta.copyWith(
+                                    fontSize: 12,
+                                    color: palette.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                      child: TextField(
+                        onChanged: (v) => setSheetState(() => query = v),
+                        style: AppTypography.body.copyWith(
+                          fontSize: 15,
+                          color: palette.ink,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: isTl
+                              ? 'Mag-search ng site…'
+                              : 'Search sites…',
+                          hintStyle: AppTypography.bodyMuted.copyWith(
+                            fontSize: 14,
+                            color: palette.muted,
+                          ),
+                          prefixIcon: PixelIcon(
+                            'search',
+                            size: 18,
+                            color: palette.muted,
+                          ),
+                          filled: true,
+                          fillColor: palette.canvas,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: AppRadius.borderMd,
+                            borderSide: BorderSide(
+                              color: palette.line,
+                              width: 1,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: AppRadius.borderMd,
+                            borderSide: BorderSide(
+                              color: palette.line,
+                              width: 1,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: AppRadius.borderMd,
+                            borderSide: BorderSide(
+                              color: palette.brand,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: rules.isEmpty
+                          ? Center(
+                              child: Text(
+                                q.isEmpty
+                                    ? (isTl
+                                          ? 'Wala pang na-block na site'
+                                          : 'No blocked sites yet')
+                                    : (isTl
+                                          ? 'Walang tugmang site'
+                                          : 'No matching sites'),
+                                style: AppTypography.bodyMuted.copyWith(
+                                  color: palette.muted,
+                                ),
+                              ),
+                            )
+                          : ListView.separated(
+                              padding: EdgeInsets.fromLTRB(
+                                12,
+                                0,
+                                12,
+                                bottomPad + 16,
+                              ),
+                              itemCount: rules.length,
+                              separatorBuilder: (_, _) =>
+                                  Divider(height: 1, color: palette.line),
+                              itemBuilder: (_, i) => _CustomRuleRow(
+                                rule: rules[i],
+                                isTaglish: isTl,
+                                locked: locked && _status.isRunning,
+                                onTap: () =>
+                                    unawaited(_showRuleDetails(rules[i])),
+                                onRemove: () => unawaited(
+                                  _removeCustomRule(
+                                    rules[i],
+                                  ).then((_) => setSheetState(() {})),
+                                ),
+                              ),
+                            ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Full-height sheet listing every custom allowlisted domain with its own
+  /// scroll and search — mirrors the blocked-sites viewer.
+  Future<void> _showAllowlistSheet() async {
+    final palette = context.palette;
+    final isTl = _isTl;
+    var query = '';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: palette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        final bottomPad = MediaQuery.paddingOf(ctx).bottom;
+        final maxHeight = MediaQuery.sizeOf(ctx).height * 0.85;
+        return SafeArea(
+          top: false,
+          child: SizedBox(
+            height: maxHeight,
+            child: StatefulBuilder(
+              builder: (ctx, setSheetState) {
+                final q = query.trim().toLowerCase();
+                final domains = q.isEmpty
+                    ? _allowlist
+                    : _allowlist
+                          .where((d) => d.toLowerCase().contains(q))
+                          .toList(growable: false);
+                return Column(
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: palette.lineStrong,
+                        borderRadius: AppRadius.borderPill,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+                      child: Row(
+                        children: [
+                          const TintedIconBadge(
+                            iconName: 'shield-check',
+                            size: 38,
+                            iconSize: 18,
+                            radius: 11,
+                            tone: GuardiaTone.success,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isTl
+                                      ? 'Custom na pinapayagan'
+                                      : 'Custom allowed sites',
+                                  style: AppTypography.h2.copyWith(
+                                    fontSize: 18,
+                                    color: palette.ink,
+                                  ),
+                                ),
+                                Text(
+                                  '${_allowlist.length} ${isTl ? 'site' : 'sites'}',
+                                  style: AppTypography.meta.copyWith(
+                                    fontSize: 12,
+                                    color: palette.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                      child: TextField(
+                        onChanged: (v) => setSheetState(() => query = v),
+                        style: AppTypography.body.copyWith(
+                          fontSize: 15,
+                          color: palette.ink,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: isTl
+                              ? 'Mag-search ng site…'
+                              : 'Search sites…',
+                          hintStyle: AppTypography.bodyMuted.copyWith(
+                            fontSize: 14,
+                            color: palette.muted,
+                          ),
+                          prefixIcon: PixelIcon(
+                            'search',
+                            size: 18,
+                            color: palette.muted,
+                          ),
+                          filled: true,
+                          fillColor: palette.canvas,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: AppRadius.borderMd,
+                            borderSide: BorderSide(
+                              color: palette.line,
+                              width: 1,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: AppRadius.borderMd,
+                            borderSide: BorderSide(
+                              color: palette.line,
+                              width: 1,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: AppRadius.borderMd,
+                            borderSide: BorderSide(
+                              color: palette.brand,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: domains.isEmpty
+                          ? Center(
+                              child: Text(
+                                q.isEmpty
+                                    ? (isTl
+                                          ? 'Wala pang custom na pinapayagan'
+                                          : 'No custom allowed sites yet')
+                                    : (isTl
+                                          ? 'Walang tugmang site'
+                                          : 'No matching sites'),
+                                style: AppTypography.bodyMuted.copyWith(
+                                  color: palette.muted,
+                                ),
+                              ),
+                            )
+                          : ListView.separated(
+                              padding: EdgeInsets.fromLTRB(
+                                12,
+                                0,
+                                12,
+                                bottomPad + 16,
+                              ),
+                              itemCount: domains.length,
+                              separatorBuilder: (_, _) =>
+                                  Divider(height: 1, color: palette.line),
+                              itemBuilder: (_, i) {
+                                final domain = domains[i];
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      PixelIcon(
+                                        'globe',
+                                        size: 16,
+                                        color: palette.muted,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          domain,
+                                          style: AppTypography.mono.copyWith(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: palette.ink,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: isTl
+                                            ? 'Alisin sa allowlist'
+                                            : 'Remove from allowlist',
+                                        onPressed: () => unawaited(
+                                          _removeAllowlistDomain(
+                                            domain,
+                                          ).then((_) => setSheetState(() {})),
+                                        ),
+                                        icon: PixelIcon(
+                                          'trash',
+                                          size: 17,
+                                          color: palette.muted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Centered popup shown when a log row is tapped — full details of the
+  /// blocked attempt plus a quick allow / re-block action.
+  Future<void> _showLogDetails(WebGuardLogEntry entry) async {
+    if (_haptics) HapticFeedback.selectionClick();
+    final palette = context.palette;
+    final isTl = _isTl;
+    final reasonMeta = _reasonChipMeta(entry.reason);
+    final alreadyAllowed = _allowlist.any(
+      (a) => matchesBlockedDomain(entry.domain, a),
+    );
+    final ts = entry.timestamp;
+    String two(int v) => v.toString().padLeft(2, '0');
+    final clock =
+        '${two(ts.hour)}:${two(ts.minute)}:${two(ts.second)} · ${_formatRelativeTime(ts)}';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return Dialog(
+          backgroundColor: palette.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    TintedIconBadge(
+                      iconName: 'shield-ban',
+                      size: 38,
+                      iconSize: 18,
+                      radius: 11,
+                      tone: reasonMeta.tone == GuardiaTone.neutral
+                          ? GuardiaTone.danger
+                          : reasonMeta.tone,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        isTl ? 'Na-block na site' : 'Blocked site',
+                        style: AppTypography.h2.copyWith(
+                          fontSize: 17,
+                          color: palette.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.canvas,
+                    borderRadius: AppRadius.borderMd,
+                    border: Border.all(color: palette.line),
+                  ),
+                  child: Text(
+                    entry.domain,
+                    style: AppTypography.mono.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: palette.ink,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _DetailRow(
+                  iconName: 'clock',
+                  label: isTl ? 'Oras' : 'Time',
+                  value: clock,
+                ),
+                _DetailRow(
+                  iconName: 'list-checks',
+                  label: isTl ? 'Dahilan' : 'Reason',
+                  value: reasonMeta.label,
+                ),
+                if (entry.vendor.isNotEmpty)
+                  _DetailRow(
+                    iconName: 'cpu',
+                    label: isTl ? 'Vendor' : 'Vendor',
+                    value: entry.vendor,
+                  ),
+                const SizedBox(height: 14),
+                if (alreadyAllowed)
+                  PrimaryButton(
+                    label: isTl
+                        ? 'I-block ulit ang site'
+                        : 'Block this site again',
+                    leadingIcon: 'shield-ban',
+                    minHeight: 46,
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      unawaited(_removeAllowlistDomain(entry.domain));
+                    },
+                  )
+                else
+                  PrimaryButton(
+                    label: isTl ? 'Idagdag sa Allowlist' : 'Add to Allowlist',
+                    leadingIcon: 'shield-check',
+                    minHeight: 46,
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      unawaited(_allowDomainFromLog(entry.domain));
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildBlockedTab(
     AppPalette palette,
     bool isTl,
@@ -1033,6 +1710,8 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                     controller: _siteController,
                     keyboardType: TextInputType.url,
                     textInputAction: TextInputAction.done,
+                    maxLines: 4,
+                    minLines: 1,
                     autocorrect: false,
                     enableSuggestions: false,
                     onSubmitted: (_) => _addCustomSite(),
@@ -1042,8 +1721,8 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                     ),
                     decoration: InputDecoration(
                       hintText: isTl
-                          ? 'URL o site (hal. tiktok.com)'
-                          : 'URL or site (e.g. tiktok.com)',
+                          ? 'URL o site — pwede mag-paste ng listahan'
+                          : 'URL or site — paste a whole list',
                       hintStyle: AppTypography.bodyMuted.copyWith(
                         fontSize: 15,
                         color: palette.muted,
@@ -1075,8 +1754,10 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: AppRadius.borderMd,
-                        borderSide:
-                            BorderSide(color: palette.brand, width: 1.5),
+                        borderSide: BorderSide(
+                          color: palette.brand,
+                          width: 1.5,
+                        ),
                       ),
                     ),
                   );
@@ -1084,21 +1765,18 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                     label: isTl ? 'I-block' : 'Block Site',
                     fullWidth: stackButton,
                     minHeight: 48,
-                    backgroundColor:
-                        _normalizedPreview != null ? _crimsonAccent : null,
-                    foregroundColor:
-                        _normalizedPreview != null ? Colors.white : null,
-                    onPressed:
-                        _normalizedPreview != null ? _addCustomSite : null,
+                    backgroundColor: _parsedSites.isNotEmpty
+                        ? _crimsonAccent
+                        : null,
+                    foregroundColor: _parsedSites.isNotEmpty
+                        ? Colors.white
+                        : null,
+                    onPressed: _parsedSites.isNotEmpty ? _addCustomSite : null,
                   );
                   if (stackButton) {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        field,
-                        const SizedBox(height: 10),
-                        button,
-                      ],
+                      children: [field, const SizedBox(height: 10), button],
                     );
                   }
                   return Row(
@@ -1112,7 +1790,7 @@ class _WebGuardScreenState extends State<WebGuardScreen>
               ),
               if (hasRawSiteInput) ...[
                 const SizedBox(height: 8),
-                if (_normalizedPreview != null)
+                if (_parsedSites.isNotEmpty)
                   Row(
                     children: [
                       PixelIcon(
@@ -1123,9 +1801,13 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          isTl
-                              ? 'Iba-block ang $_normalizedPreview at lahat ng subdomain'
-                              : 'Will block $_normalizedPreview & all subdomains',
+                          _parsedSites.length == 1
+                              ? (isTl
+                                    ? 'Iba-block ang ${_parsedSites.first} at lahat ng subdomain'
+                                    : 'Will block ${_parsedSites.first} & all subdomains')
+                              : (isTl
+                                    ? '${_parsedSites.length} site ang irere-block kasama ang lahat ng subdomain'
+                                    : 'Will block ${_parsedSites.length} sites incl. all subdomains'),
                           style: AppTypography.meta.copyWith(
                             fontSize: 12,
                             color: palette.riskLow,
@@ -1163,12 +1845,13 @@ class _WebGuardScreenState extends State<WebGuardScreen>
         ),
         const SizedBox(height: 12),
 
-        // 2. My Blocked Sites List
+        // 2. My Blocked Sites — compact entry card; the full list opens in its
+        // own scrollable viewer so large lists don't stretch this page.
         SurfaceCard(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          padding: EdgeInsets.zero,
           child: _customRules.isEmpty
               ? Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  padding: const EdgeInsets.all(14),
                   child: Row(
                     children: [
                       const TintedIconBadge(
@@ -1208,18 +1891,57 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                     ],
                   ),
                 )
-              : Column(
-                  children: [
-                    for (var i = 0; i < _customRules.length; i++) ...[
-                      if (i > 0) Divider(height: 1, color: palette.line),
-                      _CustomRuleRow(
-                        rule: _customRules[i],
-                        isTaglish: isTl,
-                        locked: _webSettings.focusLockEnabled && isRunning,
-                        onRemove: () => _removeCustomRule(_customRules[i]),
-                      ),
-                    ],
-                  ],
+              : InkWell(
+                  onTap: () {
+                    if (_haptics) HapticFeedback.selectionClick();
+                    unawaited(_showBlockedSitesSheet());
+                  },
+                  borderRadius: AppRadius.borderLg,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        const TintedIconBadge(
+                          iconName: 'shield-ban',
+                          size: 34,
+                          iconSize: 16,
+                          radius: 10,
+                          tone: GuardiaTone.danger,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isTl ? 'Mga na-block na site' : 'Blocked sites',
+                                style: AppTypography.label.copyWith(
+                                  fontSize: 14,
+                                  color: palette.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${_customRules.length} ${isTl ? 'site · domain + subdomains' : 'sites · domain + subdomains'}',
+                                style: AppTypography.meta.copyWith(
+                                  fontSize: 12,
+                                  color: palette.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        PixelIcon(
+                          'chevron-right',
+                          size: 18,
+                          color: palette.muted,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
         ),
         const SizedBox(height: 12),
@@ -1303,9 +2025,11 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                         children: [
                           LayoutBuilder(
                             builder: (context, constraints) {
-                              final textScale =
-                                  MediaQuery.textScalerOf(context).scale(1.0);
-                              final stackButton = constraints.maxWidth < 310 ||
+                              final textScale = MediaQuery.textScalerOf(
+                                context,
+                              ).scale(1.0);
+                              final stackButton =
+                                  constraints.maxWidth < 310 ||
                                   textScale >= 1.45;
                               final field = TextField(
                                 controller: _allowlistController,
@@ -1397,20 +2121,48 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                           ),
                           if (_allowlist.isNotEmpty) ...[
                             const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final domain in _allowlist)
-                                  _AllowlistChip(
-                                    domain: domain,
-                                    removeTooltip: isTl
-                                        ? 'Alisin sa allowlist'
-                                        : 'Remove from allowlist',
-                                    onRemove: () =>
-                                        _removeAllowlistDomain(domain),
-                                  ),
-                              ],
+                            InkWell(
+                              onTap: () {
+                                if (_haptics) HapticFeedback.selectionClick();
+                                unawaited(_showAllowlistSheet());
+                              },
+                              borderRadius: AppRadius.borderMd,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: palette.canvas,
+                                  borderRadius: AppRadius.borderMd,
+                                  border: Border.all(color: palette.line),
+                                ),
+                                child: Row(
+                                  children: [
+                                    PixelIcon(
+                                      'list-checks',
+                                      size: 16,
+                                      color: palette.muted,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '${_allowlist.length} ${isTl ? 'custom na pinapayagan' : 'custom allowed sites'}',
+                                        style: AppTypography.body.copyWith(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: palette.ink,
+                                        ),
+                                      ),
+                                    ),
+                                    PixelIcon(
+                                      'chevron-right',
+                                      size: 16,
+                                      color: palette.muted,
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ],
                         ],
@@ -1519,7 +2271,8 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                     iconName: 'shield-ban',
                     tone: GuardiaTone.danger,
                     title: 'Illegal Gambling & Scatter Pack',
-                    subtitle: '${kGamblingPresetDomains.length} sites + keywords',
+                    subtitle:
+                        '${kGamblingPresetDomains.length} sites + keywords',
                     infoDetails: [
                       isTl
                           ? 'Hinaharang ang mga kilalang online casino, JILI, scatter, slots, at e-sabong domains.'
@@ -1632,8 +2385,9 @@ class _WebGuardScreenState extends State<WebGuardScreen>
         // 3. Anti-Impulse Focus Lock (compact 1-row card)
         SurfaceCard(
           padding: EdgeInsets.zero,
-          borderColor:
-              _webSettings.focusLockEnabled ? palette.riskHighBorder : null,
+          borderColor: _webSettings.focusLockEnabled
+              ? palette.riskHighBorder
+              : null,
           child: ClipRRect(
             borderRadius: AppRadius.borderLg,
             child: Material(
@@ -1644,7 +2398,9 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                     ? GuardiaTone.danger
                     : GuardiaTone.neutral,
                 title: 'Focus Lock (30s wait)',
-                subtitle: isTl ? 'Anti-impulse cooldown' : 'Anti-impulse cooldown',
+                subtitle: isTl
+                    ? 'Anti-impulse cooldown'
+                    : 'Anti-impulse cooldown',
                 infoDetails: [
                   isTl
                       ? 'Maghihintay ng 30 segundo bago mo mai-off ang Web Guard o makapag-unblock ng site.'
@@ -1725,22 +2481,31 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                   : 'Blocked domains from any browser or app appear privately here.',
             )
           else
-            Column(
-              children: [
-                for (var i = 0; i < _logs.length; i++) ...[
-                  if (i > 0) Divider(height: 1, color: palette.line),
-                  WebGuardEnhancedLogRow(
-                    entry: _logs[i],
-                    reasonMeta: _reasonChipMeta(_logs[i].reason),
-                    relativeTime: _formatRelativeTime(_logs[i].timestamp),
-                    isTaglish: isTl,
-                    alreadyAllowed: _allowlist.any(
-                      (a) => matchesBlockedDomain(_logs[i].domain, a),
+            Container(
+              decoration: BoxDecoration(
+                color: palette.canvas,
+                borderRadius: AppRadius.borderLg,
+                border: Border.all(color: palette.line),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < _logs.length; i++) ...[
+                    if (i > 0) Divider(height: 1, color: palette.line),
+                    _TerminalLogRow(
+                      entry: _logs[i],
+                      reasonMeta: _reasonChipMeta(_logs[i].reason),
+                      relativeTime: _formatRelativeTime(_logs[i].timestamp),
+                      isTaglish: isTl,
+                      alreadyAllowed: _allowlist.any(
+                        (a) => matchesBlockedDomain(_logs[i].domain, a),
+                      ),
+                      onAllowDomain: () => _allowDomainFromLog(_logs[i].domain),
+                      onTap: () => unawaited(_showLogDetails(_logs[i])),
                     ),
-                    onAllowDomain: () => _allowDomainFromLog(_logs[i].domain),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
         ],
       ),
@@ -1762,8 +2527,9 @@ class _WebGuardScreenState extends State<WebGuardScreen>
         statusBarIconBrightness: Brightness.light,
         statusBarBrightness: Brightness.dark,
         systemNavigationBarColor: palette.surface,
-        systemNavigationBarIconBrightness:
-            palette.isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarIconBrightness: palette.isDark
+            ? Brightness.light
+            : Brightness.dark,
       ),
       child: Scaffold(
         backgroundColor: palette.canvas,
@@ -1951,12 +2717,12 @@ class _WebGuardScreenState extends State<WebGuardScreen>
                           index: 0,
                           child: switch (_selectedTab) {
                             0 => _buildBlockedTab(
-                                palette,
-                                isTl,
-                                isRunning,
-                                hasRawSiteInput,
-                                hasRawAllowInput,
-                              ),
+                              palette,
+                              isTl,
+                              isRunning,
+                              hasRawSiteInput,
+                              hasRawAllowInput,
+                            ),
                             1 => _buildPacksTab(palette, isTl),
                             _ => _buildLogTab(palette, isTl),
                           },
@@ -2151,10 +2917,7 @@ class _HelpTipItem extends StatelessWidget {
 }
 
 class _CanopyStatusPill extends StatelessWidget {
-  const _CanopyStatusPill({
-    required this.active,
-    required this.label,
-  });
+  const _CanopyStatusPill({required this.active, required this.label});
 
   final bool active;
   final String label;
@@ -2167,8 +2930,9 @@ class _CanopyStatusPill extends StatelessWidget {
     final border = active
         ? const Color(0xFF34D399).withValues(alpha: 0.55)
         : GuardiaHeroCanopy.glassBorder;
-    final dotColor =
-        active ? const Color(0xFF34D399) : GuardiaHeroCanopy.inkMuted;
+    final dotColor = active
+        ? const Color(0xFF34D399)
+        : GuardiaHeroCanopy.inkMuted;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -2183,10 +2947,7 @@ class _CanopyStatusPill extends StatelessWidget {
           Container(
             width: 6.5,
             height: 6.5,
-            decoration: BoxDecoration(
-              color: dotColor,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
           ),
           const SizedBox(width: 5),
           Text(
@@ -2221,15 +2982,18 @@ class _CanopyMasterToggleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent =
-        isRunning ? const Color(0xFF34D399) : const Color(0xFFD91E2A);
+    final accent = isRunning
+        ? const Color(0xFF34D399)
+        : const Color(0xFFD91E2A);
     final title = isRunning
         ? (isTaglish ? 'Aktibo ang Web Guard' : 'Web Guard is active')
         : (isTaglish ? 'Naka-off ang Web Guard' : 'Web Guard is off');
     final subtitle = isRunning
         ? (focusLockActive
-            ? (isTaglish ? 'Focus Lock aktibo' : 'Focus Lock on')
-            : (isTaglish ? 'Lokal na DNS · Walang VPN' : 'Local DNS · No remote VPN'))
+              ? (isTaglish ? 'Focus Lock aktibo' : 'Focus Lock on')
+              : (isTaglish
+                    ? 'Lokal na DNS · Walang VPN'
+                    : 'Local DNS · No remote VPN'))
         : (isTaglish ? 'I-tap para i-on' : 'Tap to turn on');
 
     return Material(
@@ -2353,10 +3117,7 @@ class _CanopyStatStrip extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.06),
         borderRadius: AppRadius.borderMd,
-        border: Border.all(
-          color: GuardiaHeroCanopy.glassBorder,
-          width: 0.75,
-        ),
+        border: Border.all(color: GuardiaHeroCanopy.glassBorder, width: 0.75),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -2452,12 +3213,14 @@ class _CustomRuleRow extends StatelessWidget {
     required this.rule,
     required this.isTaglish,
     required this.locked,
+    required this.onTap,
     required this.onRemove,
   });
 
   final WebGuardRule rule;
   final bool isTaglish;
   final bool locked;
+  final VoidCallback onTap;
   final VoidCallback onRemove;
 
   @override
@@ -2465,59 +3228,236 @@ class _CustomRuleRow extends StatelessWidget {
     final palette = context.palette;
     final sub = rule.label.isNotEmpty
         ? '${rule.label} · ${isTaglish ? 'at subdomains' : '& subdomains'}'
-        : (isTaglish ? 'Saklaw ang lahat ng subdomain' : 'Domain & all subdomains');
+        : (isTaglish
+              ? 'Saklaw ang lahat ng subdomain'
+              : 'Domain & all subdomains');
 
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.borderMd,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            const TintedIconBadge(
+              iconName: 'shield-ban',
+              size: 34,
+              iconSize: 16,
+              radius: 10,
+              tone: GuardiaTone.danger,
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    rule.domain,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.mono.copyWith(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: palette.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    sub,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.meta.copyWith(
+                      fontSize: 12,
+                      color: palette.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            IconButton(
+              tooltip: locked
+                  ? (isTaglish
+                        ? 'Alisin (Focus Lock: 30s wait)'
+                        : 'Remove (Focus Lock: 30s wait)')
+                  : (isTaglish ? 'Alisin' : 'Remove'),
+              onPressed: onRemove,
+              icon: PixelIcon(
+                locked ? 'lock' : 'trash',
+                size: 17,
+                color: palette.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One line in the Web Guard terminal log — `HH:mm:ss BLOCK domain …`.
+class _TerminalLogRow extends StatelessWidget {
+  const _TerminalLogRow({
+    required this.entry,
+    required this.reasonMeta,
+    required this.relativeTime,
+    required this.isTaglish,
+    required this.alreadyAllowed,
+    required this.onAllowDomain,
+    required this.onTap,
+  });
+
+  final WebGuardLogEntry entry;
+  final ({String label, GuardiaTone tone}) reasonMeta;
+  final String relativeTime;
+  final bool isTaglish;
+  final bool alreadyAllowed;
+  final VoidCallback onAllowDomain;
+  final VoidCallback onTap;
+
+  static String _clock(DateTime ts) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(ts.hour)}:${two(ts.minute)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final statusColor = switch (reasonMeta.tone) {
+      GuardiaTone.danger => palette.riskHigh,
+      GuardiaTone.warning => palette.riskMedium,
+      GuardiaTone.brand => palette.brand,
+      _ => palette.muted,
+    };
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.borderMd,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Row(
+          children: [
+            Text(
+              '[${_clock(entry.timestamp)}]',
+              style: AppTypography.monoSmall.copyWith(
+                fontSize: 9.5,
+                color: palette.muted,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'BLOCK',
+              style: AppTypography.monoSmall.copyWith(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                color: statusColor,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: entry.domain,
+                      style: AppTypography.mono.copyWith(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: palette.ink,
+                      ),
+                    ),
+                    TextSpan(
+                      text: '  · ${reasonMeta.label} · $relativeTime',
+                      style: AppTypography.monoSmall.copyWith(
+                        fontSize: 9,
+                        color: palette.muted,
+                      ),
+                    ),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 6),
+            if (alreadyAllowed)
+              Text(
+                isTaglish ? 'pinapayagan' : 'allowed',
+                style: AppTypography.monoSmall.copyWith(
+                  fontSize: 9,
+                  color: palette.riskLow,
+                ),
+              )
+            else
+              InkWell(
+                onTap: onAllowDomain,
+                borderRadius: AppRadius.borderPill,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: AppRadius.borderPill,
+                    border: Border.all(color: palette.riskLow, width: 0.9),
+                  ),
+                  child: Text(
+                    isTaglish ? 'Payagan' : 'Allow',
+                    style: AppTypography.monoSmall.copyWith(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      color: palette.riskLow,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Small icon + label + value row used in the blocked-site details sheet.
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({
+    required this.iconName,
+    required this.label,
+    required this.value,
+  });
+
+  final String iconName;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          const TintedIconBadge(
-            iconName: 'shield-ban',
-            size: 34,
-            iconSize: 16,
-            radius: 10,
-            tone: GuardiaTone.danger,
-          ),
-          const SizedBox(width: 11),
+          PixelIcon(iconName, size: 15, color: palette.muted),
+          const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  rule.domain,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.mono.copyWith(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: palette.ink,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  sub,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.meta.copyWith(
-                    fontSize: 12,
-                    color: palette.muted,
-                  ),
-                ),
-              ],
+            child: Text(
+              label,
+              style: AppTypography.body.copyWith(
+                fontSize: 13,
+                color: palette.muted,
+              ),
             ),
           ),
-          const SizedBox(width: 6),
-          IconButton(
-            tooltip: locked
-                ? (isTaglish
-                    ? 'Alisin (Focus Lock: 30s wait)'
-                    : 'Remove (Focus Lock: 30s wait)')
-                : (isTaglish ? 'Alisin' : 'Remove'),
-            onPressed: onRemove,
-            icon: PixelIcon(
-              locked ? 'lock' : 'trash',
-              size: 17,
-              color: palette.muted,
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: AppTypography.body.copyWith(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: palette.ink,
+              ),
             ),
           ),
         ],
@@ -2604,10 +3544,7 @@ class _PackSwitchRow extends StatelessWidget {
                 ),
               const SizedBox(width: 2),
               ExcludeSemantics(
-                child: Switch.adaptive(
-                  value: value,
-                  onChanged: onChanged,
-                ),
+                child: Switch.adaptive(value: value, onChanged: onChanged),
               ),
             ],
           ),
@@ -2661,11 +3598,7 @@ class _FocusSocialChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PixelIcon(
-                selected ? 'shield-ban' : 'globe',
-                size: 14,
-                color: fg,
-              ),
+              PixelIcon(selected ? 'shield-ban' : 'globe', size: 14, color: fg),
               const SizedBox(width: 6),
               Text(
                 label,
@@ -2683,61 +3616,6 @@ class _FocusSocialChip extends StatelessWidget {
   }
 }
 
-class _AllowlistChip extends StatelessWidget {
-  const _AllowlistChip({
-    required this.domain,
-    required this.removeTooltip,
-    required this.onRemove,
-  });
-
-  final String domain;
-  final String removeTooltip;
-  final VoidCallback onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(11, 6, 6, 6),
-      decoration: BoxDecoration(
-        color: palette.canvas,
-        borderRadius: AppRadius.borderPill,
-        border: Border.all(color: palette.line, width: palette.cardBorderWidth),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          PixelIcon('check', size: 13, color: palette.riskLow),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              domain,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.monoSmall.copyWith(
-                fontSize: 12,
-                color: palette.ink,
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Tooltip(
-            message: removeTooltip,
-            child: InkWell(
-              onTap: onRemove,
-              borderRadius: AppRadius.borderPill,
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: PixelIcon('x-circle', size: 15, color: palette.muted),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Prominent VPN Privacy Disclosure required before activating Android's
 /// local `VpnService` DNS filter (Google Play VpnService policy).
 Future<bool> _showVpnDisclosureDialog({
@@ -2750,8 +3628,9 @@ Future<bool> _showVpnDisclosureDialog({
     barrierDismissible: true,
     barrierLabel: isTaglish ? 'Hindi muna' : 'Not now',
     barrierColor: const Color(0x590F1512),
-    transitionDuration:
-        disableAnimations ? Duration.zero : const Duration(milliseconds: 160),
+    transitionDuration: disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 160),
     pageBuilder: (dialogContext, _, _) {
       final palette = dialogContext.palette;
       return SafeArea(
@@ -2815,8 +3694,9 @@ Future<bool> _showVpnDisclosureDialog({
                                           isTaglish
                                               ? 'Bago i-on ang Web Guard'
                                               : 'Before enabling Web Guard',
-                                          style: AppTypography.h2
-                                              .copyWith(color: palette.ink),
+                                          style: AppTypography.h2.copyWith(
+                                            color: palette.ink,
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -2857,15 +3737,13 @@ Future<bool> _showVpnDisclosureDialog({
                         label: isTaglish ? 'Magpatuloy' : 'Continue',
                         leadingIcon: 'shield-check',
                         minHeight: 50,
-                        onPressed: () =>
-                            Navigator.of(dialogContext).pop(true),
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
                       ),
                       const SizedBox(height: 8),
                       SecondaryButton(
                         label: isTaglish ? 'Hindi muna' : 'Not now',
                         minHeight: 46,
-                        onPressed: () =>
-                            Navigator.of(dialogContext).pop(false),
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
                       ),
                     ],
                   ),
@@ -2914,8 +3792,9 @@ Future<bool> _showFocusLockDialog({
     barrierDismissible: true,
     barrierLabel: isTaglish ? 'Panatilihing Naka-block' : 'Keep Blocked',
     barrierColor: const Color(0x590F1512),
-    transitionDuration:
-        disableAnimations ? Duration.zero : const Duration(milliseconds: 160),
+    transitionDuration: disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 160),
     pageBuilder: (dialogContext, _, _) {
       return _FocusLockCooldownDialog(
         isTaglish: isTaglish,
@@ -2991,8 +3870,10 @@ class _FocusLockCooldownDialogState extends State<_FocusLockCooldownDialog> {
     final palette = context.palette;
     final isTl = widget.isTaglish;
     final progress = widget.totalSeconds > 0
-        ? ((widget.totalSeconds - _remaining) / widget.totalSeconds)
-            .clamp(0.0, 1.0)
+        ? ((widget.totalSeconds - _remaining) / widget.totalSeconds).clamp(
+            0.0,
+            1.0,
+          )
         : 1.0;
     final canConfirm = _remaining <= 0;
     final formattedTime = '00:${_remaining.toString().padLeft(2, '0')}';
@@ -3035,9 +3916,7 @@ class _FocusLockCooldownDialogState extends State<_FocusLockCooldownDialog> {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      isTl
-                          ? 'Huminga muna nang malalim'
-                          : 'Focus Lock',
+                      isTl ? 'Huminga muna nang malalim' : 'Focus Lock',
                       textAlign: TextAlign.center,
                       style: AppTypography.h2.copyWith(color: palette.ink),
                     ),
@@ -3045,11 +3924,11 @@ class _FocusLockCooldownDialogState extends State<_FocusLockCooldownDialog> {
                     Text(
                       canConfirm
                           ? (isTl
-                              ? 'Tapos na ang paghihintay. Sigurado ka bang gusto mong magpatuloy?'
-                              : 'Cooldown complete. Are you sure you want to unblock?')
+                                ? 'Tapos na ang paghihintay. Sigurado ka bang gusto mong magpatuloy?'
+                                : 'Cooldown complete. Are you sure you want to unblock?')
                           : (isTl
-                              ? 'Huminga muna — maghintay ng ${_remaining}s bago kumpirmahin ang pag-unblock.'
-                              : 'Take a breath — wait ${_remaining}s to confirm unblocking.'),
+                                ? 'Huminga muna — maghintay ng ${_remaining}s bago kumpirmahin ang pag-unblock.'
+                                : 'Take a breath — wait ${_remaining}s to confirm unblocking.'),
                       textAlign: TextAlign.center,
                       style: AppTypography.bodyMuted.copyWith(
                         fontSize: 14.5,
@@ -3099,9 +3978,7 @@ class _FocusLockCooldownDialogState extends State<_FocusLockCooldownDialog> {
                               minHeight: 7,
                               backgroundColor: palette.tintStrong,
                               valueColor: AlwaysStoppedAnimation<Color>(
-                                canConfirm
-                                    ? palette.riskLow
-                                    : palette.riskHigh,
+                                canConfirm ? palette.riskLow : palette.riskHigh,
                               ),
                             ),
                           ),
@@ -3120,12 +3997,14 @@ class _FocusLockCooldownDialogState extends State<_FocusLockCooldownDialog> {
                       label: canConfirm
                           ? (isTl ? 'Kumpirmahin' : 'Confirm')
                           : (isTl
-                              ? 'Kumpirmahin (${_remaining}s)'
-                              : 'Confirm (${_remaining}s)'),
-                      foregroundColor:
-                          canConfirm ? palette.riskHigh : palette.disabledInk,
-                      borderColor:
-                          canConfirm ? palette.riskHighBorder : palette.line,
+                                ? 'Kumpirmahin (${_remaining}s)'
+                                : 'Confirm (${_remaining}s)'),
+                      foregroundColor: canConfirm
+                          ? palette.riskHigh
+                          : palette.disabledInk,
+                      borderColor: canConfirm
+                          ? palette.riskHighBorder
+                          : palette.line,
                       minHeight: 48,
                       onPressed: canConfirm
                           ? () => Navigator.of(context).pop(true)

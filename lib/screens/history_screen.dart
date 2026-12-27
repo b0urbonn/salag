@@ -15,6 +15,7 @@ import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// Top-level filter categories for Unified History (Text checks + Call/Photo scans).
 enum HistoryFilter { all, texts, calls }
@@ -75,7 +76,8 @@ class HistoryScreen extends StatefulWidget {
   final Future<void> Function({
     required List<String> textIds,
     required List<CallGuardHistoryEntry> callGuardEntries,
-  })? onDeleteBulkHistory;
+  })?
+  onDeleteBulkHistory;
   final VoidCallback onClearHistory;
   final VoidCallback? onClearAllHistory;
   final VoidCallback onGoToCheckTab;
@@ -122,12 +124,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
-  int get _totalCount =>
-      widget.history.length + widget.callGuardHistory.length;
+  int get _totalCount => widget.history.length + widget.callGuardHistory.length;
 
   int get _highRiskCount {
-    final highTexts =
-        widget.history.where((e) => e.riskLevel == RiskLevel.high).length;
+    final highTexts = widget.history
+        .where((e) => e.riskLevel == RiskLevel.high)
+        .length;
     final deepfakeCalls = widget.callGuardHistory
         .where((e) => e.verdict == 'deepfake_alert')
         .length;
@@ -156,23 +158,23 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   (f.matchedSnippet?.toLowerCase().contains(q) ?? false),
             ),
       _CallGuardHistoryItem(:final entry) => () {
-          final meta = CallGuardVerdictMeta.resolve(
-            verdict: entry.verdict,
-            palette: palette,
-            isTaglish: strings.isTaglish,
-            isLiveRunning: false,
-          );
-          return entry.verdict.toLowerCase().contains(q) ||
-              entry.captureScope.toLowerCase().contains(q) ||
-              entry.regionLabel.toLowerCase().contains(q) ||
-              entry.source.toLowerCase().contains(q) ||
-              meta.label.toLowerCase().contains(q) ||
-              meta.shortBadge.toLowerCase().contains(q) ||
-              formatCallGuardSourceTitle(
-                entry,
-                isTaglish: strings.isTaglish,
-              ).toLowerCase().contains(q);
-        }(),
+        final meta = CallGuardVerdictMeta.resolve(
+          verdict: entry.verdict,
+          palette: palette,
+          isTaglish: strings.isTaglish,
+          isLiveRunning: false,
+        );
+        return entry.verdict.toLowerCase().contains(q) ||
+            entry.captureScope.toLowerCase().contains(q) ||
+            entry.regionLabel.toLowerCase().contains(q) ||
+            entry.source.toLowerCase().contains(q) ||
+            meta.label.toLowerCase().contains(q) ||
+            meta.shortBadge.toLowerCase().contains(q) ||
+            formatCallGuardSourceTitle(
+              entry,
+              isTaglish: strings.isTaglish,
+            ).toLowerCase().contains(q);
+      }(),
     };
   }
 
@@ -183,21 +185,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final List<_UnifiedHistoryEntry> combined = switch (_filter) {
       HistoryFilter.texts =>
         widget.history.map(_TextHistoryItem.new).toList(growable: false),
-      HistoryFilter.calls => widget.callGuardHistory
-          .map(_CallGuardHistoryItem.new)
-          .toList(growable: false),
+      HistoryFilter.calls =>
+        widget.callGuardHistory
+            .map(_CallGuardHistoryItem.new)
+            .toList(growable: false),
       HistoryFilter.all => <_UnifiedHistoryEntry>[
-          ...widget.history.map(_TextHistoryItem.new),
-          ...widget.callGuardHistory.map(_CallGuardHistoryItem.new),
-        ],
+        ...widget.history.map(_TextHistoryItem.new),
+        ...widget.callGuardHistory.map(_CallGuardHistoryItem.new),
+      ],
     };
 
     final query = _searchQuery.trim();
     final filtered = query.isEmpty
         ? List<_UnifiedHistoryEntry>.from(combined)
         : combined
-            .where((entry) => _matchesQuery(entry, query, strings, palette))
-            .toList(growable: true);
+              .where((entry) => _matchesQuery(entry, query, strings, palette))
+              .toList(growable: true);
 
     filtered.sort((a, b) => b.sortTime.compareTo(a.sortTime));
     return filtered;
@@ -241,10 +244,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
   void _toggleSelectAllVisible(List<_UnifiedHistoryEntry> visible) {
     if (visible.isEmpty) return;
     if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
-    final visibleKeys =
-        visible.map((e) => e.selectionKey).toList(growable: false);
-    final allSelected =
-        visibleKeys.every((key) => _selectedKeys.contains(key));
+    final visibleKeys = visible
+        .map((e) => e.selectionKey)
+        .toList(growable: false);
+    final allSelected = visibleKeys.every((key) => _selectedKeys.contains(key));
     setState(() {
       if (allSelected) {
         _selectedKeys.removeAll(visibleKeys);
@@ -274,11 +277,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
           : (isTl ? 'Burahin ang $count scan?' : 'Delete $count scans?'),
       message: count == 1
           ? (isTl
-              ? 'Mabubura ito kasama ang lokal na preview sa phone mo.'
-              : 'This scan and any local preview will be removed from this device.')
+                ? 'Mabubura ito kasama ang lokal na preview sa phone mo.'
+                : 'This scan and any local preview will be removed from this device.')
           : (isTl
-              ? 'Mabubura ang $count napiling scan at lokal na preview sa phone mo.'
-              : '$count selected scans and any local previews will be permanently removed from this device.'),
+                ? 'Mabubura ang $count napiling scan at lokal na preview sa phone mo.'
+                : '$count selected scans and any local previews will be permanently removed from this device.'),
       confirmLabel: count == 1
           ? (isTl ? 'Burahin' : 'Delete')
           : (isTl ? 'Burahin ($count)' : 'Delete ($count)'),
@@ -309,17 +312,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
         _selectionMode = false;
         _selectedKeys.clear();
       });
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              count == 1
-                  ? (isTl ? 'Nabura ang scan.' : 'Scan deleted.')
-                  : (isTl ? 'Nabura ang $count scan.' : 'Deleted $count scans.'),
-            ),
+      showGuardiaSnackBar(
+        context,
+        SnackBar(
+          content: Text(
+            count == 1
+                ? (isTl ? 'Nabura ang scan.' : 'Scan deleted.')
+                : (isTl ? 'Nabura ang $count scan.' : 'Deleted $count scans.'),
           ),
-        );
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _busyDeleting = false);
@@ -428,10 +430,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final isTl = strings.isTaglish;
     final haptics = widget.settings.hapticsEnabled;
     final selectedCount = _selectedKeys.length;
-    final allVisibleSelected = visibleEntries.isNotEmpty &&
+    final allVisibleSelected =
+        visibleEntries.isNotEmpty &&
         visibleEntries.every((e) => _selectedKeys.contains(e.selectionKey));
-    final selectedBrandInk =
-        palette.isDark ? palette.brandLight : palette.brandDark;
+    final selectedBrandInk = palette.isDark
+        ? palette.brandLight
+        : palette.brandDark;
 
     return SurfaceCard(
       padding: const EdgeInsets.all(12),
@@ -453,8 +457,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     onPressed: _exitSelectionMode,
                     borderRadius: AppRadius.borderPill,
                     haptic: haptics,
-                    semanticLabel:
-                        isTl ? 'Isara ang pagpili' : 'Exit selection mode',
+                    semanticLabel: isTl
+                        ? 'Isara ang pagpili'
+                        : 'Exit selection mode',
                     child: Container(
                       width: 36,
                       height: 36,
@@ -475,8 +480,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     selectedCount == 0
                         ? (isTl ? 'Pumili ng scan' : 'Select scans')
                         : (isTl
-                            ? '$selectedCount napili'
-                            : '$selectedCount selected'),
+                              ? '$selectedCount napili'
+                              : '$selectedCount selected'),
                     style: AppTypography.title.copyWith(
                       fontSize: 16,
                       color: palette.ink,
@@ -581,8 +586,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     Text(
                       selectedCount > 0
                           ? (isTl
-                              ? 'Burahin ($selectedCount)'
-                              : 'Delete ($selectedCount)')
+                                ? 'Burahin ($selectedCount)'
+                                : 'Delete ($selectedCount)')
                           : (isTl ? 'Burahin' : 'Delete'),
                       style: AppTypography.label.copyWith(
                         fontSize: 13,
@@ -742,8 +747,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           hintText: isTl
                               ? 'Hanapin ang text, link, o scan...'
                               : 'Search messages, links, or scans...',
-                          clearSemanticLabel:
-                              isTl ? 'I-clear ang search' : 'Clear search',
+                          clearSemanticLabel: isTl
+                              ? 'I-clear ang search'
+                              : 'Clear search',
                           hapticsEnabled: haptics,
                           onChanged: (value) {
                             if (value != _searchQuery) {
@@ -780,7 +786,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       if (hasSearchQuery) ...[
                         const SizedBox(height: 10),
                         EditorialSectionHeader(
-                          title: isTl ? 'Resulta ng paghahanap' : 'Search results',
+                          title: isTl
+                              ? 'Resulta ng paghahanap'
+                              : 'Search results',
                           countLabel: '${visibleEntries.length}/$totalCount',
                           actionLabel: isTl ? 'Burahin' : 'Reset',
                           onAction: _clearSearch,
@@ -811,10 +819,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop && _selectionMode) _exitSelectionMode();
         },
-        child: SafeArea(
-          bottom: false,
-          child: scrollContent,
-        ),
+        child: SafeArea(bottom: false, child: scrollContent),
       );
     }
 
@@ -943,26 +948,30 @@ class _HistoryScreenState extends State<HistoryScreen> {
           : switch (_filter) {
               HistoryFilter.texts =>
                 isTl ? 'Wala pang na-check na text' : 'No text checks yet',
-              HistoryFilter.calls => isTl
-                  ? 'Wala pang call o photo scan'
-                  : 'No call or photo scans yet',
+              HistoryFilter.calls =>
+                isTl
+                    ? 'Wala pang call o photo scan'
+                    : 'No call or photo scans yet',
               HistoryFilter.all =>
                 isTl ? 'Walang tugmang scan' : 'No matching scans',
             };
       final emptyDesc = hasQuery
           ? (isTl
-              ? 'Walang tumugma sa "${_searchQuery.trim()}". Subukan ang ibang keyword o filter.'
-              : 'Nothing matched "${_searchQuery.trim()}". Try another keyword or clear your search.')
+                ? 'Walang tumugma sa "${_searchQuery.trim()}". Subukan ang ibang keyword o filter.'
+                : 'Nothing matched "${_searchQuery.trim()}". Try another keyword or clear your search.')
           : switch (_filter) {
-              HistoryFilter.texts => isTl
-                  ? 'Ang mga text message na susuriin mo sa Scam Check ay lalabas dito.'
-                  : 'Suspicious texts you inspect in Scam Check will appear here.',
-              HistoryFilter.calls => isTl
-                  ? 'Ang mga live video call guard at photo deepfake scan ay lalabas dito.'
-                  : 'Live video-call guard sessions and photo deepfake scans will appear here.',
-              HistoryFilter.all => isTl
-                  ? 'Subukan ang ibang filter para makita ang mga naka-save na scan.'
-                  : 'Switch filters to view your saved offline scans.',
+              HistoryFilter.texts =>
+                isTl
+                    ? 'Ang mga text message na susuriin mo sa Scam Check ay lalabas dito.'
+                    : 'Suspicious texts you inspect in Scam Check will appear here.',
+              HistoryFilter.calls =>
+                isTl
+                    ? 'Ang mga live video call guard at photo deepfake scan ay lalabas dito.'
+                    : 'Live video-call guard sessions and photo deepfake scans will appear here.',
+              HistoryFilter.all =>
+                isTl
+                    ? 'Subukan ang ibang filter para makita ang mga naka-save na scan.'
+                    : 'Switch filters to view your saved offline scans.',
             };
 
       return [
@@ -976,8 +985,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   iconName: hasQuery
                       ? 'info'
                       : (_filter == HistoryFilter.calls
-                          ? 'video'
-                          : 'message-square'),
+                            ? 'video'
+                            : 'message-square'),
                   title: emptyTitle,
                   description: emptyDesc,
                   tone: GuardiaTone.neutral,
@@ -1014,12 +1023,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     maxStaggerIndex: 6,
                     child: switch (entry) {
                       _TextHistoryItem(:final result) => _buildTextCard(
-                          result,
-                          palette,
-                          strings,
-                          selectionKey: entry.selectionKey,
-                          selected: selected,
-                        ),
+                        result,
+                        palette,
+                        strings,
+                        selectionKey: entry.selectionKey,
+                        selected: selected,
+                      ),
                       _CallGuardHistoryItem(:final entry) =>
                         _buildCallGuardCard(
                           entry,
@@ -1202,11 +1211,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     width: 44,
                     height: 44,
                     child: Center(
-                      child: PixelIcon(
-                        'trash',
-                        size: 17,
-                        color: palette.muted,
-                      ),
+                      child: PixelIcon('trash', size: 17, color: palette.muted),
                     ),
                   ),
                 ),
@@ -1375,11 +1380,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     width: 44,
                     height: 44,
                     child: Center(
-                      child: PixelIcon(
-                        'trash',
-                        size: 17,
-                        color: palette.muted,
-                      ),
+                      child: PixelIcon('trash', size: 17, color: palette.muted),
                     ),
                   ),
                 ),
@@ -1400,10 +1401,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 }
 
 class _CardMetaTag extends StatelessWidget {
-  const _CardMetaTag({
-    required this.iconName,
-    required this.label,
-  });
+  const _CardMetaTag({required this.iconName, required this.label});
 
   final String iconName;
   final String label;

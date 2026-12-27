@@ -53,7 +53,8 @@ class _FakeWebGuardBridge extends AndroidBridge {
       id: 'hagezi_light',
       name: 'HaGeZi Multi LIGHT',
       description: 'Low-breakage ad & tracker DNS filterlist',
-      url: 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/light.txt',
+      url:
+          'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/light.txt',
       enabled: true,
       isCustom: false,
       domainCount: 42100,
@@ -89,7 +90,8 @@ class _FakeWebGuardBridge extends AndroidBridge {
         displayName: '(Hidden / Blank App Name)',
         vendor: 'Sideloaded APK',
         category: 'ghost_adware',
-        note: 'Invisible or blank app name — classic hidden pop-up adware trait',
+        note:
+            'Invisible or blank app name — classic hidden pop-up adware trait',
         isEnabled: true,
         isSystemApp: false,
         riskFlags: ['blank_name', 'hidden_icon', 'sideloaded', 'overlay_perm'],
@@ -219,8 +221,8 @@ class _FakeWebGuardBridge extends AndroidBridge {
     pauseCalls += 1;
     pauseUntilEpochMs = durationMinutes > 0
         ? DateTime.now()
-            .add(Duration(minutes: durationMinutes))
-            .millisecondsSinceEpoch
+              .add(Duration(minutes: durationMinutes))
+              .millisecondsSinceEpoch
         : 0;
     return getWebGuardStatus();
   }
@@ -316,7 +318,7 @@ class _FakeWebGuardBridge extends AndroidBridge {
 
   @override
   Future<({bool ok, String? error, List<WebGuardFilterListInfo> lists})>
-      addCustomWebGuardFilterList({
+  addCustomWebGuardFilterList({
     required String name,
     required String url,
   }) async {
@@ -381,85 +383,102 @@ void main() {
   });
 
   group('Web Guard models, normalization & allowlist precedence', () {
-    test('normalizes URLs, paths, ports, uppercase, www/m prefixes and rejects invalid hosts', () {
-      expect(
-        normalizeWebGuardDomain('https://www.TikTok.com/@user/video/123?ref=1'),
-        'tiktok.com',
-      );
-      expect(
-        normalizeWebGuardDomain('http://m.facebook.com:443/login/'),
-        'facebook.com',
-      );
-      expect(normalizeWebGuardDomain('m.me/scammer'), 'm.me');
-      expect(normalizeWebGuardDomain('SCATTER88.XYZ.'), 'scatter88.xyz');
+    test(
+      'normalizes URLs, paths, ports, uppercase, www/m prefixes and rejects invalid hosts',
+      () {
+        expect(
+          normalizeWebGuardDomain(
+            'https://www.TikTok.com/@user/video/123?ref=1',
+          ),
+          'tiktok.com',
+        );
+        expect(
+          normalizeWebGuardDomain('http://m.facebook.com:443/login/'),
+          'facebook.com',
+        );
+        expect(normalizeWebGuardDomain('m.me/scammer'), 'm.me');
+        expect(normalizeWebGuardDomain('SCATTER88.XYZ.'), 'scatter88.xyz');
 
-      expect(normalizeWebGuardDomain(''), isNull);
-      expect(normalizeWebGuardDomain('localhost'), isNull);
-      expect(normalizeWebGuardDomain('127.0.0.1'), isNull);
-      expect(normalizeWebGuardDomain('not a domain'), isNull);
-      expect(normalizeWebGuardDomain('singlelabel'), isNull);
-    });
+        expect(normalizeWebGuardDomain(''), isNull);
+        expect(normalizeWebGuardDomain('localhost'), isNull);
+        expect(normalizeWebGuardDomain('127.0.0.1'), isNull);
+        expect(normalizeWebGuardDomain('not a domain'), isNull);
+        expect(normalizeWebGuardDomain('singlelabel'), isNull);
+      },
+    );
 
-    test('matches exact domains and subdomains without prefix false positives', () {
-      expect(matchesBlockedDomain('tiktok.com', 'tiktok.com'), isTrue);
-      expect(matchesBlockedDomain('www.tiktok.com', 'tiktok.com'), isTrue);
-      expect(matchesBlockedDomain('api.v2.tiktok.com', 'tiktok.com'), isTrue);
-      expect(matchesBlockedDomain('not-tiktok.com', 'tiktok.com'), isFalse);
-      expect(matchesBlockedDomain('tiktok.com.evil.xyz', 'tiktok.com'), isFalse);
-    });
+    test(
+      'matches exact domains and subdomains without prefix false positives',
+      () {
+        expect(matchesBlockedDomain('tiktok.com', 'tiktok.com'), isTrue);
+        expect(matchesBlockedDomain('www.tiktok.com', 'tiktok.com'), isTrue);
+        expect(matchesBlockedDomain('api.v2.tiktok.com', 'tiktok.com'), isTrue);
+        expect(matchesBlockedDomain('not-tiktok.com', 'tiktok.com'), isFalse);
+        expect(
+          matchesBlockedDomain('tiktok.com.evil.xyz', 'tiktok.com'),
+          isFalse,
+        );
+      },
+    );
 
-    test('allowlist protects 110 official PH domains while letting Focus/Custom block social apps', () {
-      final effective = buildEffectiveWebGuardAllowlist(
-        userAllowlist: const ['my-exception.xyz', 'facebook.com'],
-        officialDomains: kBundledOfficialPhDomains,
-        customBlockedDomains: const ['tiktok.com'],
-        focusBlockedDomains: const ['facebook.com', 'youtube.com'],
-      );
-      // Official PH banks stay protected from heuristic packs
-      expect(effective, contains('gcash.com'));
-      expect(effective, contains('bdo.com.ph'));
-      expect(effective, contains('bpi.com.ph'));
-      // Focus-blocked YouTube is NOT silently exempted by official list
-      expect(effective, isNot(contains('youtube.com')));
-      // Explicit user allowlist ALWAYS wins even over Focus pack
-      expect(effective, contains('facebook.com'));
-      expect(effective, contains('my-exception.xyz'));
-    });
+    test(
+      'allowlist protects 110 official PH domains while letting Focus/Custom block social apps',
+      () {
+        final effective = buildEffectiveWebGuardAllowlist(
+          userAllowlist: const ['my-exception.xyz', 'facebook.com'],
+          officialDomains: kBundledOfficialPhDomains,
+          customBlockedDomains: const ['tiktok.com'],
+          focusBlockedDomains: const ['facebook.com', 'youtube.com'],
+        );
+        // Official PH banks stay protected from heuristic packs
+        expect(effective, contains('gcash.com'));
+        expect(effective, contains('bdo.com.ph'));
+        expect(effective, contains('bpi.com.ph'));
+        // Focus-blocked YouTube is NOT silently exempted by official list
+        expect(effective, isNot(contains('youtube.com')));
+        // Explicit user allowlist ALWAYS wins even over Focus pack
+        expect(effective, contains('facebook.com'));
+        expect(effective, contains('my-exception.xyz'));
+      },
+    );
 
-    test('LocalStore persists Web Guard settings, blocklist & allowlist round-trip', () async {
-      final store = LocalStore();
-      const settings = WebGuardSettings(
-        blockGamblingPack: true,
-        blockScamDgaPack: false,
-        focusSocialIds: {'tiktok', 'facebook'},
-        focusLockEnabled: true,
-        vpnDisclosureAccepted: true,
-      );
-      final rules = [
-        WebGuardRule(
-          id: 'r1',
-          domain: 'scatter88.xyz',
-          label: 'Gambling',
-          addedAt: DateTime(2026, 12, 26),
-        ),
-      ];
-      await store.saveWebGuardSettings(settings);
-      await store.saveWebGuardBlocklist(rules);
-      await store.saveWebGuardAllowlist(const ['myworksite.com']);
+    test(
+      'LocalStore persists Web Guard settings, blocklist & allowlist round-trip',
+      () async {
+        final store = LocalStore();
+        const settings = WebGuardSettings(
+          blockGamblingPack: true,
+          blockScamDgaPack: false,
+          focusSocialIds: {'tiktok', 'facebook'},
+          focusLockEnabled: true,
+          vpnDisclosureAccepted: true,
+        );
+        final rules = [
+          WebGuardRule(
+            id: 'r1',
+            domain: 'scatter88.xyz',
+            label: 'Gambling',
+            addedAt: DateTime(2026, 12, 26),
+          ),
+        ];
+        await store.saveWebGuardSettings(settings);
+        await store.saveWebGuardBlocklist(rules);
+        await store.saveWebGuardAllowlist(const ['myworksite.com']);
 
-      final loadedSettings = await store.loadWebGuardSettings();
-      final loadedRules = await store.loadWebGuardBlocklist();
-      final loadedAllow = await store.loadWebGuardAllowlist();
+        final loadedSettings = await store.loadWebGuardSettings();
+        final loadedRules = await store.loadWebGuardBlocklist();
+        final loadedAllow = await store.loadWebGuardAllowlist();
 
-      expect(loadedSettings.blockGamblingPack, isTrue);
-      expect(loadedSettings.blockScamDgaPack, isFalse);
-      expect(loadedSettings.focusSocialIds, {'tiktok', 'facebook'});
-      expect(loadedSettings.focusLockEnabled, isTrue);
-      expect(loadedSettings.vpnDisclosureAccepted, isTrue);
-      expect(loadedRules.length, 1);
-      expect(loadedRules.first.domain, 'scatter88.xyz');
-      expect(loadedAllow, ['myworksite.com']);
-    });
+        expect(loadedSettings.blockGamblingPack, isTrue);
+        expect(loadedSettings.blockScamDgaPack, isFalse);
+        expect(loadedSettings.focusSocialIds, {'tiktok', 'facebook'});
+        expect(loadedSettings.focusLockEnabled, isTrue);
+        expect(loadedSettings.vpnDisclosureAccepted, isTrue);
+        expect(loadedRules.length, 1);
+        expect(loadedRules.first.domain, 'scatter88.xyz');
+        expect(loadedAllow, ['myworksite.com']);
+      },
+    );
   });
 
   group('WebGuardScreen & Home shortcut integration', () {
@@ -569,40 +588,45 @@ void main() {
       },
     );
 
-    testWidgets('Home screen Web Guard shortcut navigates to WebGuardScreen and survives 200% font scale', (tester) async {
-      final rawJson = File('assets/rules/scam_rules_ph.json').readAsStringSync();
-      final analyzer = ScamAnalyzer.fromJsonString(rawJson);
-      final bridge = _FakeWebGuardBridge();
+    testWidgets(
+      'Home screen Web Guard shortcut navigates to WebGuardScreen and survives 200% font scale',
+      (tester) async {
+        final rawJson = File(
+          'assets/rules/scam_rules_ph.json',
+        ).readAsStringSync();
+        final analyzer = ScamAnalyzer.fromJsonString(rawJson);
+        final bridge = _FakeWebGuardBridge();
 
-      await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(
-            size: Size(390, 844),
-            textScaler: TextScaler.linear(2.0),
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              textScaler: TextScaler.linear(2.0),
+            ),
+            child: HintoMunaApp(
+              analyzer: analyzer,
+              store: LocalStore(),
+              androidBridge: bridge,
+              skipOnboarding: true,
+            ),
           ),
-          child: HintoMunaApp(
-            analyzer: analyzer,
-            store: LocalStore(),
-            androidBridge: bridge,
-            skipOnboarding: true,
-          ),
-        ),
-      );
-      await _pumpFrames(tester, ms: 600);
+        );
+        await _pumpFrames(tester, ms: 600);
 
-      expect(find.byType(GuardiaHomeScreen), findsOneWidget);
-      final webGuardRow = find.text('Web Guard');
-      await tester.scrollUntilVisible(
-        webGuardRow,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(webGuardRow);
-      await _pumpFrames(tester, ms: 500);
+        expect(find.byType(GuardiaHomeScreen), findsOneWidget);
+        final webGuardRow = find.text('Web Guard');
+        await tester.scrollUntilVisible(
+          webGuardRow,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(webGuardRow);
+        await _pumpFrames(tester, ms: 500);
 
-      expect(find.byType(WebGuardScreen), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        expect(find.byType(WebGuardScreen), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       'v1.3.0 Dual-Flavor gating hides full ad blocker on Play edition, unlocks on Direct, supports Pause, DNS Self-Test & 1-tap Log Allow',
@@ -624,7 +648,10 @@ void main() {
         await _pumpFrames(tester, ms: 250);
 
         expect(find.text('OEM Auto-Installer & Bloat Shield'), findsOneWidget);
-        expect(find.text('Pop-Up Adware & Malvertising Shield'), findsOneWidget);
+        expect(
+          find.text('Pop-Up Adware & Malvertising Shield'),
+          findsOneWidget,
+        );
         expect(find.text('Full Website & In-App Ad Blocker'), findsNothing);
         expect(playBridge.lastBlockAdsTrackersPack, isFalse);
 
@@ -676,10 +703,13 @@ void main() {
         expect(find.text('Full Website & In-App Ad Blocker'), findsOneWidget);
         expect(directBridge.lastBlockAdsTrackersPack, isTrue);
 
-        // Log tab -> shows vendor tag + 1-tap Allow adds domain to allowlist
+        // Log tab -> shows blocked domain + 1-tap Allow adds domain to allowlist
         await tester.tap(find.text('Log'));
         await _pumpFrames(tester, ms: 250);
-        expect(find.textContaining('Digital Turbine Auto-Installer'), findsOneWidget);
+        expect(
+          find.textContaining('ignite.digitalturbine.com'),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Allow').first);
         await _pumpFrames(tester, ms: 250);
         expect(directBridge.lastAllowlistDomains, contains('scatter88.xyz'));
@@ -752,119 +782,129 @@ void main() {
       expect(RescueAndTrainerData.spotterQuestions.length, 34);
     });
 
-    testWidgets('EmergencyRescueScreen shows NTC 1682, NBI Cybercrime & all 10 scenarios at 200% font scale', (tester) async {
-      final bridge = _FakeWebGuardBridge();
-      await tester.pumpWidget(
-        _wrapScreen(
-          EmergencyRescueScreen(
-            settings: const AppSettings(),
-            androidBridge: bridge,
-          ),
-          textScale: 2.0,
-        ),
-      );
-      await _pumpFrames(tester);
-
-      expect(find.text('NTC 1682'), findsOneWidget);
-      expect(find.text('NBI Cybercrime'), findsOneWidget);
-      expect(find.text('CICC 1326'), findsOneWidget);
-
-      await tester.tap(find.text('NTC 1682'));
-      await _pumpFrames(tester, ms: 200);
-      expect(bridge.dialedNumber, '1682');
-
-      final cryptoScenario = find.textContaining('Crypto');
-      await tester.scrollUntilVisible(
-        cryptoScenario,
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(cryptoScenario, findsAtLeastNWidgets(1));
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('LearnScreen exposes 7 Golden Rules, 20 Playbooks & 43 Official PH Directory', (tester) async {
-      await tester.pumpWidget(
-        _wrapScreen(
-          Scaffold(
-            body: LearnScreen(
+    testWidgets(
+      'EmergencyRescueScreen shows NTC 1682, NBI Cybercrime & all 10 scenarios at 200% font scale',
+      (tester) async {
+        final bridge = _FakeWebGuardBridge();
+        await tester.pumpWidget(
+          _wrapScreen(
+            EmergencyRescueScreen(
               settings: const AppSettings(),
-              onTrySampleScam: (_) {},
-              onUpdateSettings: (_) {},
-              onOpenEmergencyRescue: () {},
-              androidBridge: _FakeWebGuardBridge(),
-              onOpenCallGuard: () {},
+              androidBridge: bridge,
+            ),
+            textScale: 2.0,
+          ),
+        );
+        await _pumpFrames(tester);
+
+        expect(find.text('NTC 1682'), findsOneWidget);
+        expect(find.text('NBI Cybercrime'), findsOneWidget);
+        expect(find.text('CICC 1326'), findsOneWidget);
+
+        await tester.tap(find.text('NTC 1682'));
+        await _pumpFrames(tester, ms: 200);
+        expect(bridge.dialedNumber, '1682');
+
+        final cryptoScenario = find.textContaining('Crypto');
+        await tester.scrollUntilVisible(
+          cryptoScenario,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(cryptoScenario, findsAtLeastNWidgets(1));
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'LearnScreen exposes 7 Golden Rules, 20 Playbooks & 43 Official PH Directory',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrapScreen(
+            Scaffold(
+              body: LearnScreen(
+                settings: const AppSettings(),
+                onTrySampleScam: (_) {},
+                onUpdateSettings: (_) {},
+                onOpenEmergencyRescue: () {},
+                androidBridge: _FakeWebGuardBridge(),
+                onOpenCallGuard: () {},
+              ),
             ),
           ),
-        ),
-      );
-      await _pumpFrames(tester);
+        );
+        await _pumpFrames(tester);
 
-      expect(find.text('VERIFIED PH DIRECTORY'), findsOneWidget);
-      final goldenHeader = find.text('7 GOLDEN RULES');
-      await tester.scrollUntilVisible(
-        goldenHeader,
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(goldenHeader, findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        expect(find.text('VERIFIED PH DIRECTORY'), findsOneWidget);
+        final goldenHeader = find.text('7 GOLDEN RULES');
+        await tester.scrollUntilVisible(
+          goldenHeader,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(goldenHeader, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
-    testWidgets('ScamSpotterScreen supports 10/15/All (34) round picker and renders Missed Questions Review', (tester) async {
-      AppSettings current = const AppSettings();
-      await tester.pumpWidget(
-        _wrapScreen(
-          ScamSpotterScreen(
-            settings: current,
-            onUpdateSettings: (s) => current = s,
+    testWidgets(
+      'ScamSpotterScreen supports 10/15/All (34) round picker and renders Missed Questions Review',
+      (tester) async {
+        AppSettings current = const AppSettings();
+        await tester.pumpWidget(
+          _wrapScreen(
+            ScamSpotterScreen(
+              settings: current,
+              onUpdateSettings: (s) => current = s,
+            ),
           ),
-        ),
-      );
-      await _pumpFrames(tester);
+        );
+        await _pumpFrames(tester);
 
-      // Default is 10 cards
-      expect(find.text('ROUND 1 / 10'), findsOneWidget);
+        // Default is 10 cards
+        expect(find.text('ROUND 1 / 10'), findsOneWidget);
 
-      // Switch to 15 cards
-      await tester.tap(find.text('15 cards'));
-      await _pumpFrames(tester, ms: 250);
-      expect(find.text('ROUND 1 / 15'), findsOneWidget);
+        // Switch to 15 cards
+        await tester.tap(find.text('15 cards'));
+        await _pumpFrames(tester, ms: 250);
+        expect(find.text('ROUND 1 / 15'), findsOneWidget);
 
-      // Switch to All (34)
-      await tester.tap(find.text('All (34)'));
-      await _pumpFrames(tester, ms: 250);
-      expect(find.text('ROUND 1 / 34'), findsOneWidget);
+        // Switch to All (34)
+        await tester.tap(find.text('All (34)'));
+        await _pumpFrames(tester, ms: 250);
+        expect(find.text('ROUND 1 / 34'), findsOneWidget);
 
-      // Switch back to 10 cards and play a full 10-card round always tapping "SCAM"
-      // (since round is balanced 5 scam / 5 legit, guaranteed misses -> Missed Questions Review renders!)
-      await tester.tap(find.text('10 cards'));
-      await _pumpFrames(tester, ms: 250);
-      expect(find.text('ROUND 1 / 10'), findsOneWidget);
+        // Switch back to 10 cards and play a full 10-card round always tapping "SCAM"
+        // (since round is balanced 5 scam / 5 legit, guaranteed misses -> Missed Questions Review renders!)
+        await tester.tap(find.text('10 cards'));
+        await _pumpFrames(tester, ms: 250);
+        expect(find.text('ROUND 1 / 10'), findsOneWidget);
 
-      for (var i = 0; i < 10; i++) {
-        final legitBtn = find.text('Real / Legit').last;
-        await tester.ensureVisible(legitBtn);
-        await tester.tap(legitBtn);
-        await _pumpFrames(tester, ms: 350);
+        for (var i = 0; i < 10; i++) {
+          final legitBtn = find.text('Real / Legit').last;
+          await tester.ensureVisible(legitBtn);
+          await tester.tap(legitBtn);
+          await _pumpFrames(tester, ms: 350);
 
-        final nextBtn =
-            (i < 9 ? find.text('Next Scenario') : find.text('See Score')).last;
-        await tester.ensureVisible(nextBtn);
-        await tester.tap(nextBtn);
-        await _pumpFrames(tester, ms: 350);
-      }
+          final nextBtn =
+              (i < 9 ? find.text('Next Scenario') : find.text('See Score'))
+                  .last;
+          await tester.ensureVisible(nextBtn);
+          await tester.tap(nextBtn);
+          await _pumpFrames(tester, ms: 350);
+        }
 
-      // Verify Missed Questions Review appears on summary screen
-      final missedHeader = find.text('REVIEW MISSED QUESTIONS');
-      await tester.scrollUntilVisible(
-        missedHeader,
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(missedHeader, findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        // Verify Missed Questions Review appears on summary screen
+        final missedHeader = find.text('REVIEW MISSED QUESTIONS');
+        await tester.scrollUntilVisible(
+          missedHeader,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(missedHeader, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     test('WebGuardStatus keeps supportUrl isolated to Direct edition only', () {
       final playStatus = WebGuardStatus.fromMap(const {

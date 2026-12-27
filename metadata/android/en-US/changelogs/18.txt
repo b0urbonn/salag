@@ -1,0 +1,5 @@
+Guardia v1.5.1:
+- NEW Web Guard bulk paste blocking: paste whole domain lists at once with auto-normalize, dedupe & allowlist cleanup
+- IMPROVED Scrollable Blocked & Always Allowed site viewers with live search and tap-for-details sheets
+- IMPROVED Terminal-style Web Guard block log with tap-for-details popup, Allow/Block-again actions & Undo snackbar
+- IMPROVED Guardia Lifetime now ₱249 with support-the-dev tagline

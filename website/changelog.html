@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Changelog — Guardia</title>
-  <meta name="description" content="Release notes for Guardia v1.5.0 (Build 17): Floating Deepfake &amp; Quick-Scan Bubble, redesigned sonar-orb Video Call Deepfake Guard UI, per-brain On-Device AI RAM controls, streamlined Settings, and Android 14–16 MediaProjection, quota sync &amp; overlay hardening fixes." />
+  <meta name="description" content="Release notes for Guardia v1.5.1 (Build 18): Web Guard bulk paste blocking, searchable blocked &amp; allowed site viewers, terminal-style block log with tap-for-details, Allow Undo, and ₱249 Guardia Lifetime." />
   <meta name="theme-color" content="#F6F5F2" />
   <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
   <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://salag.vercel.app/changelog" />
   <meta property="og:title" content="Changelog — Guardia" />
-  <meta property="og:description" content="Release notes for Guardia v1.5.0 (Build 17) and earlier releases." />
+  <meta property="og:description" content="Release notes for Guardia v1.5.1 (Build 18) and earlier releases." />
   <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
   <link rel="canonical" href="https://salag.vercel.app/changelog" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -52,7 +52,7 @@
     <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
       <a href="/testers">Join Closed Beta (PH)</a>
-      <a href="/changelog" aria-current="page">Changelog (v1.5.0)</a>
+      <a href="/changelog" aria-current="page">Changelog (v1.5.1)</a>
       <a href="/privacy">Privacy Policy</a>
       <a href="/terms">Terms &amp; Conditions</a>
       <a href="/support">Support &amp; Hotlines</a>
@@ -74,10 +74,21 @@
 
     <section class="container-narrow doc-body">
       <article class="doc-card card-tint">
-        <h2>v1.5.0 <span class="mono" style="font-size:13px;">&middot; December 27, 2026 &middot; Latest &mdash; Guardia (Build 17)</span></h2>
+        <h2>v1.5.1 <span class="mono" style="font-size:13px;">&middot; December 27, 2026 &middot; Latest &mdash; Guardia (Build 18)</span></h2>
+        <p><strong>Web Guard Bulk Blocking, Searchable Site Viewers, Terminal-Style Block Log &amp; ₱249 Guardia Lifetime</strong></p>
+        <ul>
+          <li><strong>New &mdash; Block Whole Site Lists at Once:</strong> The Web Guard quick-add field accepts pasted lists &mdash; one domain per line or comma/space separated. Entries are normalized and de-duplicated automatically, already-blocked domains are skipped with a count, and matching Allowlist entries are removed.</li>
+          <li><strong>Improved &mdash; Scrollable Blocked &amp; Allowed Site Viewers:</strong> Long custom lists no longer stretch the Blocked tab. Tapping the Blocked sites or Always Allowed card opens a dedicated full-height viewer with its own scrolling and live search; each blocked site still opens a details sheet with coverage and one-tap unblock.</li>
+          <li><strong>Improved &mdash; Terminal-Style Block Log:</strong> The Web Guard log is now a compact monospace console &mdash; one line per blocked attempt with timestamp, severity-colored BLOCK tag, domain, reason and relative time. Tap any row for a centered details popup (exact time, reason, vendor) with quick Allow / Block-again actions, and Allow now offers an Undo snackbar.</li>
+          <li><strong>Improved &mdash; Guardia Lifetime Now ₱249:</strong> The one-time Lifetime unlock is now priced at ₱249 with a support-the-dev tagline on the paywall.</li>
+        </ul>
+      </article>
+
+      <article class="doc-card">
+        <h2>v1.5.0 <span class="mono" style="font-size:13px;">&middot; December 27, 2026 &middot; Guardia (Build 17)</span></h2>
         <p><strong>Floating Deepfake &amp; Quick-Scan Bubble, Redesigned Sonar-Orb Deepfake Viewfinder, Per-Brain On-Device AI RAM Controls, Streamlined Settings &amp; Android 14&ndash;16 Fixes</strong></p>
         <ul>
-          <li><strong>New &mdash; Floating Deepfake &amp; Quick-Scan Bubble (<span class="mono">GuardiaBubbleService</span> + <span class="mono">GuardiaProjectionConsentActivity</span>):</strong> Optional draggable overlay (<strong>OFF by default</strong> behind a prominent in-app privacy disclosure) lets you start or stop live video-call deepfake detection with a live <span class="mono">%</span> badge right over Messenger, WhatsApp, Viber, or Zoom without leaving the call. Tap the bubble for <em>Start/Stop detection</em>, a Paste-only offline <em>Scan check</em> popup (never reads other apps&rsquo; content), <em>Show alert result</em>, <em>Open app</em>, or <em>Hide this button</em> &mdash; backed by a persistent notification with <strong>Hide/Show</strong> and <strong>Stop</strong> controls.</li>
+          <li><strong>New &mdash; Floating Deepfake &amp; Quick-Scan Bubble (<span class="mono">GuardiaBubbleService</span> + <span class="mono">GuardiaProjectionConsentActivity</span>):</strong> Optional draggable overlay (<strong>OFF by default</strong> behind a prominent in-app privacy disclosure) lets you start or stop live video-call deepfake detection with a live <span class="mono">%</span> badge right over Messenger, WhatsApp, Viber, or Zoom without leaving the call. Tap the bubble for <em>Start/Stop detection</em>, a Paste-only offline <em>Scan check</em> popup (never reads other apps&rsquo; content), <em>Show alert result</em>, or <em>Open app</em> &mdash; backed by a persistent notification with a <strong>Stop</strong> control.</li>
           <li><strong>Improved &mdash; Redesigned Video Call Deepfake Guard UI &amp; Face Viewfinder:</strong> Unified single-tone theme canvas with an animated sonar-pulse Start orb, clean ambient portrait face framing, and non-truncating <em>Face Swap</em>, <em>AI Video</em>, and <em>Latency</em> metric readouts.</li>
           <li><strong>Improved &mdash; Per-Brain On-Device AI RAM Controls:</strong> Manage downloaded <span class="mono">.litertlm</span> brains with a clear <strong>In RAM</strong> indicator, dedicated per-brain <strong>Load to RAM</strong> / <strong>Unload from RAM</strong> controls, and a swap confirmation modal when switching active models.</li>
           <li><strong>Improved &mdash; Streamlined Settings:</strong> Consolidated protection toggles inside a <strong>Configure Protection</strong> bottom sheet (including <em>Floating Bubble (Deepfake)</em> and <em>Guardia AI Engine</em>), a refreshed <strong>Guardia Lifetime</strong> card, and a unified <strong>Get in touch</strong> sheet.</li>

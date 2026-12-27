@@ -45,11 +45,7 @@ class OnboardingScreen extends StatefulWidget {
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-enum _DemoScanPhase {
-  ready,
-  scanning,
-  caught,
-}
+enum _DemoScanPhase { ready, scanning, caught }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   static const int _totalSteps = 11;
@@ -175,17 +171,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final palette = context.palette;
     final strings = AppStrings.of(widget.settings.language);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    final bool showSkip =
-        _step >= _featureScamCheckStep && _step < _allSetStep;
+    final bool showSkip = _step >= _featureScamCheckStep && _step < _allSetStep;
 
     final overlayStyle = SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
-      statusBarIconBrightness:
-          palette.isDark ? Brightness.light : Brightness.dark,
+      statusBarIconBrightness: palette.isDark
+          ? Brightness.light
+          : Brightness.dark,
       statusBarBrightness: palette.isDark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor: palette.canvas,
-      systemNavigationBarIconBrightness:
-          palette.isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarIconBrightness: palette.isDark
+          ? Brightness.light
+          : Brightness.dark,
     );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -286,82 +283,82 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   ) {
     return switch (_step) {
       _welcomeStep => _GuardiaWelcomeIntro(
-          strings: strings,
-          hapticsEnabled: widget.settings.hapticsEnabled,
-          onStart: _goNext,
-        ),
+        strings: strings,
+        hapticsEnabled: widget.settings.hapticsEnabled,
+        onStart: _goNext,
+      ),
       _featureScamCheckStep => _buildFeatureTourPage(
-          context,
-          palette: palette,
-          stage: const _TourFeatureStage(iconName: 'text-scan-ai'),
-          eyebrow: 'SCAM CHECK',
-          title: strings.isTaglish
-              ? 'Hulihin ang scam text'
-              : 'Instant Scam Check',
-          description: strings.isTaglish
-              ? 'I-paste o i-share ang kahina-hinalang text, Messenger, o Viber message. Agad makikita ni Guardia ang red flags at OTP traps — offline.'
-              : 'Paste or share any suspicious SMS, Messenger, or Viber chat. Guardia spots PH scam patterns, fake urgency, and OTP traps instantly offline.',
-        ),
+        context,
+        palette: palette,
+        stage: const _TourFeatureStage(iconName: 'text-scan-ai'),
+        eyebrow: 'SCAM CHECK',
+        title: strings.isTaglish
+            ? 'Hulihin ang scam text'
+            : 'Instant Scam Check',
+        description: strings.isTaglish
+            ? 'I-paste o i-share ang kahina-hinalang text, Messenger, o Viber message. Agad makikita ni Guardia ang red flags at OTP traps — offline.'
+            : 'Paste or share any suspicious SMS, Messenger, or Viber chat. Guardia spots PH scam patterns, fake urgency, and OTP traps instantly offline.',
+      ),
       _featureSmsGuardStep => _buildFeatureTourPage(
-          context,
-          palette: palette,
-          stage: const _TourFeatureStage(iconName: 'message-square'),
-          eyebrow: 'SMS GUARD',
-          title: strings.isTaglish
-              ? 'Bantay sa iyong SMS inbox'
-              : 'Protected SMS Guard',
-          description: strings.isTaglish
-              ? 'Opsyonal na Default SMS shield na awtomatikong nagbababala sa scam texts habang pinananatiling malinis at 1-tap ang mga opisyal na bank OTP.'
-              : 'Optional Default SMS shield that flags risky phishing texts the moment they arrive while keeping verified bank OTPs clean and 1-tap ready.',
-        ),
+        context,
+        palette: palette,
+        stage: const _TourFeatureStage(iconName: 'message-square'),
+        eyebrow: 'SMS GUARD',
+        title: strings.isTaglish
+            ? 'Bantay sa iyong SMS inbox'
+            : 'Protected SMS Guard',
+        description: strings.isTaglish
+            ? 'Opsyonal na Default SMS shield na awtomatikong nagbababala sa scam texts habang pinananatiling malinis at 1-tap ang mga opisyal na bank OTP.'
+            : 'Optional Default SMS shield that flags risky phishing texts the moment they arrive while keeping verified bank OTPs clean and 1-tap ready.',
+      ),
       _featureCallGuardStep => _buildFeatureTourPage(
-          context,
-          palette: palette,
-          stage: const _TourFeatureStage(iconName: 'phone-off'),
-          eyebrow: 'CALLBLOCK',
-          title: strings.isTaglish
-              ? 'Offline CallBlock sa scam calls'
-              : 'Offline CallBlock Protection',
-          description: strings.isTaglish
-              ? 'Tahimikin nang 100% offline ang scam numbers, wildcard prefixes (0917555*), high-risk scam country codes (+855/+95), at hidden caller IDs — walang READ_CALL_LOG.'
-              : 'Silence scam callers, wildcard prefixes (0917555*), high-risk scam country codes (+855/+95), and hidden caller IDs 100% offline — with zero READ_CALL_LOG.',
-        ),
+        context,
+        palette: palette,
+        stage: const _TourFeatureStage(iconName: 'phone-off'),
+        eyebrow: 'CALLBLOCK',
+        title: strings.isTaglish
+            ? 'Offline CallBlock sa scam calls'
+            : 'Offline CallBlock Protection',
+        description: strings.isTaglish
+            ? 'Tahimikin nang 100% offline ang scam numbers, wildcard prefixes (0917555*), high-risk scam country codes (+855/+95), at hidden caller IDs — walang READ_CALL_LOG.'
+            : 'Silence scam callers, wildcard prefixes (0917555*), high-risk scam country codes (+855/+95), and hidden caller IDs 100% offline — with zero READ_CALL_LOG.',
+      ),
       _featureDeepfakeStep => _buildFeatureTourPage(
-          context,
-          palette: palette,
-          stage: const _TourFeatureStage(iconName: 'scan-face'),
-          eyebrow: 'DEEPFAKE SCAN',
-          title: strings.isTaglish
-              ? 'Live Video Call Deepfake Scan'
-              : 'Live Deepfake Detection',
-          description: strings.isTaglish
-              ? 'May on-device LiteRT neural model na tumutukoy sa AI face-swap habang nasa video call o mula sa profile photo — walang nire-record.'
-              : 'On-device LiteRT neural scanning spots AI face-swaps live during video calls or inside suspicious profile photos — frames are never recorded.',
-        ),
+        context,
+        palette: palette,
+        stage: const _TourFeatureStage(iconName: 'scan-face'),
+        eyebrow: 'DEEPFAKE SCAN',
+        title: strings.isTaglish
+            ? 'Live Video Call Deepfake Scan'
+            : 'Live Deepfake Detection',
+        description: strings.isTaglish
+            ? 'May on-device LiteRT neural model na tumutukoy sa AI face-swap habang nasa video call o mula sa profile photo — walang nire-record.'
+            : 'On-device LiteRT neural scanning spots AI face-swaps live during video calls or inside suspicious profile photos — frames are never recorded.',
+      ),
       _featureWebGuardStep => _buildFeatureTourPage(
-          context,
-          palette: palette,
-          stage: const _TourFeatureStage(iconName: 'globe'),
-          eyebrow: 'WEB GUARD & ADWARE',
-          title: strings.isTaglish
-              ? 'Web Guard at Adware Cleaner'
-              : 'Web Guard & Adware Cleaner',
-          description: strings.isTaglish
-              ? 'Harang sa device ang OEM auto-installers, pop-up adware, scatter/gambling, at burner scam links — plus Phone Adware Cleaner at zero-click Link X-Ray.'
-              : 'Block OEM auto-installers, pop-up malvertising, gambling, and burner scam domains locally — paired with Phone Adware Cleaner and zero-click Link X-Ray.',
-        ),
+        context,
+        palette: palette,
+        stage: const _TourFeatureStage(iconName: 'globe'),
+        eyebrow: 'WEB GUARD & ADWARE',
+        title: strings.isTaglish
+            ? 'Web Guard at Adware Cleaner'
+            : 'Web Guard & Adware Cleaner',
+        description: strings.isTaglish
+            ? 'Harang sa device ang OEM auto-installers, pop-up adware, scatter/gambling, at burner scam links — plus Phone Adware Cleaner at zero-click Link X-Ray.'
+            : 'Block OEM auto-installers, pop-up malvertising, gambling, and burner scam domains locally — paired with Phone Adware Cleaner and zero-click Link X-Ray.',
+      ),
       _featureAiChatStep => _buildFeatureTourPage(
-          context,
-          palette: palette,
-          stage: const _TourFeatureStage(iconName: 'cpu-ai'),
-          eyebrow: 'GUARDIA AI CHAT',
-          title: strings.isTaglish
-              ? 'Natural na Taglish / English AI'
-              : 'Conversational AI Scam Guard',
-          description: strings.isTaglish
-              ? 'Makipag-usap nang natural, mag-paste ng text, o mag-attach ng screenshot — pumili ng Offline, On-Device brain, o live-streaming Cloud Gemini.'
-              : 'Chat naturally in English or Taglish, paste suspicious texts, or attach screenshots — powered by Offline rules, On-Device brains, or live-streaming Cloud Gemini.',
-        ),
+        context,
+        palette: palette,
+        stage: const _TourFeatureStage(iconName: 'cpu-ai'),
+        eyebrow: 'GUARDIA AI CHAT',
+        title: strings.isTaglish
+            ? 'Natural na Taglish / English AI'
+            : 'Conversational AI Scam Guard',
+        description: strings.isTaglish
+            ? 'Makipag-usap nang natural, mag-paste ng text, o mag-attach ng screenshot — pumili ng Offline, On-Device brain, o live-streaming Cloud Gemini.'
+            : 'Chat naturally in English or Taglish, paste suspicious texts, or attach screenshots — powered by Offline rules, On-Device brains, or live-streaming Cloud Gemini.',
+      ),
       _comfortStep => _buildComfortStep(context, palette, strings),
       _liveScanStep => _buildLiveScanStep(context, palette, strings),
       _nicknameStep => _buildNicknameStep(context, palette, strings),
@@ -498,8 +495,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               Expanded(
                                 child: _MiniUiThemeSwatch(
                                   themeId: themes[0],
-                                  selected: widget.settings.themeId == themes[0],
-                                  hapticsEnabled: widget.settings.hapticsEnabled,
+                                  selected:
+                                      widget.settings.themeId == themes[0],
+                                  hapticsEnabled:
+                                      widget.settings.hapticsEnabled,
                                   disableAnimations: disableAnimations,
                                   onTap: () => _selectTheme(themes[0]),
                                 ),
@@ -508,8 +507,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               Expanded(
                                 child: _MiniUiThemeSwatch(
                                   themeId: themes[1],
-                                  selected: widget.settings.themeId == themes[1],
-                                  hapticsEnabled: widget.settings.hapticsEnabled,
+                                  selected:
+                                      widget.settings.themeId == themes[1],
+                                  hapticsEnabled:
+                                      widget.settings.hapticsEnabled,
                                   disableAnimations: disableAnimations,
                                   onTap: () => _selectTheme(themes[1]),
                                 ),
@@ -522,8 +523,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               Expanded(
                                 child: _MiniUiThemeSwatch(
                                   themeId: themes[2],
-                                  selected: widget.settings.themeId == themes[2],
-                                  hapticsEnabled: widget.settings.hapticsEnabled,
+                                  selected:
+                                      widget.settings.themeId == themes[2],
+                                  hapticsEnabled:
+                                      widget.settings.hapticsEnabled,
                                   disableAnimations: disableAnimations,
                                   onTap: () => _selectTheme(themes[2]),
                                 ),
@@ -532,8 +535,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               Expanded(
                                 child: _MiniUiThemeSwatch(
                                   themeId: themes[3],
-                                  selected: widget.settings.themeId == themes[3],
-                                  hapticsEnabled: widget.settings.hapticsEnabled,
+                                  selected:
+                                      widget.settings.themeId == themes[3],
+                                  hapticsEnabled:
+                                      widget.settings.hapticsEnabled,
                                   disableAnimations: disableAnimations,
                                   onTap: () => _selectTheme(themes[3]),
                                 ),
@@ -730,8 +735,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
               // Sample fake GCash SMS bubble card
               SpringButton(
-                onPressed:
-                    _demoPhase == _DemoScanPhase.ready ? _runDemoScan : null,
+                onPressed: _demoPhase == _DemoScanPhase.ready
+                    ? _runDemoScan
+                    : null,
                 enabled: _demoPhase == _DemoScanPhase.ready,
                 haptic: widget.settings.hapticsEnabled,
                 borderRadius: AppRadius.borderLg,
@@ -744,8 +750,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   borderColor: isCaught
                       ? palette.riskHighBorder
                       : isScanning
-                          ? palette.brand
-                          : null,
+                      ? palette.brand
+                      : null,
                   borderWidth: (isCaught || isScanning) ? 1.5 : null,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -849,9 +855,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           'gcash-verify[.]xyz',
                                           style: AppTypography.monoSmall
                                               .copyWith(
-                                            color: palette.riskHigh,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                                color: palette.riskHigh,
+                                                fontWeight: FontWeight.w700,
+                                              ),
                                         ),
                                       ),
                                       Text(
@@ -874,9 +880,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           'gcash.com',
                                           style: AppTypography.monoSmall
                                               .copyWith(
-                                            color: palette.riskLow,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                                color: palette.riskLow,
+                                                fontWeight: FontWeight.w700,
+                                              ),
                                         ),
                                       ),
                                     ],
@@ -942,11 +948,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ),
                 child: Row(
                   children: [
-                    PixelIcon(
-                      'type',
-                      size: 20,
-                      color: palette.muted,
-                    ),
+                    PixelIcon('type', size: 20, color: palette.muted),
                     const SizedBox(width: 12),
                     Expanded(
                       child: TextField(
@@ -1115,7 +1117,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         if (pro.isPro) {
                           return const SizedBox.shrink();
                         }
-                        final price = pro.priceLabel ?? '₱499';
+                        final price = pro.priceLabel ?? '₱249';
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -1125,10 +1127,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   : 'Unlock Lifetime — $price',
                               leadingIcon: 'sparkles',
                               minHeight: 50,
-                              onPressed: () => unawaited(showProPaywall(
-                                context,
-                                isTaglish: strings.isTaglish,
-                              )),
+                              onPressed: () => unawaited(
+                                showProPaywall(
+                                  context,
+                                  isTaglish: strings.isTaglish,
+                                ),
+                              ),
                             ),
                             const SizedBox(height: 8),
                             Text(
@@ -1204,13 +1208,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         label: isScanReady
                             ? strings.onboardCatchCta
                             : isScanning
-                                ? (strings.isTaglish
-                                    ? 'Sinusuri...'
-                                    : 'Scanning...')
-                                : (strings.isTaglish ? 'Susunod' : 'Next'),
+                            ? (strings.isTaglish
+                                  ? 'Sinusuri...'
+                                  : 'Scanning...')
+                            : (strings.isTaglish ? 'Susunod' : 'Next'),
                         leadingIcon: isScanReady ? 'zap' : null,
-                        trailingIcon:
-                            (!isScanReady && !isScanning) ? 'arrow-right' : null,
+                        trailingIcon: (!isScanReady && !isScanning)
+                            ? 'arrow-right'
+                            : null,
                         backgroundColor: isScanReady ? palette.brand : null,
                         foregroundColor: isScanReady ? palette.onBrand : null,
                         minHeight: 54,
@@ -1218,8 +1223,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         onPressed: isScanReady
                             ? _runDemoScan
                             : isScanning
-                                ? null
-                                : _goNext,
+                            ? null
+                            : _goNext,
                       ),
                     ),
                   ],
@@ -1363,10 +1368,10 @@ class _GuardiaWelcomeIntroState extends State<_GuardiaWelcomeIntro>
                                             _letters[i],
                                             style: AppTypography.display
                                                 .copyWith(
-                                              fontSize: 40,
-                                              letterSpacing: -1.0,
-                                              color: palette.ink,
-                                            ),
+                                                  fontSize: 40,
+                                                  letterSpacing: -1.0,
+                                                  color: palette.ink,
+                                                ),
                                           ),
                                         ),
                                       );
@@ -1395,14 +1400,15 @@ class _GuardiaWelcomeIntroState extends State<_GuardiaWelcomeIntro>
                                           words[i],
                                           style: AppTypography.bodySoft
                                               .copyWith(
-                                            fontSize: 16.5,
-                                            fontWeight: i == words.length - 1
-                                                ? FontWeight.w600
-                                                : FontWeight.w400,
-                                            color: i == words.length - 1
-                                                ? palette.brand
-                                                : palette.muted,
-                                          ),
+                                                fontSize: 16.5,
+                                                fontWeight:
+                                                    i == words.length - 1
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w400,
+                                                color: i == words.length - 1
+                                                    ? palette.brand
+                                                    : palette.muted,
+                                              ),
                                         ),
                                       ),
                                     );
@@ -1458,10 +1464,7 @@ class _GuardiaWelcomeIntroState extends State<_GuardiaWelcomeIntro>
 /// Clean minimal Carbon feature stage (`164×164`) showcasing a crisp
 /// Pixelicons Tonal feature icon (or the Guardia app icon on the finale).
 class _TourFeatureStage extends StatelessWidget {
-  const _TourFeatureStage({
-    required this.iconName,
-    this.showAppLogo = false,
-  });
+  const _TourFeatureStage({required this.iconName, this.showAppLogo = false});
 
   final String iconName;
   final bool showAppLogo;
@@ -1498,11 +1501,7 @@ class _TourFeatureStage extends StatelessWidget {
             alignment: Alignment.center,
             child: showAppLogo
                 ? const GuardiaLogo(size: 62)
-                : PixelIcon(
-                    iconName,
-                    size: 50,
-                    color: palette.brand,
-                  ),
+                : PixelIcon(iconName, size: 50, color: palette.brand),
           ),
         ],
       ),
@@ -1599,7 +1598,9 @@ class _MiniUiThemeSwatch extends StatelessWidget {
                     color: preview.canvas,
                     borderRadius: AppRadius.borderMd,
                     border: Border.all(
-                      color: selected ? activePalette.brand : preview.lineStrong,
+                      color: selected
+                          ? activePalette.brand
+                          : preview.lineStrong,
                       width: selected ? 2.0 : 1.0,
                     ),
                   ),

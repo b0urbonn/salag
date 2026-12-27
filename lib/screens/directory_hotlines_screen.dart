@@ -12,6 +12,7 @@ import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// Dedicated offline Verified PH Directory & Emergency Hotlines screen,
 /// accessible from Settings so users can quickly verify official domains vs
@@ -57,17 +58,19 @@ class _DirectoryHotlinesScreenState extends State<DirectoryHotlinesScreen> {
 
   List<VerifiedInstitution> _filteredDirectory() {
     final q = _query.trim().toLowerCase();
-    return RescueAndTrainerData.verifiedDirectory.where((item) {
-      final matchesCategory =
-          _selectedCategory == 'All' || item.category == _selectedCategory;
-      if (!matchesCategory) return false;
-      if (q.isEmpty) return true;
-      return item.name.toLowerCase().contains(q) ||
-          item.category.toLowerCase().contains(q) ||
-          item.officialDomain.toLowerCase().contains(q) ||
-          item.hotline.toLowerCase().contains(q) ||
-          item.commonFakeExample.toLowerCase().contains(q);
-    }).toList(growable: false);
+    return RescueAndTrainerData.verifiedDirectory
+        .where((item) {
+          final matchesCategory =
+              _selectedCategory == 'All' || item.category == _selectedCategory;
+          if (!matchesCategory) return false;
+          if (q.isEmpty) return true;
+          return item.name.toLowerCase().contains(q) ||
+              item.category.toLowerCase().contains(q) ||
+              item.officialDomain.toLowerCase().contains(q) ||
+              item.hotline.toLowerCase().contains(q) ||
+              item.commonFakeExample.toLowerCase().contains(q);
+        })
+        .toList(growable: false);
   }
 
   Future<void> _copyText(String text, String message) async {
@@ -76,16 +79,16 @@ class _DirectoryHotlinesScreenState extends State<DirectoryHotlinesScreen> {
     }
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showGuardiaSnackBar(context, SnackBar(content: Text(message)));
   }
 
   Future<void> _dial(String? number, String label, String fallback) async {
     if (number == null || number.isEmpty) {
       await _copyText(
         fallback,
-        _isTaglish ? 'Nakopya ang $label: $fallback' : 'Copied $label: $fallback',
+        _isTaglish
+            ? 'Nakopya ang $label: $fallback'
+            : 'Copied $label: $fallback',
       );
       return;
     }
@@ -227,11 +230,11 @@ class _DirectoryHotlinesScreenState extends State<DirectoryHotlinesScreen> {
                                 borderRadius: AppRadius.borderLg,
                                 child: Column(
                                   children: [
-                                    for (var i = 0;
-                                        i <
-                                            LearnContent
-                                                .officialHotlines.length;
-                                        i++) ...[
+                                    for (
+                                      var i = 0;
+                                      i < LearnContent.officialHotlines.length;
+                                      i++
+                                    ) ...[
                                       if (i > 0)
                                         Divider(
                                           height: 1,
@@ -293,8 +296,9 @@ class _DirectoryHotlinesScreenState extends State<DirectoryHotlinesScreen> {
                               hintText: isTaglish
                                   ? 'Hanapin ang GCash, BDO, LTO, SSS, J&T...'
                                   : 'Search GCash, BDO, LTO, SSS, J&T...',
-                              clearSemanticLabel:
-                                  isTaglish ? 'I-clear ang search' : 'Clear search',
+                              clearSemanticLabel: isTaglish
+                                  ? 'I-clear ang search'
+                                  : 'Clear search',
                               hapticsEnabled: haptics,
                               onChanged: (v) => setState(() => _query = v),
                               onClear: () => setState(() => _query = ''),
@@ -307,7 +311,11 @@ class _DirectoryHotlinesScreenState extends State<DirectoryHotlinesScreen> {
                               clipBehavior: Clip.none,
                               child: Row(
                                 children: [
-                                  for (var i = 0; i < categories.length; i++) ...[
+                                  for (
+                                    var i = 0;
+                                    i < categories.length;
+                                    i++
+                                  ) ...[
                                     if (i > 0) const SizedBox(width: 8),
                                     _DirectoryCategoryPill(
                                       label: categories[i] == 'All' && isTaglish
@@ -355,9 +363,11 @@ class _DirectoryHotlinesScreenState extends State<DirectoryHotlinesScreen> {
                                       )
                                     : Column(
                                         children: [
-                                          for (var i = 0;
-                                              i < directory.length;
-                                              i++) ...[
+                                          for (
+                                            var i = 0;
+                                            i < directory.length;
+                                            i++
+                                          ) ...[
                                             if (i > 0)
                                               Divider(
                                                 height: 1,
@@ -538,11 +548,7 @@ class _HotlineRow extends StatelessWidget {
       child: stackActions
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                info,
-                const SizedBox(height: 10),
-                actions,
-              ],
+              children: [info, const SizedBox(height: 10), actions],
             )
           : Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -630,8 +636,7 @@ class _DirectoryRow extends StatelessWidget {
             ),
             _DomainPill(
               iconName: 'shield-ban',
-              text:
-                  '${isTaglish ? 'Peke' : 'Fake'}: ${inst.commonFakeExample}',
+              text: '${isTaglish ? 'Peke' : 'Fake'}: ${inst.commonFakeExample}',
               fillColor: palette.riskHighTint,
               borderColor: palette.riskHighBorder,
               inkColor: palette.riskHigh,
@@ -679,11 +684,7 @@ class _DirectoryRow extends StatelessWidget {
       child: stackActions
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                info,
-                const SizedBox(height: 10),
-                actions,
-              ],
+              children: [info, const SizedBox(height: 10), actions],
             )
           : Row(
               crossAxisAlignment: CrossAxisAlignment.start,

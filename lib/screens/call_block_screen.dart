@@ -123,10 +123,7 @@ class _CallBlockScreenState extends State<CallBlockScreen>
     if (!mounted) return;
     final merged = deviceCalls.isEmpty
         ? screened
-        : mergeCallHistory(
-            deviceCalls: deviceCalls,
-            screenedCalls: screened,
-          );
+        : mergeCallHistory(deviceCalls: deviceCalls, screenedCalls: screened);
     setState(() {
       _blockSettings = results[0] as CallBlockSettings;
       _blocklist = List<CallRuleNumber>.of(results[1] as List<CallRuleNumber>);
@@ -156,10 +153,7 @@ class _CallBlockScreenState extends State<CallBlockScreen>
     if (!mounted) return;
     final merged = deviceCalls.isEmpty
         ? screened
-        : mergeCallHistory(
-            deviceCalls: deviceCalls,
-            screenedCalls: screened,
-          );
+        : mergeCallHistory(deviceCalls: deviceCalls, screenedCalls: screened);
     setState(() {
       _screenedLogs = screened;
       _logs = merged;
@@ -173,7 +167,9 @@ class _CallBlockScreenState extends State<CallBlockScreen>
     final isTl = widget.settings.language == AppLanguage.taglish;
     final ok = await showConfirmModal(
       context: context,
-      title: isTl ? 'Ipakita ang Buong Call History?' : 'Show Full Call History?',
+      title: isTl
+          ? 'Ipakita ang Buong Call History?'
+          : 'Show Full Call History?',
       message: isTl
           ? 'Babasahin lang ng Guardia ang call history nang 100% offline sa phone mo para makita lahat ng incoming, outgoing, missed, at blocked calls. Walang ina-upload sa anumang server.'
           : 'Guardia reads your call history 100% locally on-device so you can view all incoming, outgoing, missed, and blocked calls in one place. Zero call data ever leaves your phone.',
@@ -474,8 +470,8 @@ class _CallBlockScreenState extends State<CallBlockScreen>
           detail: item.label.isNotEmpty
               ? item.label
               : (isTl
-                  ? 'Laging pinapayagan ang tawag mula dito.'
-                  : 'Always allowed through CallBlock.'),
+                    ? 'Laging pinapayagan ang tawag mula dito.'
+                    : 'Always allowed through CallBlock.'),
         );
       }
     }
@@ -560,7 +556,8 @@ class _CallBlockScreenState extends State<CallBlockScreen>
 
     // 6. PH Mobile & Landline carrier / region identification
     final carrier = identifyPhCarrierPrefix(norm);
-    final isPhMobile = (norm.startsWith('09') && norm.length == 11) ||
+    final isPhMobile =
+        (norm.startsWith('09') && norm.length == 11) ||
         (carrier != null && carrier.startsWith('PH Mobile'));
     if (isPhMobile) {
       final carrierLine = carrier ?? 'PH Mobile (${norm.substring(0, 4)})';
@@ -598,8 +595,10 @@ class _CallBlockScreenState extends State<CallBlockScreen>
 
   void _openSmartDialerSheet() {
     if (widget.settings.hapticsEnabled) HapticFeedback.lightImpact();
-    final initialDigits = _lookupController.text
-        .replaceAll(RegExp(r'[^0-9+*#]'), '');
+    final initialDigits = _lookupController.text.replaceAll(
+      RegExp(r'[^0-9+*#]'),
+      '',
+    );
     final isTl = widget.settings.language == AppLanguage.taglish;
     final haptics = widget.settings.hapticsEnabled;
 
@@ -621,7 +620,8 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                 : null;
             final (Color badgeFg, Color badgeBg) = switch (lookup?.status) {
               'blocked' || 'danger' => (palette.riskHigh, palette.riskHighTint),
-              'approved' || 'official' => (palette.riskLow, palette.riskLowTint),
+              'approved' ||
+              'official' => (palette.riskLow, palette.riskLowTint),
               'caution' => (palette.riskMedium, palette.riskMediumTint),
               _ => (palette.muted, palette.tint),
             };
@@ -643,8 +643,10 @@ class _CallBlockScreenState extends State<CallBlockScreen>
             Future<void> pasteDigits() async {
               final data = await Clipboard.getData(Clipboard.kTextPlain);
               if (!sheetCtx.mounted) return;
-              final clean = (data?.text ?? '')
-                  .replaceAll(RegExp(r'[^0-9+*#]'), '');
+              final clean = (data?.text ?? '').replaceAll(
+                RegExp(r'[^0-9+*#]'),
+                '',
+              );
               if (clean.isEmpty) return;
               if (haptics) HapticFeedback.selectionClick();
               setSheetState(() {
@@ -815,16 +817,17 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                                       child: Text(
                                         digits.isEmpty
                                             ? (isTl
-                                                ? 'Mag-dial ng numero…'
-                                                : 'Enter a number…')
+                                                  ? 'Mag-dial ng numero…'
+                                                  : 'Enter a number…')
                                             : digits,
                                         style: AppTypography.h1.copyWith(
                                           fontSize: digits.isEmpty ? 18 : 28,
                                           fontWeight: digits.isEmpty
                                               ? FontWeight.w500
                                               : FontWeight.w800,
-                                          letterSpacing:
-                                              digits.isEmpty ? 0 : 1.1,
+                                          letterSpacing: digits.isEmpty
+                                              ? 0
+                                              : 1.1,
                                           color: digits.isEmpty
                                               ? palette.muted
                                               : palette.ink,
@@ -974,8 +977,8 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                                         digits.isNotEmpty
                                             ? (isTl ? 'Tawagan' : 'Call')
                                             : (isTl
-                                                ? 'Buksan Dialer'
-                                                : 'Open Dialer'),
+                                                  ? 'Buksan Dialer'
+                                                  : 'Open Dialer'),
                                         style: AppTypography.label.copyWith(
                                           fontSize: 15,
                                           fontWeight: FontWeight.w800,
@@ -1052,9 +1055,7 @@ class _CallBlockScreenState extends State<CallBlockScreen>
 
     final nextBlocked = [
       entry,
-      ..._blocklist.where(
-        (e) => !(e.isPrefix && e.normalizedPrefix == key),
-      ),
+      ..._blocklist.where((e) => !(e.isPrefix && e.normalizedPrefix == key)),
     ];
     setState(() {
       _blocklist = nextBlocked;
@@ -1103,26 +1104,28 @@ class _CallBlockScreenState extends State<CallBlockScreen>
     bool initialPrefixMode = false,
   }) async {
     final isTl = widget.settings.language == AppLanguage.taglish;
-    final result = await showModalBottomSheet<
-        ({String number, String label, String category, bool isPrefix})>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _AddCallRuleSheet(
-        toBlocklist: toBlocklist,
-        isTaglish: isTl,
-        prefillNumber: prefillNumber,
-        initialPrefixMode: initialPrefixMode,
-      ),
-    );
+    final result =
+        await showModalBottomSheet<
+          ({String number, String label, String category, bool isPrefix})
+        >(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          builder: (_) => _AddCallRuleSheet(
+            toBlocklist: toBlocklist,
+            isTaglish: isTl,
+            prefillNumber: prefillNumber,
+            initialPrefixMode: initialPrefixMode,
+          ),
+        );
 
     if (result == null || result.number.isEmpty || !mounted) return;
-    final effectivePrefix = toBlocklist &&
-        (result.isPrefix || result.number.trim().endsWith('*'));
+    final effectivePrefix =
+        toBlocklist && (result.isPrefix || result.number.trim().endsWith('*'));
     final formattedNumber = effectivePrefix
         ? (result.number.trim().endsWith('*')
-            ? result.number.trim()
-            : '${result.number.trim()}*')
+              ? result.number.trim()
+              : '${result.number.trim()}*')
         : result.number.trim();
     final entry = CallRuleNumber(
       id: 'cr_${DateTime.now().microsecondsSinceEpoch}',
@@ -1141,16 +1144,15 @@ class _CallBlockScreenState extends State<CallBlockScreen>
         entry,
         ..._blocklist.where((e) {
           if (e.isPrefix != entry.isPrefix) return true;
-          final otherKey =
-              e.isPrefix ? e.normalizedPrefix : e.normalizedDigits;
+          final otherKey = e.isPrefix ? e.normalizedPrefix : e.normalizedDigits;
           return otherKey != key;
         }),
       ];
       final nextApproved = entry.isPrefix
           ? _approved
           : _approved
-              .where((e) => e.normalizedDigits != entry.normalizedDigits)
-              .toList();
+                .where((e) => e.normalizedDigits != entry.normalizedDigits)
+                .toList();
       setState(() {
         _blocklist = nextBlocked;
         _approved = nextApproved;
@@ -1181,7 +1183,10 @@ class _CallBlockScreenState extends State<CallBlockScreen>
     }
   }
 
-  Future<void> _removeRule(CallRuleNumber entry, {required bool isBlock}) async {
+  Future<void> _removeRule(
+    CallRuleNumber entry, {
+    required bool isBlock,
+  }) async {
     if (widget.settings.hapticsEnabled) HapticFeedback.lightImpact();
     if (isBlock) {
       final next = _blocklist.where((e) => e.id != entry.id).toList();
@@ -1295,25 +1300,25 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                                                   : 'Enable Call Screening',
                                               style: AppTypography.label
                                                   .copyWith(
-                                                fontSize: 14.5,
-                                                color: palette.ink,
-                                              ),
+                                                    fontSize: 14.5,
+                                                    color: palette.ink,
+                                                  ),
                                             ),
                                             const SizedBox(height: 2),
                                             Text(
                                               _callLogStatus.supported
                                                   ? (isTl
-                                                      ? 'Itakda ang Guardia bilang Caller ID & Spam app para awtomatikong tahimikin ang blocked at scam calls nang offline.'
-                                                      : 'Set Guardia as your Caller ID & Spam app to automatically silence blocked and spam calls offline.')
+                                                        ? 'Itakda ang Guardia bilang Caller ID & Spam app para awtomatikong tahimikin ang blocked at scam calls nang offline.'
+                                                        : 'Set Guardia as your Caller ID & Spam app to automatically silence blocked and spam calls offline.')
                                                   : (isTl
-                                                      ? 'Itakda ang Guardia bilang Caller ID & Spam app para awtomatikong tahimikin ang blocked at scam calls nang offline (walang READ_CALL_LOG).'
-                                                      : 'Set Guardia as your Caller ID & Spam app to automatically silence blocked and spam calls offline (zero READ_CALL_LOG).'),
+                                                        ? 'Itakda ang Guardia bilang Caller ID & Spam app para awtomatikong tahimikin ang blocked at scam calls nang offline (walang READ_CALL_LOG).'
+                                                        : 'Set Guardia as your Caller ID & Spam app to automatically silence blocked and spam calls offline (zero READ_CALL_LOG).'),
                                               style: AppTypography.meta
                                                   .copyWith(
-                                                fontSize: 12.5,
-                                                color: palette.muted,
-                                                height: 1.4,
-                                              ),
+                                                    fontSize: 12.5,
+                                                    color: palette.muted,
+                                                    height: 1.4,
+                                                  ),
                                             ),
                                           ],
                                         ),
@@ -1399,11 +1404,11 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                                       : 'Block numbers on my Blocklist',
                                   subtitle: blockedPrefixCount > 0
                                       ? (isTl
-                                          ? '${_blocklist.length} naka-save · $blockedPrefixCount wildcard prefix'
-                                          : '${_blocklist.length} saved rules · $blockedPrefixCount wildcard ${blockedPrefixCount == 1 ? 'prefix' : 'prefixes'}')
+                                            ? '${_blocklist.length} naka-save · $blockedPrefixCount wildcard prefix'
+                                            : '${_blocklist.length} saved rules · $blockedPrefixCount wildcard ${blockedPrefixCount == 1 ? 'prefix' : 'prefixes'}')
                                       : (isTl
-                                          ? '${_blocklist.length} naka-save na numero'
-                                          : '${_blocklist.length} saved blocked ${_blocklist.length == 1 ? 'number' : 'numbers'}'),
+                                            ? '${_blocklist.length} naka-save na numero'
+                                            : '${_blocklist.length} saved blocked ${_blocklist.length == 1 ? 'number' : 'numbers'}'),
                                   value: _blockSettings.blockBlocklist,
                                   onChanged: (v) => _updateBlockSettings(
                                     _blockSettings.copyWith(blockBlocklist: v),
@@ -1536,7 +1541,11 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                             ),
                             if (_lookupResult != null) ...[
                               const SizedBox(height: 10),
-                              _buildLookupResultCard(_lookupResult!, palette, isTl),
+                              _buildLookupResultCard(
+                                _lookupResult!,
+                                palette,
+                                isTl,
+                              ),
                             ],
                           ],
                         ),
@@ -1559,8 +1568,7 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                                   iconName: 'phone-off',
                                   label: isTl ? 'Log' : 'Recent Calls',
                                   count: _logs.length,
-                                  selected:
-                                      _activeTab == _CallBlockTab.recent,
+                                  selected: _activeTab == _CallBlockTab.recent,
                                   hapticsEnabled: haptics,
                                   onTap: () => setState(
                                     () => _activeTab = _CallBlockTab.recent,
@@ -1572,8 +1580,8 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                                   label: 'Blocklist',
                                   count: _blocklist.length,
                                   alert: _blocklist.isNotEmpty,
-                                  selected: _activeTab ==
-                                      _CallBlockTab.blocklist,
+                                  selected:
+                                      _activeTab == _CallBlockTab.blocklist,
                                   hapticsEnabled: haptics,
                                   onTap: () => setState(
                                     () => _activeTab = _CallBlockTab.blocklist,
@@ -1584,8 +1592,8 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                                   iconName: 'shield-check',
                                   label: isTl ? 'Approved' : 'Approved',
                                   count: _approved.length,
-                                  selected: _activeTab ==
-                                      _CallBlockTab.approved,
+                                  selected:
+                                      _activeTab == _CallBlockTab.approved,
                                   hapticsEnabled: haptics,
                                   onTap: () => setState(
                                     () => _activeTab = _CallBlockTab.approved,
@@ -1622,11 +1630,7 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                     side: BorderSide(color: palette.lineStrong, width: 1),
                   ),
                   onPressed: _openSmartDialerSheet,
-                  child: PixelIcon(
-                    'phone-call',
-                    size: 20,
-                    color: palette.ink,
-                  ),
+                  child: PixelIcon('phone-call', size: 20, color: palette.ink),
                 ),
                 const SizedBox(width: 10),
                 FloatingActionButton.extended(
@@ -1666,20 +1670,20 @@ class _CallBlockScreenState extends State<CallBlockScreen>
   ) {
     final (Color accent, Color tint, Color border) = switch (res.status) {
       'blocked' || 'danger' => (
-          palette.riskHigh,
-          palette.riskHighTint,
-          palette.riskHighBorder,
-        ),
+        palette.riskHigh,
+        palette.riskHighTint,
+        palette.riskHighBorder,
+      ),
       'approved' || 'official' => (
-          palette.riskLow,
-          palette.riskLowTint,
-          palette.riskLowBorder,
-        ),
+        palette.riskLow,
+        palette.riskLowTint,
+        palette.riskLowBorder,
+      ),
       'caution' => (
-          palette.riskMedium,
-          palette.riskMediumTint,
-          palette.riskMediumBorder,
-        ),
+        palette.riskMedium,
+        palette.riskMediumTint,
+        palette.riskMediumBorder,
+      ),
       _ => (palette.ink, palette.tint, palette.line),
     };
 
@@ -1840,10 +1844,8 @@ class _CallBlockScreenState extends State<CallBlockScreen>
       return (iconName: 'phone-off', tone: GuardiaTone.danger);
     }
     return switch (entry.callType) {
-      'missed' || 'rejected' => (
-          iconName: 'phone-missed',
-          tone: GuardiaTone.warning,
-        ),
+      'missed' ||
+      'rejected' => (iconName: 'phone-missed', tone: GuardiaTone.warning),
       'outgoing' => (iconName: 'phone-outgoing', tone: GuardiaTone.neutral),
       _ => (iconName: 'phone-incoming', tone: GuardiaTone.success),
     };
@@ -1854,17 +1856,18 @@ class _CallBlockScreenState extends State<CallBlockScreen>
       _RecentCallFilter.all => _logs,
       _RecentCallFilter.blocked =>
         _logs.where((e) => e.wasBlocked || e.callType == 'blocked').toList(),
-      _RecentCallFilter.missed => _logs
-          .where((e) =>
-              !e.wasBlocked &&
-              (e.callType == 'missed' || e.callType == 'rejected'))
-          .toList(),
-      _RecentCallFilter.incoming => _logs
-          .where((e) => !e.wasBlocked && e.callType == 'incoming')
-          .toList(),
-      _RecentCallFilter.outgoing => _logs
-          .where((e) => !e.wasBlocked && e.callType == 'outgoing')
-          .toList(),
+      _RecentCallFilter.missed =>
+        _logs
+            .where(
+              (e) =>
+                  !e.wasBlocked &&
+                  (e.callType == 'missed' || e.callType == 'rejected'),
+            )
+            .toList(),
+      _RecentCallFilter.incoming =>
+        _logs.where((e) => !e.wasBlocked && e.callType == 'incoming').toList(),
+      _RecentCallFilter.outgoing =>
+        _logs.where((e) => !e.wasBlocked && e.callType == 'outgoing').toList(),
     };
   }
 
@@ -1883,10 +1886,7 @@ class _CallBlockScreenState extends State<CallBlockScreen>
           borderRadius: AppRadius.borderPill,
           child: Container(
             alignment: isLargeText ? Alignment.center : null,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 11,
-              vertical: 7,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
             decoration: BoxDecoration(
               color: palette.ctaFill,
               borderRadius: AppRadius.borderPill,
@@ -1984,11 +1984,11 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                     Text(
                       _callLogStatus.hasPermission
                           ? (isTl
-                              ? 'Wala pang tawag sa history'
-                              : 'No calls in history yet')
+                                ? 'Wala pang tawag sa history'
+                                : 'No calls in history yet')
                           : (isTl
-                              ? 'Wala pang na-block na tawag'
-                              : 'No blocked calls yet'),
+                                ? 'Wala pang na-block na tawag'
+                                : 'No blocked calls yet'),
                       style: AppTypography.label.copyWith(
                         fontSize: 15,
                         color: palette.ink,
@@ -1998,11 +1998,11 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                     Text(
                       _callLogStatus.hasPermission
                           ? (isTl
-                              ? 'Lalabas dito ang lahat ng iyong incoming, outgoing, missed, at blocked calls.'
-                              : 'All incoming, outgoing, missed, and blocked calls on this device appear here.')
+                                ? 'Lalabas dito ang lahat ng iyong incoming, outgoing, missed, at blocked calls.'
+                                : 'All incoming, outgoing, missed, and blocked calls on this device appear here.')
                           : (isTl
-                              ? 'Lalabas dito ang mga tawag na sinasala ng Guardia CallBlock.'
-                              : 'Calls blocked by your Blocklist or Smart Block rules appear here privately.'),
+                                ? 'Lalabas dito ang mga tawag na sinasala ng Guardia CallBlock.'
+                                : 'Calls blocked by your Blocklist or Smart Block rules appear here privately.'),
                       textAlign: TextAlign.center,
                       style: AppTypography.meta.copyWith(
                         color: palette.muted,
@@ -2055,10 +2055,12 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                       iconName: 'phone-missed',
                       label: 'Missed',
                       count: _logs
-                          .where((e) =>
-                              !e.wasBlocked &&
-                              (e.callType == 'missed' ||
-                                  e.callType == 'rejected'))
+                          .where(
+                            (e) =>
+                                !e.wasBlocked &&
+                                (e.callType == 'missed' ||
+                                    e.callType == 'rejected'),
+                          )
                           .length,
                       selected: _recentFilter == _RecentCallFilter.missed,
                       hapticsEnabled: haptics,
@@ -2072,7 +2074,8 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                       label: isTl ? 'Papasok' : 'Incoming',
                       count: _logs
                           .where(
-                              (e) => !e.wasBlocked && e.callType == 'incoming')
+                            (e) => !e.wasBlocked && e.callType == 'incoming',
+                          )
                           .length,
                       selected: _recentFilter == _RecentCallFilter.incoming,
                       hapticsEnabled: haptics,
@@ -2086,7 +2089,8 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                       label: isTl ? 'Papalabas' : 'Outgoing',
                       count: _logs
                           .where(
-                              (e) => !e.wasBlocked && e.callType == 'outgoing')
+                            (e) => !e.wasBlocked && e.callType == 'outgoing',
+                          )
                           .length,
                       selected: _recentFilter == _RecentCallFilter.outgoing,
                       hapticsEnabled: haptics,
@@ -2105,11 +2109,11 @@ class _CallBlockScreenState extends State<CallBlockScreen>
                   child: Text(
                     hasMixedTypes
                         ? (isTl
-                            ? '${visibleLogs.length} tawag sa call history (lokal)'
-                            : '${visibleLogs.length} ${visibleLogs.length == 1 ? 'call' : 'calls'} in history (local)')
+                              ? '${visibleLogs.length} tawag sa call history (lokal)'
+                              : '${visibleLogs.length} ${visibleLogs.length == 1 ? 'call' : 'calls'} in history (local)')
                         : (isTl
-                            ? '${_logs.length} na-block na tawag (lokal)'
-                            : '${_logs.length} blocked ${_logs.length == 1 ? 'call' : 'calls'} logged locally'),
+                              ? '${_logs.length} na-block na tawag (lokal)'
+                              : '${_logs.length} blocked ${_logs.length == 1 ? 'call' : 'calls'} logged locally'),
                     style: AppTypography.meta.copyWith(
                       fontSize: 12,
                       color: palette.muted,
@@ -2144,8 +2148,10 @@ class _CallBlockScreenState extends State<CallBlockScreen>
             const SizedBox(height: 6),
             if (visibleLogs.isEmpty)
               SurfaceCard(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 22,
+                  horizontal: 16,
+                ),
                 child: Text(
                   isTl
                       ? 'Walang tawag sa napiling filter.'
@@ -2282,8 +2288,12 @@ class _CallBlockScreenState extends State<CallBlockScreen>
             const SizedBox(height: 10),
             Text(
               isBlock
-                  ? (isTl ? 'Walang laman ang Blocklist' : 'Your Blocklist is empty')
-                  : (isTl ? 'Walang laman ang Approved List' : 'No approved numbers yet'),
+                  ? (isTl
+                        ? 'Walang laman ang Blocklist'
+                        : 'Your Blocklist is empty')
+                  : (isTl
+                        ? 'Walang laman ang Approved List'
+                        : 'No approved numbers yet'),
               style: AppTypography.label.copyWith(
                 fontSize: 15,
                 color: palette.ink,
@@ -2293,11 +2303,11 @@ class _CallBlockScreenState extends State<CallBlockScreen>
             Text(
               isBlock
                   ? (isTl
-                      ? 'Magdagdag ng scammer number o wildcard prefix (hal. 0917555* o +855*) para awtomatikong tahimikin.'
-                      : 'Add scammer numbers or wildcard prefixes (e.g. 0917555* or +855*) to silence them automatically.')
+                        ? 'Magdagdag ng scammer number o wildcard prefix (hal. 0917555* o +855*) para awtomatikong tahimikin.'
+                        : 'Add scammer numbers or wildcard prefixes (e.g. 0917555* or +855*) to silence them automatically.')
                   : (isTl
-                      ? 'Magdagdag ng pamilya o pinagkakatiwalaang number na laging makakatawag.'
-                      : 'Add family or trusted contacts that should never be blocked.'),
+                        ? 'Magdagdag ng pamilya o pinagkakatiwalaang number na laging makakatawag.'
+                        : 'Add family or trusted contacts that should never be blocked.'),
               textAlign: TextAlign.center,
               style: AppTypography.meta.copyWith(
                 color: palette.muted,
@@ -2412,7 +2422,8 @@ class _AddCallRuleSheetState extends State<_AddCallRuleSheet> {
   void initState() {
     super.initState();
     final prefill = widget.prefillNumber?.trim() ?? '';
-    _isPrefix = widget.toBlocklist &&
+    _isPrefix =
+        widget.toBlocklist &&
         (widget.initialPrefixMode || prefill.endsWith('*'));
     _numCtrl = TextEditingController(text: prefill);
     _noteCtrl = TextEditingController();
@@ -2506,8 +2517,8 @@ class _AddCallRuleSheetState extends State<_AddCallRuleSheet> {
                 toBlocklist
                     ? (isTl ? 'Idagdag sa Blocklist' : 'Add to Blocklist')
                     : (isTl
-                        ? 'Idagdag sa Approved List'
-                        : 'Add to Approved List'),
+                          ? 'Idagdag sa Approved List'
+                          : 'Add to Approved List'),
                 style: AppTypography.title.copyWith(
                   fontSize: 18,
                   color: palette.ink,
@@ -2523,8 +2534,8 @@ class _AddCallRuleSheetState extends State<_AddCallRuleSheet> {
                 decoration: InputDecoration(
                   labelText: _isPrefix
                       ? (isTl
-                          ? 'Prefix na iba-block (hal. 0917555* o +855*)'
-                          : 'Number prefix (e.g. 0917555* or +855*)')
+                            ? 'Prefix na iba-block (hal. 0917555* o +855*)'
+                            : 'Number prefix (e.g. 0917555* or +855*)')
                       : (isTl ? 'Numero ng telepono' : 'Phone number'),
                   hintText: _isPrefix
                       ? '0917555* or +855*'
@@ -2532,9 +2543,7 @@ class _AddCallRuleSheetState extends State<_AddCallRuleSheet> {
                   errorText: _validationError,
                   filled: true,
                   fillColor: palette.canvas,
-                  border: OutlineInputBorder(
-                    borderRadius: AppRadius.borderMd,
-                  ),
+                  border: OutlineInputBorder(borderRadius: AppRadius.borderMd),
                 ),
               ),
               if (toBlocklist) ...[
@@ -2570,9 +2579,7 @@ class _AddCallRuleSheetState extends State<_AddCallRuleSheet> {
                       : 'e.g. Mom / Courier',
                   filled: true,
                   fillColor: palette.canvas,
-                  border: OutlineInputBorder(
-                    borderRadius: AppRadius.borderMd,
-                  ),
+                  border: OutlineInputBorder(borderRadius: AppRadius.borderMd),
                 ),
               ),
               const SizedBox(height: 12),
@@ -2592,8 +2599,8 @@ class _AddCallRuleSheetState extends State<_AddCallRuleSheet> {
               PrimaryButton(
                 label: toBlocklist
                     ? (_isPrefix
-                        ? (isTl ? 'I-block ang Prefix' : 'Block Prefix')
-                        : (isTl ? 'I-block ang Numero' : 'Block Number'))
+                          ? (isTl ? 'I-block ang Prefix' : 'Block Prefix')
+                          : (isTl ? 'I-block ang Numero' : 'Block Number'))
                     : (isTl ? 'I-save sa Approved' : 'Save as Approved'),
                 backgroundColor: toBlocklist ? palette.riskHigh : null,
                 foregroundColor: toBlocklist ? Colors.white : null,
@@ -2601,8 +2608,7 @@ class _AddCallRuleSheetState extends State<_AddCallRuleSheet> {
                 onPressed: () {
                   final raw = _numCtrl.text.trim();
                   if (raw.isEmpty) return;
-                  final digitsOnly =
-                      raw.replaceAll(RegExp(r'[^0-9]'), '');
+                  final digitsOnly = raw.replaceAll(RegExp(r'[^0-9]'), '');
                   final effectivePrefix =
                       toBlocklist && (_isPrefix || raw.endsWith('*'));
                   if (effectivePrefix && digitsOnly.length < 2) {

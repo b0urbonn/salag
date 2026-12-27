@@ -20,6 +20,7 @@ import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 enum _BrainLibraryFilter { all, text, vision }
 
@@ -74,7 +75,7 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
 
   // Fallback internal download state when opened standalone from Settings
   final ValueNotifier<({String? modelId, double fraction})>
-      _ownedDownloadState = ValueNotifier((modelId: null, fraction: 0.0));
+  _ownedDownloadState = ValueNotifier((modelId: null, fraction: 0.0));
   ModelDownloadTask? _ownedDownloadTask;
 
   late GuardiaAiConfig _draft;
@@ -199,17 +200,13 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
     final canActivate = switch (mode) {
       AiEngineMode.offline => true,
       AiEngineMode.local => _downloaded.isNotEmpty,
-      AiEngineMode.cloud =>
-        _draft.hasGeminiKey && _draft.cloudConsentAccepted,
+      AiEngineMode.cloud => _draft.hasGeminiKey && _draft.cloudConsentAccepted,
     };
     if (canActivate && _draft.engineMode != mode) {
       if (mode == AiEngineMode.local &&
           !_downloaded.contains(_draft.activeModelId)) {
         _apply(
-          _draft.copyWith(
-            engineMode: mode,
-            activeModelId: _downloaded.first,
-          ),
+          _draft.copyWith(engineMode: mode, activeModelId: _downloaded.first),
         );
       } else {
         _apply(_draft.copyWith(engineMode: mode));
@@ -223,43 +220,42 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
     String subtitle,
     String badge,
     GuardiaTone badgeTone,
-  }) _engineMeta(AiEngineMode mode, bool isTl, bool isCloudReady) {
+  })
+  _engineMeta(AiEngineMode mode, bool isTl, bool isCloudReady) {
     return switch (mode) {
       AiEngineMode.offline => (
-          icon: 'wifi-off',
-          title: 'Offline Rules',
-          subtitle: isTl ? 'Laging handa · 0 KB' : 'Instant rules · Zero net',
-          badge: isTl ? '0 KB Net' : 'Zero Net',
-          badgeTone: GuardiaTone.success,
-        ),
+        icon: 'wifi-off',
+        title: 'Offline Rules',
+        subtitle: isTl ? 'Laging handa · 0 KB' : 'Instant rules · Zero net',
+        badge: isTl ? '0 KB Net' : 'Zero Net',
+        badgeTone: GuardiaTone.success,
+      ),
       AiEngineMode.local => (
-          icon: 'cpu',
-          title: 'On-Device AI',
-          subtitle: isTl ? 'Lokal sa phone mo' : 'Private local models',
-          badge: _downloaded.isEmpty
-              ? (isTl ? '0 naka-install' : '0 installed')
-              : '${_downloaded.length} ${isTl ? 'handa' : 'ready'}',
-          badgeTone: _downloaded.isNotEmpty
-              ? GuardiaTone.success
-              : GuardiaTone.neutral,
-        ),
+        icon: 'cpu',
+        title: 'On-Device AI',
+        subtitle: isTl ? 'Lokal sa phone mo' : 'Private local models',
+        badge: _downloaded.isEmpty
+            ? (isTl ? '0 naka-install' : '0 installed')
+            : '${_downloaded.length} ${isTl ? 'handa' : 'ready'}',
+        badgeTone: _downloaded.isNotEmpty
+            ? GuardiaTone.success
+            : GuardiaTone.neutral,
+      ),
       AiEngineMode.cloud => (
-          icon: 'cloud',
-          title: 'Cloud Gemini',
-          subtitle: isTl ? 'Live streaming · BYOK' : 'Live streaming · BYOK',
-          badge: isCloudReady
-              ? (isTl ? 'Handa' : 'Ready')
-              : (isTl ? 'I-setup' : 'Set Up'),
-          badgeTone:
-              isCloudReady ? GuardiaTone.success : GuardiaTone.warning,
-        ),
+        icon: 'cloud',
+        title: 'Cloud Gemini',
+        subtitle: isTl ? 'Live streaming · BYOK' : 'Live streaming · BYOK',
+        badge: isCloudReady
+            ? (isTl ? 'Handa' : 'Ready')
+            : (isTl ? 'I-setup' : 'Set Up'),
+        badgeTone: isCloudReady ? GuardiaTone.success : GuardiaTone.warning,
+      ),
     };
   }
 
   void _showEnginePicker(AppPalette palette, bool isTl) {
     if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
-    final isCloudReady =
-        _draft.hasGeminiKey && _draft.cloudConsentAccepted;
+    final isCloudReady = _draft.hasGeminiKey && _draft.cloudConsentAccepted;
     const modes = [
       AiEngineMode.offline,
       AiEngineMode.local,
@@ -321,10 +317,7 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
       if (!mounted) return;
       setState(() => _downloaded = List<String>.of(ids));
       _apply(
-        _draft.copyWith(
-          engineMode: AiEngineMode.local,
-          activeModelId: spec.id,
-        ),
+        _draft.copyWith(engineMode: AiEngineMode.local, activeModelId: spec.id),
       );
       _showToast('${spec.name} (${spec.modelFamily}) ready offline!');
     } catch (e) {
@@ -390,7 +383,8 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
     final specPath = await _modelManager.getModelPath(spec);
     if (!mounted) return;
     final wasLoadedModel =
-        spec.id == _loadedModelId || (loadedPath != null && loadedPath == specPath);
+        spec.id == _loadedModelId ||
+        (loadedPath != null && loadedPath == specPath);
     if (widget.onDeleteModel != null) {
       await widget.onDeleteModel!(spec);
     } else {
@@ -437,9 +431,7 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
             : _draft.engineMode,
       ),
     );
-    _showToast(
-      isTl ? 'Nabura ang Gemini API key.' : 'Gemini API key cleared.',
-    );
+    _showToast(isTl ? 'Nabura ang Gemini API key.' : 'Gemini API key cleared.');
   }
 
   Future<void> _confirmClearHfToken() async {
@@ -538,10 +530,7 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
       );
       if (!mounted) return;
       _apply(
-        _draft.copyWith(
-          engineMode: AiEngineMode.local,
-          activeModelId: spec.id,
-        ),
+        _draft.copyWith(engineMode: AiEngineMode.local, activeModelId: spec.id),
       );
       setState(() => _loadedModelId = spec.id);
       _showToast(
@@ -553,9 +542,7 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
       await _refreshHardwareAndBrains();
       if (mounted) {
         _showToast(
-          isTl
-              ? 'Hindi ma-load ang model: $e'
-              : 'Could not load model: $e',
+          isTl ? 'Hindi ma-load ang model: $e' : 'Could not load model: $e',
         );
       }
     } finally {
@@ -586,19 +573,18 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
 
   void _showToast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showGuardiaSnackBar(context, SnackBar(content: Text(message)));
   }
 
   String _activeEngineTitle(bool isTl) {
     return switch (_draft.engineMode) {
       AiEngineMode.offline => 'Offline Rules',
       AiEngineMode.cloud => 'Cloud Gemini',
-      AiEngineMode.local => _downloaded.contains(_draft.activeModelId)
-          ? (findLocalModelSpec(_draft.activeModelId)?.modelFamily ??
-              'On-Device')
-          : (isTl ? 'Walang Brain' : 'No Brain Yet'),
+      AiEngineMode.local =>
+        _downloaded.contains(_draft.activeModelId)
+            ? (findLocalModelSpec(_draft.activeModelId)?.modelFamily ??
+                  'On-Device')
+            : (isTl ? 'Walang Brain' : 'No Brain Yet'),
     };
   }
 
@@ -606,9 +592,10 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
     return switch (_draft.engineMode) {
       AiEngineMode.offline => isTl ? 'Walang Net' : 'Zero Net',
       AiEngineMode.local => isTl ? 'Lokal Lang' : 'Local Only',
-      AiEngineMode.cloud => _draft.hasGeminiKey && _draft.cloudConsentAccepted
-          ? 'BYOK Active'
-          : (isTl ? 'Kailangan ng Key' : 'Key Required'),
+      AiEngineMode.cloud =>
+        _draft.hasGeminiKey && _draft.cloudConsentAccepted
+            ? 'BYOK Active'
+            : (isTl ? 'Kailangan ng Key' : 'Key Required'),
     };
   }
 
@@ -631,15 +618,16 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
     final bool isLocalReady = _downloaded.contains(_draft.activeModelId);
     final bool activeEngineNeedsSetup =
         (_draft.engineMode == AiEngineMode.cloud && !isCloudReady) ||
-            (_draft.engineMode == AiEngineMode.local && !isLocalReady);
+        (_draft.engineMode == AiEngineMode.local && !isLocalReady);
 
     final overlayStyle = SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
       statusBarBrightness: Brightness.dark,
       systemNavigationBarColor: palette.canvas,
-      systemNavigationBarIconBrightness:
-          palette.isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarIconBrightness: palette.isDark
+          ? Brightness.light
+          : Brightness.dark,
     );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -813,7 +801,9 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               EditorialSectionHeader(
-                                title: isTl ? 'PUMILI NG ENGINE' : 'CHOOSE ENGINE',
+                                title: isTl
+                                    ? 'PUMILI NG ENGINE'
+                                    : 'CHOOSE ENGINE',
                                 leadingIcon: 'cpu-ai',
                                 padding: const EdgeInsets.only(
                                   left: 4,
@@ -861,9 +851,9 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                                                         TextOverflow.ellipsis,
                                                     style: AppTypography.label
                                                         .copyWith(
-                                                      fontSize: 14.5,
-                                                      color: palette.ink,
-                                                    ),
+                                                          fontSize: 14.5,
+                                                          color: palette.ink,
+                                                        ),
                                                   ),
                                                   const SizedBox(height: 2),
                                                   Text(
@@ -873,9 +863,9 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                                                         TextOverflow.ellipsis,
                                                     style: AppTypography.meta
                                                         .copyWith(
-                                                      fontSize: 12,
-                                                      color: palette.muted,
-                                                    ),
+                                                          fontSize: 12,
+                                                          color: palette.muted,
+                                                        ),
                                                   ),
                                                 ],
                                               ),
@@ -911,12 +901,20 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                           child: KeyedSubtree(
                             key: ValueKey(_selectedPanel),
                             child: switch (_selectedPanel) {
-                              AiEngineMode.offline =>
-                                _buildOfflinePanel(palette, isTl),
-                              AiEngineMode.local =>
-                                _buildOnDevicePanel(palette, isTl, haptics),
-                              AiEngineMode.cloud =>
-                                _buildCloudPanel(palette, isTl, haptics),
+                              AiEngineMode.offline => _buildOfflinePanel(
+                                palette,
+                                isTl,
+                              ),
+                              AiEngineMode.local => _buildOnDevicePanel(
+                                palette,
+                                isTl,
+                                haptics,
+                              ),
+                              AiEngineMode.cloud => _buildCloudPanel(
+                                palette,
+                                isTl,
+                                haptics,
+                              ),
                             },
                           ),
                         ),
@@ -966,7 +964,9 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
               Divider(height: 1, indent: 56, color: palette.line),
               _PipelineStatusRow(
                 iconName: 'scan-face',
-                title: isTl ? 'Face Deepfake Detector' : 'Face Deepfake Detector',
+                title: isTl
+                    ? 'Face Deepfake Detector'
+                    : 'Face Deepfake Detector',
                 subtitle: isTl
                     ? 'On-device LiteRT neural face check sa mga larawan at tawag'
                     : 'On-device LiteRT neural check for attached photos & calls',
@@ -1013,18 +1013,22 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
         .where((m) => _downloaded.contains(m.id))
         .toList(growable: false);
 
-    final filteredSpecs = kGuardiaLocalModels.where((spec) {
-      return switch (_brainFilter) {
-        _BrainLibraryFilter.all => true,
-        _BrainLibraryFilter.text => !spec.supportsVision,
-        _BrainLibraryFilter.vision => spec.supportsVision,
-      };
-    }).toList(growable: false);
+    final filteredSpecs = kGuardiaLocalModels
+        .where((spec) {
+          return switch (_brainFilter) {
+            _BrainLibraryFilter.all => true,
+            _BrainLibraryFilter.text => !spec.supportsVision,
+            _BrainLibraryFilter.vision => spec.supportsVision,
+          };
+        })
+        .toList(growable: false);
 
-    final totalInstalledBytes =
-        installedSpecs.fold<int>(0, (sum, m) => sum + m.sizeBytes);
-    final installedSizeGb =
-        (totalInstalledBytes / (1024 * 1024 * 1024)).toStringAsFixed(1);
+    final totalInstalledBytes = installedSpecs.fold<int>(
+      0,
+      (sum, m) => sum + m.sizeBytes,
+    );
+    final installedSizeGb = (totalInstalledBytes / (1024 * 1024 * 1024))
+        .toStringAsFixed(1);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1043,7 +1047,8 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
             child: Column(
               children: [
                 for (var i = 0; i < installedSpecs.length; i++) ...[
-                  if (i > 0) Divider(height: 1, indent: 16, color: palette.line),
+                  if (i > 0)
+                    Divider(height: 1, indent: 16, color: palette.line),
                   _buildInstalledBrainRow(installedSpecs[i], palette, isTl),
                 ],
               ],
@@ -1054,7 +1059,9 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
 
         // Model Library Header + Clean All / Text / Vision Filter
         EditorialSectionHeader(
-          title: isTl ? 'MODEL LIBRARY (LITERT-LM)' : 'MODEL LIBRARY (LITERT-LM)',
+          title: isTl
+              ? 'MODEL LIBRARY (LITERT-LM)'
+              : 'MODEL LIBRARY (LITERT-LM)',
           leadingIcon: 'download',
           padding: const EdgeInsets.only(left: 4, right: 4, bottom: 8),
         ),
@@ -1071,14 +1078,16 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
             GuardiaSegment(
               value: _BrainLibraryFilter.text,
               label: 'Text',
-              badgeCount:
-                  kGuardiaLocalModels.where((m) => !m.supportsVision).length,
+              badgeCount: kGuardiaLocalModels
+                  .where((m) => !m.supportsVision)
+                  .length,
             ),
             GuardiaSegment(
               value: _BrainLibraryFilter.vision,
               label: 'Vision',
-              badgeCount:
-                  kGuardiaLocalModels.where((m) => m.supportsVision).length,
+              badgeCount: kGuardiaLocalModels
+                  .where((m) => m.supportsVision)
+                  .length,
             ),
           ],
         ),
@@ -1130,11 +1139,11 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                             Text(
                               _draft.hasHfToken
                                   ? (isTl
-                                      ? 'Naka-save · Para sa Lighter (Gemma 3 1B)'
-                                      : 'Saved · Only needed for Lighter (Gemma 3 1B)')
+                                        ? 'Naka-save · Para sa Lighter (Gemma 3 1B)'
+                                        : 'Saved · Only needed for Lighter (Gemma 3 1B)')
                                   : (isTl
-                                      ? 'Opsyonal · Para lang sa Lighter (Gemma 3 1B)'
-                                      : 'Optional · Only needed for Lighter (Gemma 3 1B)'),
+                                        ? 'Opsyonal · Para lang sa Lighter (Gemma 3 1B)'
+                                        : 'Optional · Only needed for Lighter (Gemma 3 1B)'),
                               style: AppTypography.meta.copyWith(
                                 fontSize: 12,
                                 color: palette.muted,
@@ -1216,7 +1225,9 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                                 );
                                 FocusScope.of(context).unfocus();
                                 _showToast(
-                                  isTl ? 'Na-save ang HF token.' : 'HF token saved.',
+                                  isTl
+                                      ? 'Na-save ang HF token.'
+                                      : 'HF token saved.',
                                 );
                               },
                             ),
@@ -1253,7 +1264,8 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
     bool isTl,
   ) {
     final isActive =
-        _draft.engineMode == AiEngineMode.local && _draft.activeModelId == spec.id;
+        _draft.engineMode == AiEngineMode.local &&
+        _draft.activeModelId == spec.id;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final stackControls = textScale >= 1.5;
 
@@ -1264,10 +1276,7 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
           '${spec.name} · ${spec.modelFamily}',
           maxLines: stackControls ? 2 : 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTypography.label.copyWith(
-            fontSize: 14,
-            color: palette.ink,
-          ),
+          style: AppTypography.label.copyWith(fontSize: 14, color: palette.ink),
         ),
         Text(
           '${spec.sizeLabel} · ${spec.supportsVision ? (isTl ? 'Text at Vision' : 'Text & Vision') : (isTl ? 'Text lang' : 'Text only')}',
@@ -1295,11 +1304,11 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
             onPressed: _modelRamBusy
                 ? null
                 : () => _apply(
-                      _draft.copyWith(
-                        engineMode: AiEngineMode.local,
-                        activeModelId: spec.id,
-                      ),
+                    _draft.copyWith(
+                      engineMode: AiEngineMode.local,
+                      activeModelId: spec.id,
                     ),
+                  ),
           ),
         IconButton(
           tooltip: isTl ? 'Burahin' : 'Delete',
@@ -1326,17 +1335,16 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                       iconName: 'cpu',
                       size: 38,
                       iconSize: 18,
-                      tone: isActive ? GuardiaTone.success : GuardiaTone.neutral,
+                      tone: isActive
+                          ? GuardiaTone.success
+                          : GuardiaTone.neutral,
                     ),
                     const SizedBox(width: 12),
                     Expanded(child: infoColumn),
                   ],
                 ),
                 const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: controls,
-                ),
+                Align(alignment: Alignment.centerRight, child: controls),
               ],
             )
           : Row(
@@ -1363,7 +1371,8 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
   ) {
     final dl = _activeDownload.value;
     final isDownloaded = _downloaded.contains(spec.id);
-    final isActive = isDownloaded &&
+    final isActive =
+        isDownloaded &&
         _draft.engineMode == AiEngineMode.local &&
         _draft.activeModelId == spec.id;
     final isDownloading = dl.modelId == spec.id;
@@ -1372,11 +1381,11 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
     final bool hasRamWarning = compat.warning.isNotEmpty;
     final String ramPillText = hasRamWarning
         ? (isTl
-            ? 'Kailangan ${spec.minRamGb} GB+ RAM'
-            : 'Recommends ${spec.minRamGb} GB+ RAM')
+              ? 'Kailangan ${spec.minRamGb} GB+ RAM'
+              : 'Recommends ${spec.minRamGb} GB+ RAM')
         : (isTl
-            ? 'Kasya sa RAM (${spec.minRamGb} GB+)'
-            : 'Fits device (${spec.minRamGb} GB+ RAM)');
+              ? 'Kasya sa RAM (${spec.minRamGb} GB+)'
+              : 'Fits device (${spec.minRamGb} GB+ RAM)');
 
     return SurfaceCard(
       padding: const EdgeInsets.all(14),
@@ -1412,7 +1421,10 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 3.5,
+                ),
                 decoration: BoxDecoration(
                   color: palette.surfaceMuted,
                   borderRadius: AppRadius.borderPill,
@@ -1437,7 +1449,9 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
             children: [
               _StatusChip(
                 label: spec.supportsVision ? 'Text & Vision' : 'Text only',
-                tone: spec.supportsVision ? GuardiaTone.brand : GuardiaTone.neutral,
+                tone: spec.supportsVision
+                    ? GuardiaTone.brand
+                    : GuardiaTone.neutral,
               ),
               if (spec.recommended)
                 _StatusChip(
@@ -1499,7 +1513,9 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                   onPressed: _cancelDownload,
                   child: Text(
                     isTl ? 'Kanselahin' : 'Cancel',
-                    style: AppTypography.label.copyWith(color: palette.riskHigh),
+                    style: AppTypography.label.copyWith(
+                      color: palette.riskHigh,
+                    ),
                   ),
                 ),
               ],
@@ -1512,8 +1528,8 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                     label: _ramBusySpecId == spec.id
                         ? (isTl ? 'Pinoproseso...' : 'Working...')
                         : (_loadedModelId == spec.id
-                            ? (isTl ? 'I-unload sa RAM' : 'Unload from RAM')
-                            : (isTl ? 'I-load sa RAM' : 'Load to RAM')),
+                              ? (isTl ? 'I-unload sa RAM' : 'Unload from RAM')
+                              : (isTl ? 'I-load sa RAM' : 'Load to RAM')),
                     minHeight: 42,
                     isLoading: _ramBusySpecId == spec.id,
                     onPressed: _modelRamBusy
@@ -1528,7 +1544,9 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                   icon: PixelIcon(
                     'trash',
                     size: 18,
-                    color: _modelRamBusy ? palette.disabledInk : palette.riskHigh,
+                    color: _modelRamBusy
+                        ? palette.disabledInk
+                        : palette.riskHigh,
                   ),
                 ),
               ],
@@ -1606,8 +1624,10 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                     label: isReady
                         ? (isTl ? 'Handa ang Key' : 'Key Ready')
                         : (!_draft.hasGeminiKey
-                            ? (isTl ? 'Kailangan API Key' : 'API Key Needed')
-                            : (isTl ? 'Pahintulot Kailangan' : 'Consent Needed')),
+                              ? (isTl ? 'Kailangan API Key' : 'API Key Needed')
+                              : (isTl
+                                    ? 'Pahintulot Kailangan'
+                                    : 'Consent Needed')),
                     tone: isReady ? GuardiaTone.success : GuardiaTone.warning,
                   ),
                   const Spacer(),
@@ -1690,7 +1710,8 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                       onChanged: (v) => _apply(
                         _draft.copyWith(
                           cloudConsentAccepted: v,
-                          engineMode: (v &&
+                          engineMode:
+                              (v &&
                                   _draft.hasGeminiKey &&
                                   _selectedPanel == AiEngineMode.cloud)
                               ? AiEngineMode.cloud
@@ -1735,17 +1756,11 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                         onPressed: () => setState(
                           () => _obscureGeminiKey = !_obscureGeminiKey,
                         ),
-                        icon: PixelIcon(
-                          'eye',
-                          size: 17,
-                          color: palette.muted,
-                        ),
+                        icon: PixelIcon('eye', size: 17, color: palette.muted),
                       ),
                     ],
                   ),
-                  border: OutlineInputBorder(
-                    borderRadius: AppRadius.borderMd,
-                  ),
+                  border: OutlineInputBorder(borderRadius: AppRadius.borderMd),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1769,7 +1784,8 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                         _apply(
                           _draft.copyWith(
                             geminiApiKey: key,
-                            engineMode: (_draft.cloudConsentAccepted &&
+                            engineMode:
+                                (_draft.cloudConsentAccepted &&
                                     _selectedPanel == AiEngineMode.cloud)
                                 ? AiEngineMode.cloud
                                 : _draft.engineMode,
@@ -1911,9 +1927,7 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
               if (_loadedModelId != null) ...[
                 const SizedBox(height: 10),
                 SecondaryButton(
-                  label: isTl
-                      ? 'I-unload ang Model sa RAM'
-                      : 'Unload from RAM',
+                  label: isTl ? 'I-unload ang Model sa RAM' : 'Unload from RAM',
                   minHeight: 40,
                   onPressed: _modelRamBusy ? null : _unloadLocalModelFromRam,
                 ),
@@ -1926,11 +1940,7 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
   }
 
   /// Shared by On-Device and Cloud panels: response temperature presets + slider.
-  Widget _buildResponseStyleCard(
-    AppPalette palette,
-    bool isTl,
-    bool haptics,
-  ) {
+  Widget _buildResponseStyleCard(AppPalette palette, bool isTl, bool haptics) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1977,12 +1987,10 @@ class _GuardiaEngineScreenState extends State<GuardiaEngineScreen> {
                   ])
                     _PresetPill(
                       label: preset.$1,
-                      selected:
-                          (_draft.temperature - preset.$2).abs() < 0.06,
+                      selected: (_draft.temperature - preset.$2).abs() < 0.06,
                       hapticsEnabled: haptics,
-                      onTap: () => _apply(
-                        _draft.copyWith(temperature: preset.$2),
-                      ),
+                      onTap: () =>
+                          _apply(_draft.copyWith(temperature: preset.$2)),
                     ),
                 ],
               ),
@@ -2069,7 +2077,8 @@ class _EngineOptionTile extends StatelessWidget {
     String subtitle,
     String badge,
     GuardiaTone badgeTone,
-  }) meta;
+  })
+  meta;
   final bool selected;
   final VoidCallback onTap;
 

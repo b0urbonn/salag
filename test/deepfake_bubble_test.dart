@@ -16,8 +16,6 @@ class _FakeBubbleBridge extends AndroidBridge {
   bool overlayPermissionResult = true;
   int enableCalls = 0;
   int disableCalls = 0;
-  int hiddenCalls = 0;
-  bool hiddenValue = false;
   String? initialBubbleNav;
   int consumeInitialBubbleNavCalls = 0;
 
@@ -31,25 +29,12 @@ class _FakeBubbleBridge extends AndroidBridge {
       if (!overlayPermissionResult) return false;
       status = BubbleStatus(
         enabled: true,
-        hidden: false,
         hasOverlayPermission: true,
       );
       return true;
     }
     disableCalls++;
     status = const BubbleStatus(hasOverlayPermission: true);
-    return true;
-  }
-
-  @override
-  Future<bool> setBubbleHidden(bool hidden) async {
-    hiddenCalls++;
-    hiddenValue = hidden;
-    status = BubbleStatus(
-      enabled: status.enabled,
-      hidden: hidden,
-      hasOverlayPermission: status.hasOverlayPermission,
-    );
     return true;
   }
 
@@ -90,14 +75,12 @@ void main() {
       final bridge = _FakeBubbleBridge()
         ..status = const BubbleStatus(
           enabled: true,
-          hidden: false,
           hasOverlayPermission: true,
         );
       final controller = DeepfakeBubbleController(bridge: bridge);
       await controller.refresh();
       expect(controller.enabled, isTrue);
       expect(controller.isInteractive, isTrue);
-      expect(controller.hidden, isFalse);
       controller.dispose();
     });
 
@@ -105,7 +88,6 @@ void main() {
       final bridge = _FakeBubbleBridge()
         ..status = const BubbleStatus(
           enabled: true,
-          hidden: false,
           hasOverlayPermission: true,
         );
       final controller = DeepfakeBubbleController(bridge: bridge);
@@ -116,30 +98,11 @@ void main() {
       controller.collapse();
       expect(controller.expanded, isFalse);
 
-      // Hidden bubble cannot expand.
-      await controller.hide();
-      expect(controller.hidden, isTrue);
+      // Disabled bubble cannot expand.
+      await controller.disable();
       expect(controller.isInteractive, isFalse);
       controller.expand();
       expect(controller.expanded, isFalse);
-      controller.dispose();
-    });
-
-    test('hide/show round-trips through bridge', () async {
-      final bridge = _FakeBubbleBridge()
-        ..status = const BubbleStatus(
-          enabled: true,
-          hidden: false,
-          hasOverlayPermission: true,
-        );
-      final controller = DeepfakeBubbleController(bridge: bridge);
-      await controller.refresh();
-      await controller.hide();
-      expect(controller.hidden, isTrue);
-      expect(bridge.hiddenValue, isTrue);
-      await controller.showBubble();
-      expect(controller.hidden, isFalse);
-      expect(bridge.hiddenValue, isFalse);
       controller.dispose();
     });
 
@@ -163,7 +126,6 @@ void main() {
       final bridge = _FakeBubbleBridge()
         ..status = const BubbleStatus(
           enabled: true,
-          hidden: false,
           hasOverlayPermission: true,
         );
       final controller = DeepfakeBubbleController(bridge: bridge);
@@ -174,7 +136,6 @@ void main() {
       // Simulate Android revoking "Appear on top" while enabled.
       bridge.status = const BubbleStatus(
         enabled: true,
-        hidden: false,
         hasOverlayPermission: false,
       );
       await controller.refresh();
@@ -194,7 +155,6 @@ void main() {
     ) async {
       bridge.status = const BubbleStatus(
         enabled: true,
-        hidden: false,
         hasOverlayPermission: true,
       );
       final controller = DeepfakeBubbleController(bridge: bridge);
@@ -328,11 +288,10 @@ void main() {
       expect(find.textContaining('Appear on top'), findsOneWidget);
     });
 
-    testWidgets('enabled bubble row tap hides it', (tester) async {
+    testWidgets('enabled bubble row tap turns it off', (tester) async {
       final bridge = _FakeBubbleBridge()
         ..status = const BubbleStatus(
           enabled: true,
-          hidden: false,
           hasOverlayPermission: true,
         );
       await pumpSettings(tester, bridge);
@@ -342,10 +301,10 @@ void main() {
       await tester.tap(find.text('Floating Bubble (Deepfake)'));
       await tester.pumpAndSettle();
 
-      // Enabled path hides instead of showing disclosure.
+      // Enabled path disables instead of showing disclosure.
       expect(find.text('PRIVACY DISCLOSURE'), findsNothing);
-      expect(bridge.hiddenCalls, 1);
-      expect(bridge.hiddenValue, isTrue);
+      expect(bridge.disableCalls, 1);
+      expect(bridge.status.enabled, isFalse);
     });
 
     testWidgets('enabled bubble can be disabled from Settings Turn off pill',
@@ -353,7 +312,6 @@ void main() {
       final bridge = _FakeBubbleBridge()
         ..status = const BubbleStatus(
           enabled: true,
-          hidden: false,
           hasOverlayPermission: true,
         );
       await pumpSettings(tester, bridge);
@@ -366,7 +324,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(bridge.disableCalls, 1);
-      expect(bridge.hiddenCalls, 0);
       expect(bridge.status.enabled, isFalse);
       expect(find.text('Off'), findsWidgets);
       expect(find.text('Turn off'), findsNothing);
@@ -378,7 +335,6 @@ void main() {
       final bridge = _FakeBubbleBridge()
         ..status = const BubbleStatus(
           enabled: true,
-          hidden: false,
           hasOverlayPermission: false,
         )
         ..overlayPermissionResult = true;
@@ -391,7 +347,6 @@ void main() {
       await tester.tap(find.text('Floating Bubble (Deepfake)'));
       await tester.pumpAndSettle();
 
-      expect(bridge.hiddenCalls, 0);
       expect(bridge.enableCalls, 1);
       expect(find.text('On'), findsWidgets);
     });

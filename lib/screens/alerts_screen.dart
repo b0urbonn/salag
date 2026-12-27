@@ -48,27 +48,33 @@ class _AlertsScreenState extends State<AlertsScreen> {
   bool _isUnread(GuardiaAlertItem item) {
     if (!item.countsTowardUnread) return false;
     final ts = item.timestamp.millisecondsSinceEpoch;
-    return ts > widget.seenWatermarkMs && !widget.readAlertIds.contains(item.id);
+    return ts > widget.seenWatermarkMs &&
+        !widget.readAlertIds.contains(item.id);
   }
 
   List<GuardiaAlertItem> _filteredAlerts() {
     return switch (_filter) {
       _AlertFilter.all => widget.alerts,
-      _AlertFilter.sms => widget.alerts
-          .where((a) => a.source == AlertSourceType.sms)
-          .toList(growable: false),
-      _AlertFilter.calls => widget.alerts
-          .where((a) => a.source == AlertSourceType.callBlock)
-          .toList(growable: false),
-      _AlertFilter.deepfake => widget.alerts
-          .where((a) => a.source == AlertSourceType.deepfake)
-          .toList(growable: false),
-      _AlertFilter.web => widget.alerts
-          .where((a) => a.source == AlertSourceType.webGuard)
-          .toList(growable: false),
-      _AlertFilter.scans => widget.alerts
-          .where((a) => a.source == AlertSourceType.scan)
-          .toList(growable: false),
+      _AlertFilter.sms =>
+        widget.alerts
+            .where((a) => a.source == AlertSourceType.sms)
+            .toList(growable: false),
+      _AlertFilter.calls =>
+        widget.alerts
+            .where((a) => a.source == AlertSourceType.callBlock)
+            .toList(growable: false),
+      _AlertFilter.deepfake =>
+        widget.alerts
+            .where((a) => a.source == AlertSourceType.deepfake)
+            .toList(growable: false),
+      _AlertFilter.web =>
+        widget.alerts
+            .where((a) => a.source == AlertSourceType.webGuard)
+            .toList(growable: false),
+      _AlertFilter.scans =>
+        widget.alerts
+            .where((a) => a.source == AlertSourceType.scan)
+            .toList(growable: false),
     };
   }
 
@@ -92,30 +98,30 @@ class _AlertsScreenState extends State<AlertsScreen> {
     };
     return switch (item.source) {
       AlertSourceType.sms => (
-          iconName: 'message-square',
-          tone: tone,
-          sourceTag: 'SMS',
-        ),
+        iconName: 'message-square',
+        tone: tone,
+        sourceTag: 'SMS',
+      ),
       AlertSourceType.callBlock => (
-          iconName: 'phone-off',
-          tone: tone,
-          sourceTag: isTl ? 'Tawag' : 'Call',
-        ),
+        iconName: 'phone-off',
+        tone: tone,
+        sourceTag: isTl ? 'Tawag' : 'Call',
+      ),
       AlertSourceType.deepfake => (
-          iconName: 'video',
-          tone: tone,
-          sourceTag: 'Deepfake',
-        ),
+        iconName: 'video',
+        tone: tone,
+        sourceTag: 'Deepfake',
+      ),
       AlertSourceType.webGuard => (
-          iconName: 'globe',
-          tone: tone,
-          sourceTag: 'Web Guard',
-        ),
+        iconName: 'globe',
+        tone: tone,
+        sourceTag: 'Web Guard',
+      ),
       AlertSourceType.scan => (
-          iconName: 'shield-alert',
-          tone: tone,
-          sourceTag: isTl ? 'Suri' : 'Scan',
-        ),
+        iconName: 'shield-alert',
+        tone: tone,
+        sourceTag: isTl ? 'Suri' : 'Scan',
+      ),
     };
   }
 
@@ -137,11 +143,11 @@ class _AlertsScreenState extends State<AlertsScreen> {
 
     final subtitleText = unreadCount > 0
         ? (isTl
-            ? '$unreadCount hindi pa nababasa · ${allAlerts.length} lahat'
-            : '$unreadCount unread · ${allAlerts.length} total')
+              ? '$unreadCount hindi pa nababasa · ${allAlerts.length} lahat'
+              : '$unreadCount unread · ${allAlerts.length} total')
         : (isTl
-            ? '${allAlerts.length} lokal na alerto sa device'
-            : '${allAlerts.length} local alerts on device');
+              ? '${allAlerts.length} lokal na alerto sa device'
+              : '${allAlerts.length} local alerts on device');
 
     Widget listContent;
     if (visible.isEmpty) {
@@ -151,7 +157,9 @@ class _AlertsScreenState extends State<AlertsScreen> {
           iconName: 'bell',
           title: _filter == _AlertFilter.all
               ? strings.noAlertsTitle
-              : (isTl ? 'Walang alerto sa kategoryang ito' : 'No alerts in this category'),
+              : (isTl
+                    ? 'Walang alerto sa kategoryang ito'
+                    : 'No alerts in this category'),
           description: strings.noAlertsBody,
           tone: GuardiaTone.success,
         ),
@@ -264,10 +272,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
             },
             borderRadius: AppRadius.borderPill,
             child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 11,
-                vertical: 7,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
               decoration: BoxDecoration(
                 color: palette.tint,
                 borderRadius: AppRadius.borderPill,
@@ -444,7 +449,9 @@ class _AlertsScreenState extends State<AlertsScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.label.copyWith(
                             fontSize: 14,
-                            fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
+                            fontWeight: unread
+                                ? FontWeight.w700
+                                : FontWeight.w600,
                             color: palette.ink,
                           ),
                         ),
@@ -522,11 +529,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
             const SizedBox(width: 6),
             Padding(
               padding: const EdgeInsets.only(top: 10),
-              child: PixelIcon(
-                'chevron-right',
-                size: 15,
-                color: palette.muted,
-              ),
+              child: PixelIcon('chevron-right', size: 15, color: palette.muted),
             ),
           ],
         ),

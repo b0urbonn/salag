@@ -82,45 +82,44 @@ class _ProPaywallScreenState extends State<ProPaywallScreen> {
   List<({String icon, String title, String subtitle})> _features(
     bool tl, {
     required bool isDirectEdition,
-  }) =>
-      [
-        (
-          icon: 'scan-face',
-          title: 'Deepfake Call Guard',
-          subtitle: tl
-              ? 'Unlimited live video-call deepfake scan at photo scan (10 libre bawat araw)'
-              : 'Unlimited live video-call deepfake detection + photo scans (10 free/day)',
-        ),
-        (
-          icon: 'cpu-ai',
-          title: 'On-Device AI Brains',
-          subtitle: tl
-              ? 'I-download ang local LLM (Qwen / Gemma) — 100% offline at pribado'
-              : 'Download local LLM brains (Qwen / Gemma) — 100% offline & private',
-        ),
-        if (isDirectEdition)
-          (
-            icon: 'globe',
-            title: 'Web Guard Filterlists',
-            subtitle: tl
-                ? 'Online blocklists, custom URLs, at auto-refresh'
-                : 'Online blocklists, custom URLs & auto-refresh',
-          ),
-        (
-          icon: 'shield-search',
-          title: 'Adware Cleaner',
-          subtitle: tl
-              ? 'Scan at tanggalin ang OEM bloat at pop-up apps'
-              : 'Scan & remove OEM bloat and pop-up apps',
-        ),
-        (
-          icon: 'history',
-          title: 'Extended History',
-          subtitle: tl
-              ? '1,000 scans at 500 call records (libre: 150 at 100)'
-              : '1,000 scans & 500 call records kept (free: 150 & 100)',
-        ),
-      ];
+  }) => [
+    (
+      icon: 'scan-face',
+      title: 'Deepfake Call Guard',
+      subtitle: tl
+          ? 'Unlimited live video-call deepfake scan at photo scan (10 libre bawat araw)'
+          : 'Unlimited live video-call deepfake detection + photo scans (10 free/day)',
+    ),
+    (
+      icon: 'cpu-ai',
+      title: 'On-Device AI Brains',
+      subtitle: tl
+          ? 'I-download ang local LLM (Qwen / Gemma) — 100% offline at pribado'
+          : 'Download local LLM brains (Qwen / Gemma) — 100% offline & private',
+    ),
+    if (isDirectEdition)
+      (
+        icon: 'globe',
+        title: 'Web Guard Filterlists',
+        subtitle: tl
+            ? 'Online blocklists, custom URLs, at auto-refresh'
+            : 'Online blocklists, custom URLs & auto-refresh',
+      ),
+    (
+      icon: 'shield-search',
+      title: 'Adware Cleaner',
+      subtitle: tl
+          ? 'Scan at tanggalin ang OEM bloat at pop-up apps'
+          : 'Scan & remove OEM bloat and pop-up apps',
+    ),
+    (
+      icon: 'history',
+      title: 'Extended History',
+      subtitle: tl
+          ? '1,000 scans at 500 call records (libre: 150 at 100)'
+          : '1,000 scans & 500 call records kept (free: 150 & 100)',
+    ),
+  ];
 
   String _errorMessage(String errorCode, bool isTl) {
     if (errorCode == 'store_unavailable') {
@@ -128,7 +127,8 @@ class _ProPaywallScreenState extends State<ProPaywallScreen> {
           ? 'Hindi ma-connect sa Play Store. Kailangan ng Play Store account ang purchase.'
           : 'Could not reach the Play Store. A Play Store account is required to purchase.';
     }
-    if (errorCode == 'product_not_found' || errorCode == 'product_unavailable') {
+    if (errorCode == 'product_not_found' ||
+        errorCode == 'product_unavailable') {
       return isTl
           ? 'Hindi pa available ang Guardia Lifetime sa Play Store ngayon. Subukan ulit mamaya.'
           : 'Guardia Lifetime is temporarily unavailable on Google Play. Please try again shortly.';
@@ -149,7 +149,7 @@ class _ProPaywallScreenState extends State<ProPaywallScreen> {
     final isTl = widget.isTaglish;
     final pro = ProEntitlement.instance;
     final isDirect = widget.isDirectEditionOverride ?? pro.isDirectEdition;
-    final price = pro.priceLabel ?? '₱499';
+    final price = pro.priceLabel ?? '₱249';
     final features = _features(isTl, isDirectEdition: isDirect);
     final isBusy = pro.purchasing || pro.restoring;
 
@@ -207,12 +207,21 @@ class _ProPaywallScreenState extends State<ProPaywallScreen> {
                 color: palette.muted,
               ),
             ),
+            const SizedBox(height: 4),
+            Text(
+              isTl
+                  ? 'I-support mo ang Guardia sa pag-avail ng Lifetime.'
+                  : 'Show your support by availing Guardia Lifetime.',
+              textAlign: TextAlign.center,
+              style: AppTypography.meta.copyWith(
+                fontSize: 12.5,
+                color: palette.brand,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
             const SizedBox(height: 22),
             SurfaceCard(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 6,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               child: Column(
                 children: [
                   for (var i = 0; i < features.length; i++) ...[
@@ -313,8 +322,8 @@ class _ProPaywallScreenState extends State<ProPaywallScreen> {
               label: pro.purchasing
                   ? (isTl ? 'Pinoproseso...' : 'Processing...')
                   : (isTl
-                      ? 'I-unlock ang Lifetime — $price'
-                      : 'Unlock Lifetime — $price'),
+                        ? 'I-unlock ang Lifetime — $price'
+                        : 'Unlock Lifetime — $price'),
               leadingIcon: 'sparkles',
               minHeight: 52,
               onPressed: isBusy || pro.isPro ? null : pro.purchase,
@@ -326,9 +335,7 @@ class _ProPaywallScreenState extends State<ProPaywallScreen> {
                 child: Text(
                   pro.restoring
                       ? (isTl ? 'Sinusuri...' : 'Checking purchases...')
-                      : (isTl
-                          ? 'I-restore ang purchase'
-                          : 'Restore purchase'),
+                      : (isTl ? 'I-restore ang purchase' : 'Restore purchase'),
                   style: AppTypography.label.copyWith(
                     fontSize: 13,
                     color: palette.muted,

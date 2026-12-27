@@ -3,9 +3,6 @@ import 'package:flutter/foundation.dart';
 import '../platform/android_bridge.dart';
 import '../pro/pro_entitlement.dart';
 
-/// Visibility state of the native floating bubble overlay.
-enum BubbleVisibility { visible, hidden }
-
 /// What the user wants to happen when they tap "Start detection" on the
 /// expanded bubble toolbar.
 enum BubbleStartAction {
@@ -23,7 +20,7 @@ enum BubbleStartAction {
 ///
 /// The actual overlay window, drag/snap, and toolbar live in the native
 /// `GuardiaBubbleService`; this controller mirrors the persisted state
-/// (enabled / hidden / expanded), syncs it over the method channel, and owns
+/// (enabled / expanded), syncs it over the method channel, and owns
 /// the quota-gated "Start detection" decision so it can be unit-tested
 /// without a device.
 ///
@@ -41,7 +38,6 @@ class DeepfakeBubbleController extends ChangeNotifier {
   final ProEntitlement _pro;
 
   bool _enabled = false;
-  bool _hidden = false;
   bool _expanded = false;
   bool _hasOverlayPermission = false;
   bool _busy = false;
@@ -49,7 +45,6 @@ class DeepfakeBubbleController extends ChangeNotifier {
   bool _disposed = false;
 
   bool get enabled => _enabled;
-  bool get hidden => _hidden;
   bool get expanded => _expanded;
   bool get hasOverlayPermission => _hasOverlayPermission;
   bool get busy => _busy;
@@ -61,9 +56,9 @@ class DeepfakeBubbleController extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Bubble can only be interacted with when enabled, not hidden, and the
+  /// Bubble can only be interacted with when enabled and the
   /// overlay permission is still granted.
-  bool get isInteractive => _enabled && !_hidden && _hasOverlayPermission;
+  bool get isInteractive => _enabled && _hasOverlayPermission;
 
   /// Loads the native-persisted state. A revoked overlay permission marks the
   /// feature unavailable but never force-disables the stored preference —
@@ -72,7 +67,6 @@ class DeepfakeBubbleController extends ChangeNotifier {
     final status = await _bridge.getBubbleStatus();
     if (_disposed) return;
     _enabled = status.enabled;
-    _hidden = status.hidden;
     _hasOverlayPermission = status.hasOverlayPermission;
     if (!_hasOverlayPermission) {
       _expanded = false;
@@ -93,7 +87,6 @@ class DeepfakeBubbleController extends ChangeNotifier {
       if (_disposed) return false;
       if (ok) {
         _enabled = true;
-        _hidden = false;
         _expanded = false;
         _hasOverlayPermission = true;
       } else {
@@ -117,7 +110,6 @@ class DeepfakeBubbleController extends ChangeNotifier {
       await _bridge.setBubbleEnabled(false);
       if (_disposed) return;
       _enabled = false;
-      _hidden = false;
       _expanded = false;
     } finally {
       if (!_disposed) {
@@ -125,25 +117,6 @@ class DeepfakeBubbleController extends ChangeNotifier {
         notifyListeners();
       }
     }
-  }
-
-  /// Hides the bubble overlay but keeps the feature enabled — restorable
-  /// from Settings or the persistent notification's "Show bubble" action.
-  Future<void> hide() async {
-    if (_disposed || !isInteractive) return;
-    final ok = await _bridge.setBubbleHidden(true);
-    if (_disposed || !ok) return;
-    _hidden = true;
-    _expanded = false;
-    notifyListeners();
-  }
-
-  Future<void> showBubble() async {
-    if (_disposed || !_enabled || !_hasOverlayPermission) return;
-    final ok = await _bridge.setBubbleHidden(false);
-    if (_disposed || !ok) return;
-    _hidden = false;
-    notifyListeners();
   }
 
   /// Toolbar expand/collapse state machine. Expand requires an interactive

@@ -16,6 +16,7 @@ import '../widgets/pixel_icon.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// Guardia **Phone Adware & Auto-Install Cleaner** — minimal, scannable layout
 /// with all technical explanations tucked cleanly behind `i` info sheets.
@@ -82,9 +83,7 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
 
   void _showSnack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showGuardiaSnackBar(context, SnackBar(content: Text(message)));
   }
 
   Future<void> _openSettings(String target, {String? packageName}) async {
@@ -129,10 +128,12 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
       orElse: () => guides.first,
     );
 
-    final ghostApps =
-        _scan.detectedApps.where((a) => a.isGhostAdware).toList(growable: false);
-    final oemApps =
-        _scan.detectedApps.where((a) => !a.isGhostAdware).toList(growable: false);
+    final ghostApps = _scan.detectedApps
+        .where((a) => a.isGhostAdware)
+        .toList(growable: false);
+    final oemApps = _scan.detectedApps
+        .where((a) => !a.isGhostAdware)
+        .toList(growable: false);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
@@ -140,8 +141,9 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
         statusBarIconBrightness: Brightness.light,
         statusBarBrightness: Brightness.dark,
         systemNavigationBarColor: palette.surface,
-        systemNavigationBarIconBrightness:
-            palette.isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarIconBrightness: palette.isDark
+            ? Brightness.light
+            : Brightness.dark,
       ),
       child: Scaffold(
         backgroundColor: palette.canvas,
@@ -170,7 +172,8 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                             Tooltip(
                               message: strings.back,
                               child: SpringButton(
-                                onPressed: () => Navigator.of(context).maybePop(),
+                                onPressed: () =>
+                                    Navigator.of(context).maybePop(),
                                 haptic: _haptics,
                                 borderRadius: AppRadius.borderPill,
                                 semanticLabel: strings.back,
@@ -326,9 +329,11 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                                   borderColor: palette.riskHighBorder,
                                   child: Column(
                                     children: [
-                                      for (var i = 0;
-                                          i < ghostApps.length;
-                                          i++) ...[
+                                      for (
+                                        var i = 0;
+                                        i < ghostApps.length;
+                                        i++
+                                      ) ...[
                                         if (i > 0)
                                           Divider(
                                             height: 1,
@@ -398,66 +403,68 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                                                   : 'Scanning...',
                                               style: AppTypography.meta
                                                   .copyWith(
-                                                color: palette.muted,
-                                              ),
+                                                    color: palette.muted,
+                                                  ),
                                             ),
                                           ],
                                         ),
                                       )
                                     : oemApps.isEmpty
-                                        ? Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              vertical: 14,
+                                    ? Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 14,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const TintedIconBadge(
+                                              iconName: 'shield-check',
+                                              size: 32,
+                                              iconSize: 16,
+                                              radius: 9,
+                                              tone: GuardiaTone.success,
                                             ),
-                                            child: Row(
-                                              children: [
-                                                const TintedIconBadge(
-                                                  iconName: 'shield-check',
-                                                  size: 32,
-                                                  iconSize: 16,
-                                                  radius: 9,
-                                                  tone: GuardiaTone.success,
-                                                ),
-                                                const SizedBox(width: 10),
-                                                Expanded(
-                                                  child: Text(
-                                                    isTl
-                                                        ? 'Walang nakitang OEM auto-installer'
-                                                        : 'No known OEM auto-installers found',
-                                                    style: AppTypography.label
-                                                        .copyWith(
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                isTl
+                                                    ? 'Walang nakitang OEM auto-installer'
+                                                    : 'No known OEM auto-installers found',
+                                                style: AppTypography.label
+                                                    .copyWith(
                                                       fontSize: 13.5,
                                                       color: palette.ink,
                                                     ),
-                                                  ),
-                                                ),
-                                              ],
+                                              ),
                                             ),
-                                          )
-                                        : Column(
-                                            children: [
-                                              for (var i = 0;
-                                                  i < oemApps.length;
-                                                  i++) ...[
-                                                if (i > 0)
-                                                  Divider(
-                                                    height: 1,
-                                                    color: palette.line,
-                                                  ),
-                                                _DetectedAppRow(
-                                                  app: oemApps[i],
-                                                  isTaglish: isTl,
-                                                  hapticsEnabled: _haptics,
-                                                  onOpenAppInfo: () =>
-                                                      _openSettings(
+                                          ],
+                                        ),
+                                      )
+                                    : Column(
+                                        children: [
+                                          for (
+                                            var i = 0;
+                                            i < oemApps.length;
+                                            i++
+                                          ) ...[
+                                            if (i > 0)
+                                              Divider(
+                                                height: 1,
+                                                color: palette.line,
+                                              ),
+                                            _DetectedAppRow(
+                                              app: oemApps[i],
+                                              isTaglish: isTl,
+                                              hapticsEnabled: _haptics,
+                                              onOpenAppInfo: () =>
+                                                  _openSettings(
                                                     'app_info',
                                                     packageName:
                                                         oemApps[i].packageName,
                                                   ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
                               ),
                             ],
                           ),
@@ -554,9 +561,9 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                                                         : '3. Browser Notification Spam',
                                                     style: AppTypography.label
                                                         .copyWith(
-                                                      fontSize: 14,
-                                                      color: palette.ink,
-                                                    ),
+                                                          fontSize: 14,
+                                                          color: palette.ink,
+                                                        ),
                                                   ),
                                                 ),
                                                 GuardiaInfoIconButton(
@@ -586,25 +593,23 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                                                   SpringButton(
                                                     onPressed: () =>
                                                         _openSettings(
-                                                      'app_notifications',
-                                                      packageName:
-                                                          browser.packageName,
-                                                    ),
+                                                          'app_notifications',
+                                                          packageName: browser
+                                                              .packageName,
+                                                        ),
                                                     haptic: _haptics,
                                                     borderRadius:
                                                         AppRadius.borderPill,
                                                     child: Container(
                                                       padding:
-                                                          const EdgeInsets
-                                                              .symmetric(
-                                                        horizontal: 12,
-                                                        vertical: 7,
-                                                      ),
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 12,
+                                                            vertical: 7,
+                                                          ),
                                                       decoration: BoxDecoration(
                                                         color: palette.canvas,
-                                                        borderRadius:
-                                                            AppRadius
-                                                                .borderPill,
+                                                        borderRadius: AppRadius
+                                                            .borderPill,
                                                         border: Border.all(
                                                           color: palette.line,
                                                         ),
@@ -614,19 +619,20 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                                                         style: AppTypography
                                                             .label
                                                             .copyWith(
-                                                          fontSize: 12.5,
-                                                          color: palette.ink,
-                                                        ),
+                                                              fontSize: 12.5,
+                                                              color:
+                                                                  palette.ink,
+                                                            ),
                                                       ),
                                                     ),
                                                   ),
                                                 if (_scan
-                                                    .installedBrowsers.isEmpty)
+                                                    .installedBrowsers
+                                                    .isEmpty)
                                                   SecondaryButton(
                                                     label: 'Chrome',
                                                     minHeight: 38,
-                                                    onPressed: () =>
-                                                        _openSettings(
+                                                    onPressed: () => _openSettings(
                                                       'app_notifications',
                                                       packageName:
                                                           'com.android.chrome',
@@ -662,8 +668,9 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                                   children: [
                                     for (final g in guides) ...[
                                       Padding(
-                                        padding:
-                                            const EdgeInsets.only(right: 8),
+                                        padding: const EdgeInsets.only(
+                                          right: 8,
+                                        ),
                                         child: SpringButton(
                                           onPressed: () {
                                             if (_haptics) {
@@ -683,14 +690,16 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                                               vertical: 7,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: _selectedBrandFamily ==
+                                              color:
+                                                  _selectedBrandFamily ==
                                                       g.brandFamily
                                                   ? palette.ink
                                                   : palette.surface,
                                               borderRadius:
                                                   AppRadius.borderPill,
                                               border: Border.all(
-                                                color: _selectedBrandFamily ==
+                                                color:
+                                                    _selectedBrandFamily ==
                                                         g.brandFamily
                                                     ? palette.ink
                                                     : palette.line,
@@ -698,15 +707,16 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                                             ),
                                             child: Text(
                                               g.brandLabel,
-                                              style:
-                                                  AppTypography.label.copyWith(
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.w600,
-                                                color: _selectedBrandFamily ==
-                                                        g.brandFamily
-                                                    ? palette.ctaInk
-                                                    : palette.inkSoft,
-                                              ),
+                                              style: AppTypography.label
+                                                  .copyWith(
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color:
+                                                        _selectedBrandFamily ==
+                                                            g.brandFamily
+                                                        ? palette.ctaInk
+                                                        : palette.inkSoft,
+                                                  ),
                                             ),
                                           ),
                                         ),
@@ -725,19 +735,19 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
-                                    for (var i = 0;
-                                        i < activeGuide.steps.length;
-                                        i++) ...[
+                                    for (
+                                      var i = 0;
+                                      i < activeGuide.steps.length;
+                                      i++
+                                    ) ...[
                                       if (i > 0)
-                                        Divider(
-                                          height: 1,
-                                          color: palette.line,
-                                        ),
+                                        Divider(height: 1, color: palette.line),
                                       InkWell(
                                         onTap: () => showGuardiaInfoSheet(
                                           context: context,
-                                          title: activeGuide.steps[i]
-                                              .title(isTl),
+                                          title: activeGuide.steps[i].title(
+                                            isTl,
+                                          ),
                                           details: [
                                             activeGuide.steps[i].detail(isTl),
                                           ],
@@ -755,9 +765,9 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                                                   '${i + 1}. ${activeGuide.steps[i].title(isTl)}',
                                                   style: AppTypography.label
                                                       .copyWith(
-                                                    fontSize: 13.5,
-                                                    color: palette.ink,
-                                                  ),
+                                                        fontSize: 13.5,
+                                                        color: palette.ink,
+                                                      ),
                                                 ),
                                               ),
                                               const SizedBox(width: 8),
@@ -794,9 +804,9 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                                                   'ADB Debloat (No Root)',
                                                   style: AppTypography.meta
                                                       .copyWith(
-                                                    fontSize: 12.5,
-                                                    color: palette.muted,
-                                                  ),
+                                                        fontSize: 12.5,
+                                                        color: palette.muted,
+                                                      ),
                                                 ),
                                               ),
                                               PixelIcon(
@@ -822,10 +832,10 @@ class _PhoneAdwareGuardScreenState extends State<PhoneAdwareGuardScreen>
                                             activeGuide.adbCommands.join('\n'),
                                             style: AppTypography.monoSmall
                                                 .copyWith(
-                                              fontSize: 11.5,
-                                              height: 1.45,
-                                              color: palette.ink,
-                                            ),
+                                                  fontSize: 11.5,
+                                                  height: 1.45,
+                                                  color: palette.ink,
+                                                ),
                                           ),
                                         ),
                                         const SizedBox(height: 8),
@@ -884,10 +894,7 @@ class _ScanSummaryStrip extends StatelessWidget {
         label: isTaglish ? 'Hidden' : 'Hidden',
         value: scanning ? '…' : '$ghostCount',
       ),
-      (
-        label: 'Browsers',
-        value: scanning ? '…' : '$browserCount',
-      ),
+      (label: 'Browsers', value: scanning ? '…' : '$browserCount'),
     ];
 
     return Container(
@@ -1013,8 +1020,8 @@ class _DetectedAppRow extends StatelessWidget {
                   color: badgeTone == GuardiaTone.danger
                       ? palette.riskHighTint
                       : (badgeTone == GuardiaTone.warning
-                          ? palette.riskMediumTint
-                          : palette.tint),
+                            ? palette.riskMediumTint
+                            : palette.tint),
                   borderRadius: AppRadius.borderPill,
                 ),
                 child: Text(
@@ -1025,8 +1032,8 @@ class _DetectedAppRow extends StatelessWidget {
                     color: badgeTone == GuardiaTone.danger
                         ? palette.riskHigh
                         : (badgeTone == GuardiaTone.warning
-                            ? palette.riskMedium
-                            : palette.muted),
+                              ? palette.riskMedium
+                              : palette.muted),
                   ),
                 ),
               ),

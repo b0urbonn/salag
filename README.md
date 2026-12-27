@@ -5,7 +5,7 @@
 
 ![Guardia — Offline-First Android Scam Shield, Conversational AI, Web Guard, Phone Adware Cleaner, Default SMS, CallBlock & Deepfake Guard](docs/screenshots/guardia_showcase_banner.png)
 
-Open-source, offline-first Android security suite built in Flutter and Kotlin (**v1.5.0 / build 17**, `targetSdk 36`, `minSdk 24`): **Upgraded Web Guard Local DNS Engine (`VpnService`)**, **Phone Adware & Auto-Install Cleaner**, **Conversational AI & Scam Check Sidebar (Rules v2.1.0 + Per-Brain RAM Controls)**, **Protected Default SMS Shield (`ROLE_SMS`)**, **Offline CallBlock v2 (`ROLE_CALL_SCREENING`)**, **Alerts Hub**, **Redesigned Video Call Deepfake Guard & Opt-In Floating Deepfake & Quick-Scan Bubble**, and optional one-time **Guardia Lifetime** unlock. Designed with a Carbon Minimal Black & White visual system (`#F6F5F2` warm stone, `#121316` matte carbon, `#09090B` OLED dark) and Crimson Guard Dog mark (`#D91E2A`).
+Open-source, offline-first Android security suite built in Flutter and Kotlin (**v1.5.1 / build 18**, `targetSdk 36`, `minSdk 24`): **Upgraded Web Guard Local DNS Engine (`VpnService`)**, **Phone Adware & Auto-Install Cleaner**, **Conversational AI & Scam Check Sidebar (Rules v2.1.0 + Per-Brain RAM Controls)**, **Protected Default SMS Shield (`ROLE_SMS`)**, **Offline CallBlock v2 (`ROLE_CALL_SCREENING`)**, **Alerts Hub**, **Redesigned Video Call Deepfake Guard & Opt-In Floating Deepfake & Quick-Scan Bubble**, and optional one-time **Guardia Lifetime** unlock. Designed with a Carbon Minimal Black & White visual system (`#F6F5F2` warm stone, `#121316` matte carbon, `#09090B` OLED dark) and Crimson Guard Dog mark (`#D91E2A`).
 
 Core protection runs **100% locally on-device** with **zero Guardia servers, zero remote VPN servers, zero user accounts, zero ads, and zero telemetry**.
 
@@ -17,7 +17,7 @@ Core protection runs **100% locally on-device** with **zero Guardia servers, zer
 
 Guardia is **MIT-licensed open source** and monetized only through an optional one-time **Guardia Lifetime** in-app purchase on Google Play — the source code, offline engine, and Direct APK remain free to inspect, build, and fork.
 
-*(Guardia v1.5.0+17 preserves its legacy Android `applicationId` `ph.pixel6.hinto_muna` so existing Salag and v1.2–v1.4 installs upgrade seamlessly without uninstall conflicts.)*
+*(Guardia v1.5.1+18 preserves its legacy Android `applicationId` `ph.pixel6.hinto_muna` so existing Salag and v1.2–v1.4 installs upgrade seamlessly without uninstall conflicts.)*
 
 ## Dual-Flavor Editions (`play` vs `direct`) & Guardia Lifetime
 
@@ -44,7 +44,7 @@ Guardia (`play` flavor) is in **Closed Testing on Google Play (Philippines)**. G
 
 *(If the opt-in link says "app not available", join the Google Group first with the same Play Store Gmail, wait a few minutes, and retry. Philippines only.)*
 
-## Features (v1.5.0)
+## Features (v1.5.1)
 
 Built around a crisp 5-tab navigation bar: **`Home`** · **`Scam Check`** · **`Deepfake`** · **`SMS`** · **`Calls`**, plus 1-tap **Web Guard** and **Phone Adware Cleaner** shortcuts right on the Home screen.
 
@@ -78,7 +78,7 @@ Built around a crisp 5-tab navigation bar: **`Home`** · **`Scam Check`** · **`
     3. **Cloud Gemini (optional BYOK):** Bring your own Google Gemini API key (`x-goog-api-key` header only) gated behind an explicit privacy consent toggle.
 - **Protected Default SMS (`SMS` tab)**: Optional full Android Default SMS App (`ROLE_SMS`) with prominent in-app privacy disclosure and immediate cessation when revoked. Includes `<2 ms` offline `SMS_DELIVER` scam warnings (including `.apk` sideloading lures, gambling/scatter blasts, DGA burner domains, and **IMSI-catcher spoofed-thread warning guidance**), two-way texting, multi-select & Select All bulk Delete and Mark Read, safe 1-tap Copy OTP on verified-clean texts, unified `+63`/`09xx` threads, optional local contact name lookup, and unread/scam filters.
 - **Offline CallBlock v2 (`Calls` tab)**: Optional Android 10+ Call Screening (`ROLE_CALL_SCREENING`) powered by `GuardiaCallScreeningService`. Screens incoming calls locally in `<1 ms` with Blocklist, **Prefix/Wildcard blocking** (`0917555*`, `+855*`), Approved List (always overrides), **1-tap High-Risk Scam Country Codes** Smart Block toggle (`+855`, `+95`, `+856`, `+234`, `+881`/`+882`), Smart Block (unknown/hidden & international callers), offline PH caller lookup (Globe/TM, Smart/TNT, Sun, DITO, `02`/provincial landlines, verified PH hotlines & scam country warnings), and **1-tap Clear Blocked Log** — with **zero `READ_CALL_LOG` permission** and zero fake logs.
-- **Streamlined Settings (`SettingsScreen`)**: Unified single-tone theme canvas header displaying **`Offline-first · Rules 2.1.0 · v1.5.0`**, refreshed **`Guardia Lifetime`** card, reactive **`Configure Protection`** bottom sheet consolidating all shield toggles (Default SMS, Call Screening, **`Floating Bubble (Deepfake)`** with Hide/Show & Turn off controls, Web Guard, Adware Cleaner, and AI Engine), and a **`Get in touch`** sheet.
+- **Streamlined Settings (`SettingsScreen`)**: Unified single-tone theme canvas header displaying **`Offline-first · Rules 2.1.0 · v1.5.1`**, refreshed **`Guardia Lifetime`** card, reactive **`Configure Protection`** bottom sheet consolidating all shield toggles (Default SMS, Call Screening, **`Floating Bubble (Deepfake)`** with Turn off control, Web Guard, Adware Cleaner, and AI Engine), and a **`Get in touch`** sheet.
 - **Expanded Emergency Rescue Kit (10 PH Panic Scenarios)**: Calm step-by-step checklists covering 10 real emergencies — Clicked Link, Shared OTP, Sent Money, Installed APK, Gave Remote Access (AnyDesk/TeamViewer/Screen-Share), Shared Valid ID/Selfie/KYC, Facebook/Messenger Hacked, OLA Debt-Shaming / Sextortion, Received "Wrong Send" GCash/Bank Money (AFASA RA 12010), and Crypto Wallet Drained / Seed Phrase Compromised — paired with quick-dial verified PH hotlines (**CICC `1326`**, **NTC `1682`**, **PNP-ACG**, **NBI Cybercrime**, **GCash `2882`**, **Maya**) and copyable incident report templates.
 - **Expanded Learn Hub & Scam Spotter**: **20 PH Scam Playbooks** (with 1-tap sample scans), **7 Golden Rules**, **43 Verified Official PH Institutions**, and **34 realistic 2026 Real-vs-Scam Spotter drills** with a **Round Length Picker (`10 / 15 / All`)** and **Missed Questions Review**.
 - **Zero-PII Warning Cards & Senior Accessibility**: Locally rendered `1080×1350` PNG cards stripping raw message text, sender numbers, and contact names before sharing via scoped `FileProvider`. Includes Big-Text Mode (`Aa+`), 200% font scaling, English/Taglish switching, and 4 Carbon Minimal themes (Light, Warm, OLED Dark, High Contrast).
@@ -165,7 +165,7 @@ flutter build apk --release --flavor direct --target-platform android-arm64 --sp
 ## Architecture
 
 ```text
-salag/ (Guardia v1.5.0+17 — Dual-Flavor play + direct)
+salag/ (Guardia v1.5.1+18 — Dual-Flavor play + direct)
 ├── assets/
 │   ├── brand/                        # Crimson Guard Dog mark, squircle, Play 512 icon & adaptive vectors
 │   ├── icons/                        # Local SVG icon set

@@ -11,6 +11,7 @@ import '../widgets/pixel_icon.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// Tab 0: **Guardia Home** — Focused 3-zone Carbon Minimal protection hub.
 /// - Zone 1 (Top ~40% Matte Carbon canopy): Streak, Aa+, Settings, live shield
@@ -138,19 +139,16 @@ class _GuardiaHomeScreenState extends State<GuardiaHomeScreen>
     if (!mounted) return;
     final pasted = data?.text?.trim() ?? '';
     if (pasted.isEmpty) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 2),
-            content: Text(
-              isTl
-                  ? 'Walang naka-copy sa clipboard.'
-                  : 'Clipboard is empty.',
-            ),
+      showGuardiaSnackBar(
+        context,
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+          content: Text(
+            isTl ? 'Walang naka-copy sa clipboard.' : 'Clipboard is empty.',
           ),
-        );
+        ),
+      );
       return;
     }
     _scanController.value = TextEditingValue(
@@ -212,8 +210,8 @@ class _GuardiaHomeScreenState extends State<GuardiaHomeScreen>
                   title: 'Web Guard',
                   statusText: widget.webGuardActive
                       ? (widget.webGuardBlockedCount > 0
-                          ? '${widget.webGuardBlockedCount} blocked'
-                          : 'ON')
+                            ? '${widget.webGuardBlockedCount} blocked'
+                            : 'ON')
                       : 'OFF',
                   active: widget.webGuardActive,
                   onTap: () {
@@ -269,9 +267,7 @@ class _GuardiaHomeScreenState extends State<GuardiaHomeScreen>
     final isTl = strings.isTaglish;
     final haptics = widget.settings.hapticsEnabled;
 
-    final visibleFeed = widget.recentHistory
-        .take(3)
-        .toList(growable: false);
+    final visibleFeed = widget.recentHistory.take(3).toList(growable: false);
 
     final statusTitle = widget.callGuardAlert
         ? (isTl ? 'May deepfake alert' : 'Deepfake alert active')
@@ -281,36 +277,39 @@ class _GuardiaHomeScreenState extends State<GuardiaHomeScreen>
     final hour = DateTime.now().hour;
     final greetingBase = isTl
         ? (hour < 12
-            ? 'Magandang umaga'
-            : hour < 18
-                ? 'Magandang hapon'
-                : 'Magandang gabi')
+              ? 'Magandang umaga'
+              : hour < 18
+              ? 'Magandang hapon'
+              : 'Magandang gabi')
         : (hour < 12
-            ? 'Good morning'
-            : hour < 18
-                ? 'Good afternoon'
-                : 'Good evening');
-    final greeting = nick.isEmpty
-        ? '$greetingBase!'
-        : '$greetingBase, $nick!';
+              ? 'Good morning'
+              : hour < 18
+              ? 'Good afternoon'
+              : 'Good evening');
+    final greeting = nick.isEmpty ? '$greetingBase!' : '$greetingBase, $nick!';
 
-    final activeShieldCount = (widget.webGuardActive ? 1 : 0) +
+    final activeShieldCount =
+        (widget.webGuardActive ? 1 : 0) +
         (widget.callBlockActive ? 1 : 0) +
         (widget.smsShieldActive ? 1 : 0);
 
     final lastSpace = statusTitle.lastIndexOf(' ');
-    final statusPrefix =
-        lastSpace > 0 ? statusTitle.substring(0, lastSpace + 1) : '';
-    final statusWord =
-        lastSpace > 0 ? statusTitle.substring(lastSpace + 1) : statusTitle;
+    final statusPrefix = lastSpace > 0
+        ? statusTitle.substring(0, lastSpace + 1)
+        : '';
+    final statusWord = lastSpace > 0
+        ? statusTitle.substring(lastSpace + 1)
+        : statusTitle;
 
     final screenHeight = MediaQuery.sizeOf(context).height;
     final safeTop = MediaQuery.paddingOf(context).top;
     // Target ~40% viewport height for the Matte Carbon hero canopy with the
     // fixed 3-line composer nested cleanly inside (minHeight only -> zero 200% overflow).
     final canopyMinInnerHeight =
-        ((screenHeight * 0.40).clamp(320.0, 420.0) - safeTop - 32.0)
-            .clamp(240.0, 360.0);
+        ((screenHeight * 0.40).clamp(320.0, 420.0) - safeTop - 32.0).clamp(
+          240.0,
+          360.0,
+        );
 
     final useSingleColumnBento =
         MediaQuery.textScalerOf(context).scale(14.0) > 20.5;
@@ -321,13 +320,13 @@ class _GuardiaHomeScreenState extends State<GuardiaHomeScreen>
       title: 'Web Guard',
       subtitle: widget.webGuardActive
           ? (widget.webGuardBlockedCount > 0
-              ? (isTl
-                  ? '${widget.webGuardBlockedCount} na-block'
-                  : '${widget.webGuardBlockedCount} blocked')
-              : 'On-device DNS')
+                ? (isTl
+                      ? '${widget.webGuardBlockedCount} na-block'
+                      : '${widget.webGuardBlockedCount} blocked')
+                : 'On-device DNS')
           : (widget.webGuardIsDirectEdition
-              ? (isTl ? 'Ads at scams' : 'Ads & scams')
-              : (isTl ? 'Pop-ups at scams' : 'Pop-ups & scams')),
+                ? (isTl ? 'Ads at scams' : 'Ads & scams')
+                : (isTl ? 'Pop-ups at scams' : 'Pop-ups & scams')),
       statusLabel: widget.webGuardActive ? 'ON' : 'OFF',
       statusActive: widget.webGuardActive,
       hapticsEnabled: haptics,
@@ -365,7 +364,9 @@ class _GuardiaHomeScreenState extends State<GuardiaHomeScreen>
     );
 
     return SingleChildScrollView(
-      padding: EdgeInsets.only(bottom: FloatingPillNav.bottomClearance(context)),
+      padding: EdgeInsets.only(
+        bottom: FloatingPillNav.bottomClearance(context),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -474,25 +475,28 @@ class _GuardiaHomeScreenState extends State<GuardiaHomeScreen>
                                       fit: BoxFit.scaleDown,
                                       alignment: Alignment.centerLeft,
                                       child: AnimatedBuilder(
-                                        animation: Listenable.merge(
-                                          [_dotsController, _shimmerController],
-                                        ),
+                                        animation: Listenable.merge([
+                                          _dotsController,
+                                          _shimmerController,
+                                        ]),
                                         builder: (context, _) {
-                                          final reduceMotion = MediaQuery
-                                              .disableAnimationsOf(context);
+                                          final reduceMotion =
+                                              MediaQuery.disableAnimationsOf(
+                                                context,
+                                              );
                                           final dotCount = reduceMotion
                                               ? 3
                                               : (_dotsController.value * 3)
-                                                      .floor() +
-                                                  1;
+                                                        .floor() +
+                                                    1;
                                           final baseStyle = AppTypography.body
                                               .copyWith(
-                                            fontSize: 25,
-                                            fontWeight: FontWeight.w800,
-                                            height: 1.12,
-                                            letterSpacing: -0.45,
-                                            color: GuardiaHeroCanopy.ink,
-                                          );
+                                                fontSize: 25,
+                                                fontWeight: FontWeight.w800,
+                                                height: 1.12,
+                                                letterSpacing: -0.45,
+                                                color: GuardiaHeroCanopy.ink,
+                                              );
                                           final sweep = reduceMotion
                                               ? 0.5
                                               : _shimmerController.value;
@@ -701,9 +705,11 @@ class _GuardiaHomeScreenState extends State<GuardiaHomeScreen>
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
                                     children: [
-                                      for (var i = 0;
-                                          i < visibleFeed.length;
-                                          i++) ...[
+                                      for (
+                                        var i = 0;
+                                        i < visibleFeed.length;
+                                        i++
+                                      ) ...[
                                         if (i > 0)
                                           Divider(
                                             height: 1,
@@ -953,8 +959,9 @@ class _HomeBentoTile extends StatelessWidget {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color:
-                            statusActive ? palette.riskLowTint : palette.tint,
+                        color: statusActive
+                            ? palette.riskLowTint
+                            : palette.tint,
                         borderRadius: AppRadius.borderPill,
                       ),
                       child: Row(
@@ -1061,11 +1068,7 @@ class _CanopyNotificationButton extends StatelessWidget {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              const PixelIcon(
-                'bell',
-                size: 20,
-                color: GuardiaHeroCanopy.ink,
-              ),
+              const PixelIcon('bell', size: 20, color: GuardiaHeroCanopy.ink),
               if (unreadCount > 0)
                 Positioned(
                   top: -5,
@@ -1167,11 +1170,7 @@ class _StreakBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const PixelIcon(
-              'flame',
-              size: 30,
-              color: Color(0xFFF5B942),
-            ),
+            const PixelIcon('flame', size: 30, color: Color(0xFFF5B942)),
             const SizedBox(width: 6),
             Text(
               '$days',
@@ -1247,8 +1246,7 @@ class _StreakWeekView extends StatelessWidget {
                     _dayLabels[i],
                     style: AppTypography.meta.copyWith(
                       fontSize: 10.5,
-                      fontWeight:
-                          isToday ? FontWeight.w800 : FontWeight.w500,
+                      fontWeight: isToday ? FontWeight.w800 : FontWeight.w500,
                       color: isToday
                           ? Colors.white
                           : Colors.white.withValues(alpha: 0.55),
@@ -1491,8 +1489,9 @@ class _HomeScanBar extends StatelessWidget {
                                 PixelIcon(
                                   'clipboard-paste',
                                   size: 14,
-                                  color: GuardiaHeroCanopy.ink
-                                      .withValues(alpha: 0.85),
+                                  color: GuardiaHeroCanopy.ink.withValues(
+                                    alpha: 0.85,
+                                  ),
                                 ),
                                 const SizedBox(width: 5),
                                 Text(
@@ -1500,8 +1499,9 @@ class _HomeScanBar extends StatelessWidget {
                                   style: AppTypography.label.copyWith(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
-                                    color: GuardiaHeroCanopy.ink
-                                        .withValues(alpha: 0.88),
+                                    color: GuardiaHeroCanopy.ink.withValues(
+                                      alpha: 0.88,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1535,8 +1535,9 @@ class _HomeScanBar extends StatelessWidget {
                                 child: PixelIcon(
                                   'image',
                                   size: 16,
-                                  color: GuardiaHeroCanopy.ink
-                                      .withValues(alpha: 0.85),
+                                  color: GuardiaHeroCanopy.ink.withValues(
+                                    alpha: 0.85,
+                                  ),
                                 ),
                               ),
                             ),

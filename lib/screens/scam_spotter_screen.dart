@@ -52,10 +52,10 @@ class _ScamSpotterScreenState extends State<ScamSpotterScreen> {
       RescueAndTrainerData.spotterQuestions.length;
 
   List<int> get _roundLengthOptions => [
-        RescueAndTrainerData.spotterRoundLength,
-        15,
-        _totalAvailableQuestions,
-      ];
+    RescueAndTrainerData.spotterRoundLength,
+    15,
+    _totalAvailableQuestions,
+  ];
 
   @override
   void initState() {
@@ -351,8 +351,9 @@ class _ScamSpotterScreenState extends State<ScamSpotterScreen> {
 
                     // Tactile Decision Controls OR Two-Tone Verdict Reveal
                     AnimatedSwitcher(
-                      duration:
-                          reducedMotion ? Duration.zero : AppDurations.nav,
+                      duration: reducedMotion
+                          ? Duration.zero
+                          : AppDurations.nav,
                       switchInCurve: Curves.easeOutCubic,
                       switchOutCurve: Curves.easeInCubic,
                       child: !_hasAnswered
@@ -380,11 +381,11 @@ class _ScamSpotterScreenState extends State<ScamSpotterScreen> {
                                 PrimaryButton(
                                   label: isLastQuestion
                                       ? (strings.isTaglish
-                                          ? 'Tingnan ang Score'
-                                          : 'See Score')
+                                            ? 'Tingnan ang Score'
+                                            : 'See Score')
                                       : (strings.isTaglish
-                                          ? 'Susunod'
-                                          : 'Next Scenario'),
+                                            ? 'Susunod'
+                                            : 'Next Scenario'),
                                   trailingIcon: 'arrow-right',
                                   onPressed: _handleNext,
                                 ),
@@ -414,11 +415,11 @@ class _ScamSpotterScreenState extends State<ScamSpotterScreen> {
     }
     return _currentQuestion.isScam
         ? (strings.isTaglish
-            ? 'Ingat — scam pala ito.'
-            : 'Watch out — that was a scam.')
+              ? 'Ingat — scam pala ito.'
+              : 'Watch out — that was a scam.')
         : (strings.isTaglish
-            ? 'Safe pala — legit ito.'
-            : 'Safe — that notice was legit.');
+              ? 'Safe pala — legit ito.'
+              : 'Safe — that notice was legit.');
   }
 
   Widget _buildSummaryView(
@@ -505,10 +506,10 @@ class _ScamSpotterScreenState extends State<ScamSpotterScreen> {
                           label: perfect
                               ? (strings.isTaglish ? 'Perpekto' : 'Perfect')
                               : (passed
-                                  ? (strings.isTaglish ? 'Pasado' : 'Passed')
-                                  : (strings.isTaglish
-                                      ? 'Ensayo'
-                                      : 'Practice')),
+                                    ? (strings.isTaglish ? 'Pasado' : 'Passed')
+                                    : (strings.isTaglish
+                                          ? 'Ensayo'
+                                          : 'Practice')),
                           iconName: passed ? 'shield-check' : 'zap',
                           inverted: true,
                           showDot: false,
@@ -687,8 +688,9 @@ class _ScamSpotterScreenState extends State<ScamSpotterScreen> {
                               radius: AppRadius.md,
                               items: [
                                 BentoMetricItem(
-                                  label:
-                                      strings.isTaglish ? 'Round' : 'This Round',
+                                  label: strings.isTaglish
+                                      ? 'Round'
+                                      : 'This Round',
                                   value: '$roundPct%',
                                   numericValue: roundPct,
                                   valueSuffix: '%',
@@ -759,10 +761,10 @@ class _ScamSpotterScreenState extends State<ScamSpotterScreen> {
                                               : 'You spotted every scam clue and safe notice without a single miss.',
                                           style: AppTypography.bodyMuted
                                               .copyWith(
-                                            fontSize: 13.5,
-                                            height: 1.45,
-                                            color: palette.muted,
-                                          ),
+                                                fontSize: 13.5,
+                                                height: 1.45,
+                                                color: palette.muted,
+                                              ),
                                         ),
                                       ],
                                     ),
@@ -781,7 +783,11 @@ class _ScamSpotterScreenState extends State<ScamSpotterScreen> {
                                   leadingIcon: 'alert-triangle',
                                 ),
                                 const SizedBox(height: 10),
-                                for (var i = 0; i < missedItems.length; i++) ...[
+                                for (
+                                  var i = 0;
+                                  i < missedItems.length;
+                                  i++
+                                ) ...[
                                   if (i > 0) const SizedBox(height: 10),
                                   _MissedQuestionCard(
                                     questionNumber: missedItems[i].index + 1,
@@ -885,8 +891,8 @@ class _TopProgressHeader extends StatelessWidget {
     final progressFraction = results.isEmpty
         ? 0.0
         : ((currentIndex + (results[currentIndex] != null ? 1 : 0)) /
-                results.length)
-            .clamp(0.0, 1.0);
+                  results.length)
+              .clamp(0.0, 1.0);
 
     final Widget progressBar;
     if (results.length <= 15) {
@@ -897,8 +903,9 @@ class _TopProgressHeader extends StatelessWidget {
             if (i > 0) SizedBox(width: gap),
             Expanded(
               child: AnimatedContainer(
-                duration:
-                    disableAnimations ? Duration.zero : AppDurations.selection,
+                duration: disableAnimations
+                    ? Duration.zero
+                    : AppDurations.selection,
                 curve: Curves.easeOutCubic,
                 height: i == currentIndex && results[i] == null ? 7.5 : 6,
                 decoration: BoxDecoration(
@@ -923,8 +930,9 @@ class _TopProgressHeader extends StatelessWidget {
               answeredCount == 0 ? 1 / results.length : progressFraction,
             ),
             child: AnimatedContainer(
-              duration:
-                  disableAnimations ? Duration.zero : AppDurations.selection,
+              duration: disableAnimations
+                  ? Duration.zero
+                  : AppDurations.selection,
               curve: Curves.easeOutCubic,
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -1086,11 +1094,11 @@ class _SmsPreviewCard extends StatelessWidget {
                     Text(
                       isVideo
                           ? (isTaglish
-                              ? 'Video Call · Incoming'
-                              : 'Video Call · Live incoming')
+                                ? 'Video Call · Incoming'
+                                : 'Video Call · Live incoming')
                           : (isTaglish
-                              ? 'SMS · Bagong mensahe'
-                              : 'SMS · Incoming message'),
+                                ? 'SMS · Bagong mensahe'
+                                : 'SMS · Incoming message'),
                       style: AppTypography.meta.copyWith(
                         fontSize: 12,
                         color: palette.muted,
@@ -1176,8 +1184,9 @@ class _DecisionButtonGroup extends StatelessWidget {
           borderColor: palette.riskLowBorder,
           foregroundColor: palette.riskLow,
           hapticsEnabled: hapticsEnabled,
-          semanticLabel:
-              isTaglish ? 'Piliin: Legit na mensahe' : 'Choose: Real or Legit',
+          semanticLabel: isTaglish
+              ? 'Piliin: Legit na mensahe'
+              : 'Choose: Real or Legit',
           onPressed: onPickLegit,
         ),
         const SizedBox(height: 10),
@@ -1192,8 +1201,9 @@ class _DecisionButtonGroup extends StatelessWidget {
           borderColor: palette.riskHighBorder,
           foregroundColor: palette.riskHigh,
           hapticsEnabled: hapticsEnabled,
-          semanticLabel:
-              isTaglish ? 'Piliin: Scam na mensahe' : 'Choose: Scam message',
+          semanticLabel: isTaglish
+              ? 'Piliin: Scam na mensahe'
+              : 'Choose: Scam message',
           onPressed: onPickScam,
         ),
       ],
@@ -1311,23 +1321,25 @@ class _VerdictFeedbackCard extends StatelessWidget {
 
     if (isCorrect && question.isScam) {
       bannerColor = palette.riskLow;
-      bannerTitle =
-          isTaglish ? 'Nahuli mo — Scam ito' : 'Spot On — That\'s a Scam';
+      bannerTitle = isTaglish
+          ? 'Nahuli mo — Scam ito'
+          : 'Spot On — That\'s a Scam';
       bannerIcon = 'check-circle';
     } else if (isCorrect && !question.isScam) {
       bannerColor = palette.riskLow;
-      bannerTitle =
-          isTaglish ? 'Tama — Ligtas ito' : 'Good Eye — Safe Message';
+      bannerTitle = isTaglish ? 'Tama — Ligtas ito' : 'Good Eye — Safe Message';
       bannerIcon = 'shield-check';
     } else if (!isCorrect && question.isScam) {
       bannerColor = palette.riskHigh;
-      bannerTitle =
-          isTaglish ? 'Ingat — Scam pala ito' : 'Watch Out — That\'s a Scam';
+      bannerTitle = isTaglish
+          ? 'Ingat — Scam pala ito'
+          : 'Watch Out — That\'s a Scam';
       bannerIcon = 'shield-ban';
     } else {
       bannerColor = palette.riskMedium;
-      bannerTitle =
-          isTaglish ? 'Safe pala — Legit ito' : 'Actually Safe — Legit Notice';
+      bannerTitle = isTaglish
+          ? 'Safe pala — Legit ito'
+          : 'Actually Safe — Legit Notice';
       bannerIcon = 'alert-triangle';
     }
 
@@ -1335,8 +1347,7 @@ class _VerdictFeedbackCard extends StatelessWidget {
         ? (isTaglish ? 'BAKIT SCAM (RED FLAGS)' : 'WHY IT\'S A SCAM')
         : (isTaglish ? 'BAKIT LIGTAS (SAFE SIGNALS)' : 'WHY IT\'S SAFE');
 
-    final explanation =
-        isTaglish ? question.reasonTaglish : question.reasonEn;
+    final explanation = isTaglish ? question.reasonTaglish : question.reasonEn;
 
     return SurfaceCard(
       padding: EdgeInsets.zero,
@@ -1425,25 +1436,28 @@ class _RoundLengthPicker extends StatelessWidget {
               haptic: hapticsEnabled,
               borderRadius: AppRadius.borderPill,
               child: AnimatedContainer(
-                duration:
-                    disableAnimations ? Duration.zero : AppDurations.selection,
+                duration: disableAnimations
+                    ? Duration.zero
+                    : AppDurations.selection,
                 curve: Curves.easeOutCubic,
                 constraints: const BoxConstraints(minHeight: 34),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: selectedLength == length
                       ? (inverted ? Colors.white : palette.ctaFill)
                       : (inverted
-                          ? GuardiaHeroCanopy.glassFill
-                          : palette.surfaceMuted),
+                            ? GuardiaHeroCanopy.glassFill
+                            : palette.surfaceMuted),
                   borderRadius: AppRadius.borderPill,
                   border: Border.all(
                     color: selectedLength == length
                         ? (inverted ? Colors.white : palette.ctaFill)
                         : (inverted
-                            ? GuardiaHeroCanopy.glassBorder
-                            : palette.line),
+                              ? GuardiaHeroCanopy.glassBorder
+                              : palette.line),
                     width: 0.85,
                   ),
                 ),
@@ -1498,8 +1512,10 @@ class _MissedQuestionCard extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 7,
+                  vertical: 2.5,
+                ),
                 decoration: BoxDecoration(
                   color: palette.surfaceMuted,
                   borderRadius: AppRadius.borderPill,
@@ -1521,8 +1537,10 @@ class _MissedQuestionCard extends StatelessWidget {
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2.5,
+                ),
                 decoration: BoxDecoration(
                   color: badgeFill,
                   borderRadius: AppRadius.borderPill,
@@ -1538,8 +1556,10 @@ class _MissedQuestionCard extends StatelessWidget {
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2.5,
+                ),
                 decoration: BoxDecoration(
                   color: palette.surfaceMuted,
                   borderRadius: AppRadius.borderPill,

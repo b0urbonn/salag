@@ -11,13 +11,10 @@ import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// Offline editorial guides and legal documentation bundled with Guardia.
-enum InfoDocType {
-  howItWorks,
-  privacyPolicy,
-  termsAndConditions,
-}
+enum InfoDocType { howItWorks, privacyPolicy, termsAndConditions }
 
 /// Clean, calm, offline editorial reader for Guardia's user guide, Privacy
 /// Policy, and Terms & Conditions. Opens with a cohesive full-bleed
@@ -37,37 +34,43 @@ class InfoDocumentScreen extends StatelessWidget {
   bool get _isTaglish => settings.language == AppLanguage.taglish;
 
   String get _title => switch (type) {
-        InfoDocType.howItWorks =>
-          _isTaglish ? 'Paano Gumagana ang Guardia' : 'How Guardia Works',
-        InfoDocType.privacyPolicy =>
-          _isTaglish ? 'Patakaran sa Privacy' : 'Privacy Policy',
-        InfoDocType.termsAndConditions =>
-          _isTaglish ? 'Mga Tuntunin at Kondisyon' : 'Terms & Conditions',
-      };
+    InfoDocType.howItWorks =>
+      _isTaglish ? 'Paano Gumagana ang Guardia' : 'How Guardia Works',
+    InfoDocType.privacyPolicy =>
+      _isTaglish ? 'Patakaran sa Privacy' : 'Privacy Policy',
+    InfoDocType.termsAndConditions =>
+      _isTaglish ? 'Mga Tuntunin at Kondisyon' : 'Terms & Conditions',
+  };
 
   String get _heroHeadline => switch (type) {
-        InfoDocType.howItWorks => _isTaglish
-            ? 'Offline-first na proteksyon at AI guard'
-            : 'Offline-first scam & AI protection',
-        InfoDocType.privacyPolicy => _isTaglish
-            ? 'Nananatili sa phone mo ang iyong data'
-            : 'Your data stays on your phone',
-        InfoDocType.termsAndConditions => _isTaglish
-            ? 'Malinaw at patas na mga tuntunin'
-            : 'Clear, fair open-source terms',
-      };
+    InfoDocType.howItWorks =>
+      _isTaglish
+          ? 'Offline-first na proteksyon at AI guard'
+          : 'Offline-first scam & AI protection',
+    InfoDocType.privacyPolicy =>
+      _isTaglish
+          ? 'Nananatili sa phone mo ang iyong data'
+          : 'Your data stays on your phone',
+    InfoDocType.termsAndConditions =>
+      _isTaglish
+          ? 'Malinaw at patas na mga tuntunin'
+          : 'Clear, fair open-source terms',
+  };
 
   String get _heroMeta => switch (type) {
-        InfoDocType.howItWorks => _isTaglish
-            ? 'Lahat ng core scam check, SMS Guard, CallBlock, Web Guard, Phone Adware Cleaner, Link X-Ray, at deepfake scan ay tumatakbo offline sa phone mo — na may natural na Local o Cloud AI chat.'
-            : 'Core scam checks, SMS Guard, CallBlock, Web Guard, Phone Adware Cleaner, Link X-Ray, and video deepfake scans run directly on your phone — with natural Local or Cloud AI chat.',
-        InfoDocType.privacyPolicy => _isTaglish
-            ? 'Petsa ng Bisa: ${AppReleaseInfo.effectiveDateTaglish} · Bersyon ${AppReleaseInfo.appVersion}'
-            : 'Effective Date: ${AppReleaseInfo.effectiveDateEn} · Version ${AppReleaseInfo.appVersion}',
-        InfoDocType.termsAndConditions => _isTaglish
-            ? 'Petsa ng Bisa: ${AppReleaseInfo.effectiveDateTaglish} · Bersyon ${AppReleaseInfo.appVersion} · MIT License'
-            : 'Effective Date: ${AppReleaseInfo.effectiveDateEn} · Version ${AppReleaseInfo.appVersion} · MIT License',
-      };
+    InfoDocType.howItWorks =>
+      _isTaglish
+          ? 'Lahat ng core scam check, SMS Guard, CallBlock, Web Guard, Phone Adware Cleaner, Link X-Ray, at deepfake scan ay tumatakbo offline sa phone mo — na may natural na Local o Cloud AI chat.'
+          : 'Core scam checks, SMS Guard, CallBlock, Web Guard, Phone Adware Cleaner, Link X-Ray, and video deepfake scans run directly on your phone — with natural Local or Cloud AI chat.',
+    InfoDocType.privacyPolicy =>
+      _isTaglish
+          ? 'Petsa ng Bisa: ${AppReleaseInfo.effectiveDateTaglish} · Bersyon ${AppReleaseInfo.appVersion}'
+          : 'Effective Date: ${AppReleaseInfo.effectiveDateEn} · Version ${AppReleaseInfo.appVersion}',
+    InfoDocType.termsAndConditions =>
+      _isTaglish
+          ? 'Petsa ng Bisa: ${AppReleaseInfo.effectiveDateTaglish} · Bersyon ${AppReleaseInfo.appVersion} · MIT License'
+          : 'Effective Date: ${AppReleaseInfo.effectiveDateEn} · Version ${AppReleaseInfo.appVersion} · MIT License',
+  };
 
   Future<void> _openOrCopy(
     BuildContext context, {
@@ -82,9 +85,7 @@ class InfoDocumentScreen extends StatelessWidget {
     if (!context.mounted || opened) return;
     await Clipboard.setData(ClipboardData(text: copyText));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(copiedToast)));
+    showGuardiaSnackBar(context, SnackBar(content: Text(copiedToast)));
   }
 
   @override
@@ -207,8 +208,9 @@ class InfoDocumentScreen extends StatelessWidget {
                   child: switch (type) {
                     InfoDocType.howItWorks => _buildHowItWorks(context),
                     InfoDocType.privacyPolicy => _buildPrivacyPolicy(context),
-                    InfoDocType.termsAndConditions =>
-                      _buildTermsAndConditions(context),
+                    InfoDocType.termsAndConditions => _buildTermsAndConditions(
+                      context,
+                    ),
                   },
                 ),
               ),
@@ -223,12 +225,7 @@ class InfoDocumentScreen extends StatelessWidget {
     final palette = context.palette;
     final isTl = _isTaglish;
 
-    final steps = <({
-      String number,
-      String iconName,
-      String title,
-      String body,
-    })>[
+    final steps = <({String number, String iconName, String title, String body})>[
       (
         number: '01',
         iconName: 'shield-check',
@@ -242,7 +239,9 @@ class InfoDocumentScreen extends StatelessWidget {
       (
         number: '02',
         iconName: 'video',
-        title: isTl ? 'Bantay sa Video Call Deepfake' : 'Video Call Deepfake Guard',
+        title: isTl
+            ? 'Bantay sa Video Call Deepfake'
+            : 'Video Call Deepfake Guard',
         body: isTl
             ? 'Pumunta sa Deepfake tab sa 5-tab bar (Home, Scam Check, Deepfake, SMS, Tawag), o i-enable ang opsyonal na Floating Deepfake Bubble para mag-start/stop ng detection, mag-quick "Scan check" ng nai-paste na text, o tingnan ang alert result nang hindi umaalis sa tawag. Puwede ka ring mag-scan ng screenshot o larawan na may face bounding-box markers.'
             : 'Open the Deepfake tab in the 5-tab bar (Home, Scam Check, Deepfake, SMS, Calls), or opt into the draggable Floating Deepfake Bubble to start/stop detection, run a quick local "Scan check" on pasted text, or open alert results without leaving your call. You can also scan screenshots or photos with face bounding-box markers.',
@@ -413,9 +412,7 @@ class InfoDocumentScreen extends StatelessWidget {
             : 'Used ONLY when you choose to: (1) verify or complete the optional one-time Guardia Lifetime unlock via Google Play Billing (com.android.vending.BILLING — payment details are processed exclusively by Google Play; Guardia only caches your local unlock status), (2) download an on-device .litertlm brain from Hugging Face (huggingface.co), or (3) opt into BYOK Cloud AI via Google Gemini API (generativelanguage.googleapis.com) with your own API key. On Direct APK builds only, HTTPS is also used for optional Web Guard filterlist refreshes.',
       ),
       (
-        name: isTl
-            ? 'READ_CONTACTS (Opsyonal)'
-            : 'READ_CONTACTS (Optional)',
+        name: isTl ? 'READ_CONTACTS (Opsyonal)' : 'READ_CONTACTS (Optional)',
         explanation: isTl
             ? 'Ginagamit lamang para ipakita ang pangalan ng naka-save na contact sa SMS inbox at compose picker. Hindi kailanman inilalabas sa device.'
             : 'Used only to display saved contact names inside your SMS inbox and compose picker. Never uploaded or shared.',
@@ -494,8 +491,9 @@ class InfoDocumentScreen extends StatelessWidget {
                   Text(
                     permissions[i].name,
                     style: AppTypography.monoSmall.copyWith(
-                      color:
-                          palette.isDark ? palette.brandLight : palette.brandDark,
+                      color: palette.isDark
+                          ? palette.brandLight
+                          : palette.brandDark,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -819,8 +817,9 @@ class _GuideFeatureCard extends StatelessWidget {
                 Text(
                   stepNumber,
                   style: AppTypography.monoSmall.copyWith(
-                    color:
-                        palette.isDark ? palette.brandLight : palette.brandDark,
+                    color: palette.isDark
+                        ? palette.brandLight
+                        : palette.brandDark,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -881,10 +880,7 @@ class _EditorialSectionCard extends StatelessWidget {
 }
 
 class _SectionCardHeader extends StatelessWidget {
-  const _SectionCardHeader({
-    required this.iconName,
-    required this.title,
-  });
+  const _SectionCardHeader({required this.iconName, required this.title});
 
   final String iconName;
   final String title;

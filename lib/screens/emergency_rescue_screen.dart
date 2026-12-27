@@ -10,6 +10,7 @@ import '../widgets/pixel_icon.dart';
 import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/surface_card.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// 1-Tap Emergency Panic Rescue Kit for 10 PH scam emergencies (OTP/MPIN,
 /// sent money, clicked link, unknown APK, AnyDesk/remote access, shared ID/KYC,
@@ -43,7 +44,7 @@ class _EmergencyRescueScreenState extends State<EmergencyRescueScreen> {
   static const String _defaultScenarioId = 'shared_otp';
 
   static const List<({String label, String sublabel, String dial})>
-      _urgentHotlines = [
+  _urgentHotlines = [
     (label: 'CICC 1326', sublabel: '24/7 Cybercrime', dial: '1326'),
     (label: 'NTC 1682', sublabel: 'Text/Call Scams', dial: '1682'),
     (label: 'PNP-ACG', sublabel: '(02) 8414-1560', dial: '0284141560'),
@@ -181,9 +182,7 @@ class _EmergencyRescueScreenState extends State<EmergencyRescueScreen> {
   }
 
   void _showSnackBar(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showGuardiaSnackBar(context, SnackBar(content: Text(message)));
   }
 
   StateSetter? _sheetSetState;
@@ -252,8 +251,7 @@ class _EmergencyRescueScreenState extends State<EmergencyRescueScreen> {
 
     final steps = isTaglish ? scenario.stepsTaglish : scenario.stepsEn;
     final completedSet = _completedSetFor(scenario.id);
-    final completedCount =
-        completedSet.where((i) => i < steps.length).length;
+    final completedCount = completedSet.where((i) => i < steps.length).length;
     final totalSteps = steps.length;
     final completedAll = totalSteps > 0 && completedCount == totalSteps;
 
@@ -387,12 +385,14 @@ class _EmergencyRescueScreenState extends State<EmergencyRescueScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           EditorialSectionHeader(
-            title:
-                isTaglish ? 'GAWIN NANG SUNOD-SUNOD' : 'DO THESE STEPS IN ORDER',
+            title: isTaglish
+                ? 'GAWIN NANG SUNOD-SUNOD'
+                : 'DO THESE STEPS IN ORDER',
             countLabel: '$completedCount/$totalSteps',
             leadingIcon: 'list-checks',
-            actionLabel:
-                completedCount > 0 ? (isTaglish ? 'Ulitin' : 'Reset') : null,
+            actionLabel: completedCount > 0
+                ? (isTaglish ? 'Ulitin' : 'Reset')
+                : null,
             onAction: completedCount > 0
                 ? () => _resetCurrentScenario(scenario)
                 : null,
@@ -462,10 +462,7 @@ class _EmergencyRescueScreenState extends State<EmergencyRescueScreen> {
               onPressed: () => _dialDirect(scenario.quickDialNumber, isTaglish),
             ),
             const SizedBox(height: 12),
-            _buildHotlinesGrid(
-              isTaglish: isTaglish,
-              haptics: haptics,
-            ),
+            _buildHotlinesGrid(isTaglish: isTaglish, haptics: haptics),
           ],
         ),
       ),
@@ -503,9 +500,7 @@ class _EmergencyRescueScreenState extends State<EmergencyRescueScreen> {
             ),
             const SizedBox(height: 12),
             SecondaryButton(
-              label: isTaglish
-                  ? 'Kopyahin ang Report'
-                  : 'Copy Report Template',
+              label: isTaglish ? 'Kopyahin ang Report' : 'Copy Report Template',
               leadingIcon: 'clipboard-copy',
               onPressed: () => _handleCopyReportTemplate(scenario, isTaglish),
             ),
@@ -537,15 +532,12 @@ class _EmergencyRescueScreenState extends State<EmergencyRescueScreen> {
     ];
   }
 
-  Widget _buildHotlinesGrid({
-    required bool isTaglish,
-    required bool haptics,
-  }) {
+  Widget _buildHotlinesGrid({required bool isTaglish, required bool haptics}) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final stackButtons =
             MediaQuery.textScalerOf(context).scale(16) / 16.0 >= 1.45 ||
-                constraints.maxWidth < 310;
+            constraints.maxWidth < 310;
         if (stackButtons) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -683,18 +675,23 @@ class _EmergencyRescueScreenState extends State<EmergencyRescueScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        for (var i = 0;
-                            i < RescueAndTrainerData.rescueScenarios.length;
-                            i++) ...[
+                        for (
+                          var i = 0;
+                          i < RescueAndTrainerData.rescueScenarios.length;
+                          i++
+                        ) ...[
                           if (i > 0) const SizedBox(height: 10),
                           _RescueScenarioCard(
                             scenario: RescueAndTrainerData.rescueScenarios[i],
-                            steps: (isTaglish
-                                    ? RescueAndTrainerData
-                                        .rescueScenarios[i].stepsTaglish
-                                    : RescueAndTrainerData
-                                        .rescueScenarios[i].stepsEn)
-                                .length,
+                            steps:
+                                (isTaglish
+                                        ? RescueAndTrainerData
+                                              .rescueScenarios[i]
+                                              .stepsTaglish
+                                        : RescueAndTrainerData
+                                              .rescueScenarios[i]
+                                              .stepsEn)
+                                    .length,
                             completedCount: _completedSetFor(
                               RescueAndTrainerData.rescueScenarios[i].id,
                             ).length,
@@ -737,10 +734,7 @@ class _EmergencyRescueScreenState extends State<EmergencyRescueScreen> {
                 decoration: BoxDecoration(
                   color: palette.riskLowTint,
                   borderRadius: AppRadius.borderLg,
-                  border: Border.all(
-                    color: palette.riskLowBorder,
-                    width: 0.9,
-                  ),
+                  border: Border.all(color: palette.riskLowBorder, width: 0.9),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -854,10 +848,7 @@ class _EmergencyRescueScreenState extends State<EmergencyRescueScreen> {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.center,
-      style: AppTypography.title.copyWith(
-        fontSize: 17,
-        color: palette.ink,
-      ),
+      style: AppTypography.title.copyWith(fontSize: 17, color: palette.ink),
     );
 
     return Padding(
@@ -913,10 +904,7 @@ class _QuickHotlineTile extends StatelessWidget {
         decoration: BoxDecoration(
           color: palette.surfaceMuted,
           borderRadius: AppRadius.borderMd,
-          border: Border.all(
-            color: palette.line,
-            width: 0.75,
-          ),
+          border: Border.all(color: palette.line, width: 0.75),
         ),
         child: Row(
           children: [
@@ -985,12 +973,11 @@ class _RescueScenarioCard extends StatelessWidget {
     final tone = completedAll
         ? GuardiaTone.success
         : scenario.id == 'clicked_link'
-            ? GuardiaTone.warning
-            : GuardiaTone.danger;
+        ? GuardiaTone.warning
+        : GuardiaTone.danger;
     final title = isTaglish ? scenario.titleTaglish : scenario.titleEn;
     final subtitle = isTaglish ? scenario.subtitleTaglish : scenario.subtitleEn;
-    final urgency =
-        isTaglish ? scenario.urgencyTaglish : scenario.urgencyEn;
+    final urgency = isTaglish ? scenario.urgencyTaglish : scenario.urgencyEn;
 
     return SpringButton(
       onPressed: onTap,
@@ -1048,8 +1035,8 @@ class _RescueScenarioCard extends StatelessWidget {
                           color: tone == GuardiaTone.success
                               ? palette.riskLowTint
                               : tone == GuardiaTone.warning
-                                  ? palette.riskMediumTint
-                                  : palette.riskHighTint,
+                              ? palette.riskMediumTint
+                              : palette.riskHighTint,
                           borderRadius: AppRadius.borderPill,
                         ),
                         child: Text(
@@ -1065,8 +1052,8 @@ class _RescueScenarioCard extends StatelessWidget {
                             color: tone == GuardiaTone.success
                                 ? palette.riskLow
                                 : tone == GuardiaTone.warning
-                                    ? palette.riskMedium
-                                    : palette.riskHigh,
+                                ? palette.riskMedium
+                                : palette.riskHigh,
                           ),
                         ),
                       ),
@@ -1175,8 +1162,8 @@ class _RescueProgressBar extends StatelessWidget {
                         color: isFilled
                             ? palette.brand
                             : (isNext
-                                ? trackAccent.withValues(alpha: 0.42)
-                                : trackAccent.withValues(alpha: 0.16)),
+                                  ? trackAccent.withValues(alpha: 0.42)
+                                  : trackAccent.withValues(alpha: 0.16)),
                         borderRadius: AppRadius.borderPill,
                       ),
                     ),
@@ -1213,13 +1200,16 @@ class _ChecklistStepRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final animDuration =
-        disableAnimations ? Duration.zero : AppDurations.selection;
+    final animDuration = disableAnimations
+        ? Duration.zero
+        : AppDurations.selection;
 
     return Semantics(
       checked: checked,
       button: true,
-      label: isTaglish ? 'Hakbang $stepNumber: $text' : 'Step $stepNumber: $text',
+      label: isTaglish
+          ? 'Hakbang $stepNumber: $text'
+          : 'Step $stepNumber: $text',
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -1266,10 +1256,9 @@ class _ChecklistStepRow extends StatelessWidget {
                         : Text(
                             '0$stepNumber',
                             key: ValueKey('step-$stepNumber'),
-                            textScaler: MediaQuery.textScalerOf(context).clamp(
-                              minScaleFactor: 1.0,
-                              maxScaleFactor: 1.25,
-                            ),
+                            textScaler: MediaQuery.textScalerOf(
+                              context,
+                            ).clamp(minScaleFactor: 1.0, maxScaleFactor: 1.25),
                             style: AppTypography.monoSmall.copyWith(
                               fontSize: 10.5,
                               color: palette.inkSoft,

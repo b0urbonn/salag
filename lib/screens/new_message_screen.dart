@@ -9,6 +9,7 @@ import '../widgets/pixel_icon.dart';
 import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/surface_card.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// Full-screen Signal / Apple Messages style offline SMS composer.
 /// Loads device contacts offline via [AndroidBridge.loadContacts], supports
@@ -96,9 +97,9 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
       for (final contact in loaded) {
         if (contact.phoneNumber.trim() == _selectedAddress ||
             (targetDigits.length >= 7 &&
-                _digitsOnly(contact.phoneNumber).endsWith(
-                  targetDigits.substring(targetDigits.length - 7),
-                ))) {
+                _digitsOnly(
+                  contact.phoneNumber,
+                ).endsWith(targetDigits.substring(targetDigits.length - 7)))) {
           if (contact.name.isNotEmpty) {
             matchedName = contact.name;
             break;
@@ -127,10 +128,7 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
     super.dispose();
   }
 
-  void _selectRecipient({
-    required String address,
-    String? contactName,
-  }) {
+  void _selectRecipient({required String address, String? contactName}) {
     final cleaned = address.trim();
     if (cleaned.isEmpty) return;
     if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
@@ -138,8 +136,8 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
       _selectedAddress = cleaned;
       _selectedContactName =
           (contactName != null && contactName.trim().isNotEmpty)
-              ? contactName.trim()
-              : null;
+          ? contactName.trim()
+          : null;
       _recipientController.clear();
     });
     _messageFocus.requestFocus();
@@ -197,31 +195,28 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
     if (widget.settings.hapticsEnabled) HapticFeedback.lightImpact();
 
     setState(() => _sending = true);
-    final ok = await widget.androidBridge.sendSms(
-      address: address,
-      body: body,
-    );
+    final ok = await widget.androidBridge.sendSms(address: address, body: body);
     if (!mounted) return;
 
     if (ok) {
-      Navigator.of(context).pop<({String address, String? contactName})>(
-        (address: address, contactName: _selectedContactName),
-      );
+      Navigator.of(context).pop<({String address, String? contactName})>((
+        address: address,
+        contactName: _selectedContactName,
+      ));
       return;
     }
 
     setState(() => _sending = false);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            isTl
-                ? 'Hindi naipadala ang SMS. I-check ang SMS permissions o signal.'
-                : 'Could not send SMS. Check SMS permissions or SIM signal.',
-          ),
+    showGuardiaSnackBar(
+      context,
+      SnackBar(
+        content: Text(
+          isTl
+              ? 'Hindi naipadala ang SMS. I-check ang SMS permissions o signal.'
+              : 'Could not send SMS. Check SMS permissions or SIM signal.',
         ),
-      );
+      ),
+    );
   }
 
   @override
@@ -231,7 +226,8 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
     final typedRecipient = _recipientController.text.trim();
     final hasDigits = RegExp(r'\d').hasMatch(typedRecipient);
     final messageText = _messageController.text;
-    final canSend = _effectiveRecipient != null &&
+    final canSend =
+        _effectiveRecipient != null &&
         messageText.trim().isNotEmpty &&
         !_sending;
 
@@ -245,7 +241,12 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
             Expanded(
               child: _selectedAddress != null
                   ? _buildReadyCanvas(palette, isTl)
-                  : _buildContactsBody(palette, isTl, typedRecipient, hasDigits),
+                  : _buildContactsBody(
+                      palette,
+                      isTl,
+                      typedRecipient,
+                      hasDigits,
+                    ),
             ),
             _buildComposeBar(palette, isTl, messageText, canSend),
           ],
@@ -332,8 +333,9 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: AnimatedContainer(
-            duration:
-                disableAnimations ? Duration.zero : AppDurations.selection,
+            duration: disableAnimations
+                ? Duration.zero
+                : AppDurations.selection,
             curve: Curves.easeOutCubic,
             constraints: const BoxConstraints(minHeight: 48),
             padding: const EdgeInsets.fromLTRB(14, 5, 8, 5),
@@ -395,8 +397,9 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
                             ),
                             filled: false,
                             isDense: true,
-                            contentPadding:
-                                const EdgeInsets.symmetric(vertical: 8),
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 8,
+                            ),
                             border: InputBorder.none,
                             enabledBorder: InputBorder.none,
                             focusedBorder: InputBorder.none,
@@ -430,8 +433,10 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
                         : 'Switch to number keypad',
                     haptic: widget.settings.hapticsEnabled,
                     child: Container(
-                      constraints:
-                          const BoxConstraints(minWidth: 40, minHeight: 34),
+                      constraints: const BoxConstraints(
+                        minWidth: 40,
+                        minHeight: 34,
+                      ),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 9,
                         vertical: 5,
@@ -543,8 +548,9 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
     bool hasDigits,
   ) {
     final filtered = _filteredContacts;
-    final brandTextInk =
-        palette.isDark ? palette.brandLight : palette.brandDark;
+    final brandTextInk = palette.isDark
+        ? palette.brandLight
+        : palette.brandDark;
 
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -721,8 +727,9 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
     final charLen = messageText.length;
     final showCounter = charLen > 100;
     final isMultipart = charLen > 160;
-    final sendIconColor =
-        (canSend || _sending) ? palette.onBrand : palette.disabledInk;
+    final sendIconColor = (canSend || _sending)
+        ? palette.onBrand
+        : palette.disabledInk;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
@@ -801,8 +808,9 @@ class _NewMessageScreenState extends State<NewMessageScreen> {
                           color: palette.ink,
                         ),
                         decoration: InputDecoration(
-                          hintText:
-                              isTl ? 'Isulat ang mensahe' : 'Text message',
+                          hintText: isTl
+                              ? 'Isulat ang mensahe'
+                              : 'Text message',
                           hintStyle: AppTypography.bodyMuted.copyWith(
                             fontSize: 15,
                             color: palette.muted,
@@ -892,8 +900,7 @@ class _RecipientChip extends StatelessWidget {
     final palette = context.palette;
     final display = contactName ?? address;
     final avatarColors = _avatarPaletteFor(display, palette);
-    final chipText =
-        contactName != null ? '$contactName · $address' : address;
+    final chipText = contactName != null ? '$contactName · $address' : address;
 
     return Container(
       constraints: const BoxConstraints(minHeight: 34),
@@ -956,10 +963,7 @@ class _RecipientChip extends StatelessWidget {
 }
 
 class _ContactRow extends StatelessWidget {
-  const _ContactRow({
-    required this.contact,
-    required this.onTap,
-  });
+  const _ContactRow({required this.contact, required this.onTap});
 
   final SmsContact contact;
   final VoidCallback onTap;
@@ -967,8 +971,9 @@ class _ContactRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final displayName =
-        contact.name.isNotEmpty ? contact.name : contact.phoneNumber;
+    final displayName = contact.name.isNotEmpty
+        ? contact.name
+        : contact.phoneNumber;
     final avatarColors = _avatarPaletteFor(displayName, palette);
 
     return Material(
@@ -1034,11 +1039,7 @@ class _ContactRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                PixelIcon(
-                  'chevron-right',
-                  size: 16,
-                  color: palette.muted,
-                ),
+                PixelIcon('chevron-right', size: 16, color: palette.muted),
               ],
             ),
           ),

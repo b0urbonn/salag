@@ -17,21 +17,20 @@ import '../widgets/spring_button.dart';
 import '../widgets/surface_card.dart';
 import 'new_message_screen.dart';
 import 'sms_thread_screen.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 enum _InboxFilter { all, unread, alerts, otps }
 
 class _IndexedThread {
-  _IndexedThread({
-    required this.thread,
-    required this.analysis,
-  })  : key = _threadSelectionKey(thread),
-        lowerName = thread.displayName.toLowerCase(),
-        lowerAddr = thread.address.toLowerCase(),
-        addrDigits = _digitsOnly(thread.address),
-        lowerBody = thread.body.toLowerCase(),
-        safeOtpCode = thread.isIncoming
-            ? extractSafeOtpCode(thread.body, analysis)
-            : null;
+  _IndexedThread({required this.thread, required this.analysis})
+    : key = _threadSelectionKey(thread),
+      lowerName = thread.displayName.toLowerCase(),
+      lowerAddr = thread.address.toLowerCase(),
+      addrDigits = _digitsOnly(thread.address),
+      lowerBody = thread.body.toLowerCase(),
+      safeOtpCode = thread.isIncoming
+          ? extractSafeOtpCode(thread.body, analysis)
+          : null;
 
   final SmsThreadSummary thread;
   final AnalysisResult analysis;
@@ -149,11 +148,7 @@ class _MessagesScreenState extends State<MessagesScreen>
     if (cached != null && cached.originalText == t.body) {
       return cached;
     }
-    final result = analyzer.analyze(
-      t.body,
-      source: 'sms',
-      now: t.timestamp,
-    );
+    final result = analyzer.analyze(t.body, source: 'sms', now: t.timestamp);
     if (_analysisCache.length >= _maxAnalysisCacheEntries) {
       _analysisCache.clear();
     }
@@ -184,10 +179,8 @@ class _MessagesScreenState extends State<MessagesScreen>
 
     final analyzed = raw
         .map(
-          (t) => _IndexedThread(
-            thread: t,
-            analysis: _analyzeCached(analyzer, t),
-          ),
+          (t) =>
+              _IndexedThread(thread: t, analysis: _analyzeCached(analyzer, t)),
         )
         .toList(growable: false);
 
@@ -210,8 +203,7 @@ class _MessagesScreenState extends State<MessagesScreen>
     final badgeCount = list
         .where(
           (e) =>
-              e.thread.unreadCount > 0 ||
-              e.analysis.riskLevel != RiskLevel.low,
+              e.thread.unreadCount > 0 || e.analysis.riskLevel != RiskLevel.low,
         )
         .length;
     widget.onUnreadOrFlaggedCountChanged?.call(badgeCount);
@@ -229,15 +221,14 @@ class _MessagesScreenState extends State<MessagesScreen>
       }
     });
     final isTl = widget.settings.language == AppLanguage.taglish;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            isTl ? 'Nakopya ang OTP: $otpCode' : 'Copied OTP: $otpCode',
-          ),
+    showGuardiaSnackBar(
+      context,
+      SnackBar(
+        content: Text(
+          isTl ? 'Nakopya ang OTP: $otpCode' : 'Copied OTP: $otpCode',
         ),
-      );
+      ),
+    );
     await Clipboard.setData(ClipboardData(text: otpCode));
   }
 
@@ -280,8 +271,7 @@ class _MessagesScreenState extends State<MessagesScreen>
       HapticFeedback.selectionClick();
     }
     final visibleKeys = visible.map((e) => e.key).toList(growable: false);
-    final allSelected =
-        visibleKeys.every((key) => _selectedKeys.contains(key));
+    final allSelected = visibleKeys.every((key) => _selectedKeys.contains(key));
     setState(() {
       if (allSelected) {
         _selectedKeys.removeAll(visibleKeys);
@@ -294,9 +284,7 @@ class _MessagesScreenState extends State<MessagesScreen>
   Future<void> _bulkMarkSelectedRead() async {
     if (_busyBulkAction || _selectedKeys.isEmpty) return;
     final selectedEntries = _threads
-        .where(
-          (e) => _selectedKeys.contains(e.key) && e.thread.unreadCount > 0,
-        )
+        .where((e) => _selectedKeys.contains(e.key) && e.thread.unreadCount > 0)
         .toList(growable: false);
     if (selectedEntries.isEmpty) return;
 
@@ -313,8 +301,9 @@ class _MessagesScreenState extends State<MessagesScreen>
           .where((e) => e.thread.threadId <= 0)
           .map((e) => e.thread.address)
           .toList(growable: false);
-      final allAddresses =
-          selectedEntries.map((e) => e.thread.address).toList(growable: false);
+      final allAddresses = selectedEntries
+          .map((e) => e.thread.address)
+          .toList(growable: false);
 
       if (selectedEntries.length == 1) {
         await widget.androidBridge.markThreadRead(
@@ -333,24 +322,26 @@ class _MessagesScreenState extends State<MessagesScreen>
 
       _loadGeneration++;
       final markedSet = selectedEntries.map((e) => e.key).toSet();
-      final next = _threads.map((entry) {
-        if (!markedSet.contains(entry.key)) return entry;
-        final t = entry.thread;
-        return _IndexedThread(
-          thread: SmsThreadSummary(
-            threadId: t.threadId,
-            address: t.address,
-            contactName: t.contactName,
-            body: t.body,
-            timestamp: t.timestamp,
-            isIncoming: t.isIncoming,
-            isRead: true,
-            messageCount: t.messageCount,
-            unreadCount: 0,
-          ),
-          analysis: entry.analysis,
-        );
-      }).toList(growable: false);
+      final next = _threads
+          .map((entry) {
+            if (!markedSet.contains(entry.key)) return entry;
+            final t = entry.thread;
+            return _IndexedThread(
+              thread: SmsThreadSummary(
+                threadId: t.threadId,
+                address: t.address,
+                contactName: t.contactName,
+                body: t.body,
+                timestamp: t.timestamp,
+                isIncoming: t.isIncoming,
+                isRead: true,
+                messageCount: t.messageCount,
+                unreadCount: 0,
+              ),
+              analysis: entry.analysis,
+            );
+          })
+          .toList(growable: false);
       _notifyBadgeCount(next);
 
       setState(() {
@@ -360,17 +351,16 @@ class _MessagesScreenState extends State<MessagesScreen>
       });
 
       final count = selectedEntries.length;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              isTl
-                  ? 'Minarkahang nabasa ang $count usapan.'
-                  : 'Marked $count ${count == 1 ? 'conversation' : 'conversations'} as read.',
-            ),
+      showGuardiaSnackBar(
+        context,
+        SnackBar(
+          content: Text(
+            isTl
+                ? 'Minarkahang nabasa ang $count usapan.'
+                : 'Marked $count ${count == 1 ? 'conversation' : 'conversations'} as read.',
           ),
-        );
+        ),
+      );
       unawaited(_loadThreads());
     } finally {
       if (mounted) {
@@ -393,14 +383,16 @@ class _MessagesScreenState extends State<MessagesScreen>
       context: context,
       title: count == 1
           ? (isTl ? 'Burahin ang usapang ito?' : 'Delete conversation?')
-          : (isTl ? 'Burahin ang $count usapan?' : 'Delete $count conversations?'),
+          : (isTl
+                ? 'Burahin ang $count usapan?'
+                : 'Delete $count conversations?'),
       message: count == 1
           ? (isTl
-              ? 'Mabubura ang lahat ng SMS mula kay $singleLabel.'
-              : 'All SMS messages with $singleLabel will be permanently deleted.')
+                ? 'Mabubura ang lahat ng SMS mula kay $singleLabel.'
+                : 'All SMS messages with $singleLabel will be permanently deleted.')
           : (isTl
-              ? 'Tuluyang mabubura ang lahat ng SMS sa $count napiling usapan sa phone mo.'
-              : 'All SMS messages across $count selected conversations will be permanently deleted.'),
+                ? 'Tuluyang mabubura ang lahat ng SMS sa $count napiling usapan sa phone mo.'
+                : 'All SMS messages across $count selected conversations will be permanently deleted.'),
       confirmLabel: count == 1
           ? (isTl ? 'Burahin' : 'Delete')
           : (isTl ? 'Burahin ($count)' : 'Delete ($count)'),
@@ -443,17 +435,16 @@ class _MessagesScreenState extends State<MessagesScreen>
 
       if (!mounted) return;
       if (!deletedAny) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                isTl
-                    ? 'Gawing Default SMS App muna ang Guardia para makabura ng SMS.'
-                    : 'Set Guardia as Default SMS App to delete SMS conversations.',
-              ),
+        showGuardiaSnackBar(
+          context,
+          SnackBar(
+            content: Text(
+              isTl
+                  ? 'Gawing Default SMS App muna ang Guardia para makabura ng SMS.'
+                  : 'Set Guardia as Default SMS App to delete SMS conversations.',
             ),
-          );
+          ),
+        );
         return;
       }
 
@@ -469,19 +460,18 @@ class _MessagesScreenState extends State<MessagesScreen>
         _selectedKeys.clear();
       });
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              count == 1
-                  ? (isTl ? 'Nabura ang usapan.' : 'Conversation deleted.')
-                  : (isTl
+      showGuardiaSnackBar(
+        context,
+        SnackBar(
+          content: Text(
+            count == 1
+                ? (isTl ? 'Nabura ang usapan.' : 'Conversation deleted.')
+                : (isTl
                       ? 'Nabura ang $count usapan.'
                       : 'Deleted $count conversations.'),
-            ),
           ),
-        );
+        ),
+      );
       unawaited(_loadThreads());
     } finally {
       if (mounted) {
@@ -545,13 +535,13 @@ class _MessagesScreenState extends State<MessagesScreen>
     if (widget.settings.hapticsEnabled) HapticFeedback.lightImpact();
     final created = await Navigator.of(context)
         .push<({String address, String? contactName})>(
-      MaterialPageRoute<({String address, String? contactName})>(
-        builder: (_) => NewMessageScreen(
-          settings: widget.settings,
-          androidBridge: widget.androidBridge,
-        ),
-      ),
-    );
+          MaterialPageRoute<({String address, String? contactName})>(
+            builder: (_) => NewMessageScreen(
+              settings: widget.settings,
+              androidBridge: widget.androidBridge,
+            ),
+          ),
+        );
     if (!mounted || created == null) return;
     await _loadThreads();
     if (!mounted) return;
@@ -580,17 +570,16 @@ class _MessagesScreenState extends State<MessagesScreen>
     );
     if (!mounted) return false;
     if (!deleted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              isTl
-                  ? 'Gawing Default SMS App muna ang Guardia para makabura ng SMS.'
-                  : 'Set Guardia as Default SMS App to delete SMS conversations.',
-            ),
+      showGuardiaSnackBar(
+        context,
+        SnackBar(
+          content: Text(
+            isTl
+                ? 'Gawing Default SMS App muna ang Guardia para makabura ng SMS.'
+                : 'Set Guardia as Default SMS App to delete SMS conversations.',
           ),
-        );
+        ),
+      );
       return false;
     }
     return true;
@@ -608,24 +597,26 @@ class _MessagesScreenState extends State<MessagesScreen>
   List<_IndexedThread> get _filteredThreads {
     final q = _query.trim().toLowerCase();
     final qDigits = _digitsOnly(q);
-    return _threads.where((entry) {
-      if (q.isNotEmpty) {
-        final matchName = entry.lowerName.contains(q);
-        final matchAddr = entry.lowerAddr.contains(q);
-        final matchDigits =
-            qDigits.isNotEmpty && entry.addrDigits.contains(qDigits);
-        final matchBody = entry.lowerBody.contains(q);
-        if (!matchName && !matchAddr && !matchDigits && !matchBody) {
-          return false;
-        }
-      }
-      return switch (_filter) {
-        _InboxFilter.all => true,
-        _InboxFilter.unread => entry.thread.unreadCount > 0,
-        _InboxFilter.alerts => entry.analysis.riskLevel != RiskLevel.low,
-        _InboxFilter.otps => entry.safeOtpCode != null,
-      };
-    }).toList(growable: false);
+    return _threads
+        .where((entry) {
+          if (q.isNotEmpty) {
+            final matchName = entry.lowerName.contains(q);
+            final matchAddr = entry.lowerAddr.contains(q);
+            final matchDigits =
+                qDigits.isNotEmpty && entry.addrDigits.contains(qDigits);
+            final matchBody = entry.lowerBody.contains(q);
+            if (!matchName && !matchAddr && !matchDigits && !matchBody) {
+              return false;
+            }
+          }
+          return switch (_filter) {
+            _InboxFilter.all => true,
+            _InboxFilter.unread => entry.thread.unreadCount > 0,
+            _InboxFilter.alerts => entry.analysis.riskLevel != RiskLevel.low,
+            _InboxFilter.otps => entry.safeOtpCode != null,
+          };
+        })
+        .toList(growable: false);
   }
 
   @override
@@ -635,14 +626,11 @@ class _MessagesScreenState extends State<MessagesScreen>
     final flaggedCount = _threads
         .where((e) => e.analysis.riskLevel != RiskLevel.low)
         .length;
-    final unreadCount =
-        _threads.where((e) => e.thread.unreadCount > 0).length;
+    final unreadCount = _threads.where((e) => e.thread.unreadCount > 0).length;
     final otpCount = _threads.where((e) => e.safeOtpCode != null).length;
     final visibleThreads = _filteredThreads;
     final selectedUnreadCount = _threads
-        .where(
-          (e) => _selectedKeys.contains(e.key) && e.thread.unreadCount > 0,
-        )
+        .where((e) => _selectedKeys.contains(e.key) && e.thread.unreadCount > 0)
         .length;
 
     return PopScope(
@@ -653,8 +641,9 @@ class _MessagesScreenState extends State<MessagesScreen>
         }
       },
       child: Scaffold(
-        backgroundColor:
-            _status.hasSmsPermissions ? palette.canvas : palette.surface,
+        backgroundColor: _status.hasSmsPermissions
+            ? palette.canvas
+            : palette.surface,
         floatingActionButton: (_status.hasSmsPermissions && !_selectionMode)
             ? Padding(
                 padding: EdgeInsets.only(
@@ -801,8 +790,9 @@ class _MessagesScreenState extends State<MessagesScreen>
                   showDot: false,
                   compact: true,
                   onTap: _setDefaultSms,
-                  semanticLabel:
-                      isTl ? 'Gawing Default SMS' : 'Set as Default SMS',
+                  semanticLabel: isTl
+                      ? 'Gawing Default SMS'
+                      : 'Set as Default SMS',
                 ),
               ],
             ],
@@ -819,11 +809,13 @@ class _MessagesScreenState extends State<MessagesScreen>
     required int selectedUnreadCount,
   }) {
     final selectedCount = _selectedKeys.length;
-    final allVisibleSelected = visibleThreads.isNotEmpty &&
+    final allVisibleSelected =
+        visibleThreads.isNotEmpty &&
         visibleThreads.every((e) => _selectedKeys.contains(e.key));
     final haptics = widget.settings.hapticsEnabled;
-    final brandTextInk =
-        palette.isDark ? palette.brandLight : palette.brandDark;
+    final brandTextInk = palette.isDark
+        ? palette.brandLight
+        : palette.brandDark;
 
     return SurfaceCard(
       elevated: true,
@@ -846,8 +838,9 @@ class _MessagesScreenState extends State<MessagesScreen>
                     onPressed: _exitSelectionMode,
                     borderRadius: AppRadius.borderPill,
                     haptic: haptics,
-                    semanticLabel:
-                        isTl ? 'Isara ang pagpili' : 'Exit selection mode',
+                    semanticLabel: isTl
+                        ? 'Isara ang pagpili'
+                        : 'Exit selection mode',
                     child: Container(
                       width: 38,
                       height: 38,
@@ -869,8 +862,8 @@ class _MessagesScreenState extends State<MessagesScreen>
                       selectedCount == 0
                           ? (isTl ? 'Pumili ng usapan' : 'Select chats')
                           : (isTl
-                              ? '$selectedCount napili'
-                              : '$selectedCount selected'),
+                                ? '$selectedCount napili'
+                                : '$selectedCount selected'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.title.copyWith(
@@ -964,11 +957,7 @@ class _MessagesScreenState extends State<MessagesScreen>
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        PixelIcon(
-                          'check',
-                          size: 14,
-                          color: brandTextInk,
-                        ),
+                        PixelIcon('check', size: 14, color: brandTextInk),
                         const SizedBox(width: 6),
                         Text(
                           isTl ? 'Markahang nabasa' : 'Mark read',
@@ -1020,8 +1009,8 @@ class _MessagesScreenState extends State<MessagesScreen>
                       Text(
                         selectedCount > 0
                             ? (isTl
-                                ? 'Burahin ($selectedCount)'
-                                : 'Delete ($selectedCount)')
+                                  ? 'Burahin ($selectedCount)'
+                                  : 'Delete ($selectedCount)')
                             : (isTl ? 'Burahin' : 'Delete'),
                         style: AppTypography.label.copyWith(
                           fontSize: 13,
@@ -1260,8 +1249,9 @@ class _MessagesScreenState extends State<MessagesScreen>
             color: palette.showDefaultCardBorder
                 ? palette.line
                 : palette.line.withValues(alpha: 0.75),
-            width:
-                palette.showDefaultCardBorder ? palette.cardBorderWidth : 0.75,
+            width: palette.showDefaultCardBorder
+                ? palette.cardBorderWidth
+                : 0.75,
           );
 
           return Center(
@@ -1333,9 +1323,9 @@ class _MessagesScreenState extends State<MessagesScreen>
                           onCopyOtp: entry.safeOtpCode == null
                               ? null
                               : () => _copyInboxOtp(
-                                    entry.key,
-                                    entry.safeOtpCode!,
-                                  ),
+                                  entry.key,
+                                  entry.safeOtpCode!,
+                                ),
                           onTap: () {
                             if (_selectionMode) {
                               _toggleSelection(entry.key);
@@ -1456,10 +1446,7 @@ class _MessagesScreenState extends State<MessagesScreen>
 }
 
 class _PermissionPrimerRow extends StatelessWidget {
-  const _PermissionPrimerRow({
-    required this.title,
-    required this.reason,
-  });
+  const _PermissionPrimerRow({required this.title, required this.reason});
 
   final String title;
   final String reason;
@@ -1472,11 +1459,7 @@ class _PermissionPrimerRow extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 3),
-          child: PixelIcon(
-            'check',
-            size: 17,
-            color: palette.brand,
-          ),
+          child: PixelIcon('check', size: 17, color: palette.brand),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -1545,8 +1528,9 @@ class _ConversationRow extends StatelessWidget {
     final unread = thread.unreadCount > 0;
     final avatarColors = _avatarPaletteFor(thread.displayName, palette);
     final badgeInk = palette.onBrand;
-    final brandTextInk =
-        palette.isDark ? palette.brandLight : palette.brandDark;
+    final brandTextInk = palette.isDark
+        ? palette.brandLight
+        : palette.brandDark;
     final preview = thread.isIncoming
         ? thread.body
         : '${isTaglish ? 'Ikaw' : 'You'}: ${thread.body}';
@@ -1677,8 +1661,9 @@ class _ConversationRow extends StatelessWidget {
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final textScale =
-                          MediaQuery.textScalerOf(context).scale(1.0);
+                      final textScale = MediaQuery.textScalerOf(
+                        context,
+                      ).scale(1.0);
                       final stackHeaderMeta =
                           textScale >= 1.5 || constraints.maxWidth < 200;
                       final timeText = _formatRelativeTime(
@@ -1692,8 +1677,9 @@ class _ConversationRow extends StatelessWidget {
                         style: AppTypography.meta.copyWith(
                           fontSize: 12,
                           color: unread ? palette.brand : palette.muted,
-                          fontWeight:
-                              unread ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight: unread
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       );
@@ -1706,10 +1692,7 @@ class _ConversationRow extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: rp.tint,
                                 borderRadius: AppRadius.borderPill,
-                                border: Border.all(
-                                  color: rp.border,
-                                  width: 1,
-                                ),
+                                border: Border.all(color: rp.border, width: 1),
                               ),
                               child: Text(
                                 risk == RiskLevel.high ? 'SCAM' : 'CAUTION',
@@ -1736,8 +1719,9 @@ class _ConversationRow extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: AppTypography.title.copyWith(
                                 fontSize: 16,
-                                fontWeight:
-                                    unread ? FontWeight.w700 : FontWeight.w600,
+                                fontWeight: unread
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
                                 color: palette.ink,
                               ),
                             ),
@@ -1746,10 +1730,7 @@ class _ConversationRow extends StatelessWidget {
                               spacing: 8,
                               runSpacing: 4,
                               crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                ?riskPill,
-                                timeWidget,
-                              ],
+                              children: [?riskPill, timeWidget],
                             ),
                           ] else
                             Row(
@@ -1883,11 +1864,11 @@ class _ConversationRow extends StatelessWidget {
                                       child: Text(
                                         otpCopied
                                             ? (isTaglish
-                                                ? 'Nakopya $safeOtpCode'
-                                                : 'Copied $safeOtpCode')
+                                                  ? 'Nakopya $safeOtpCode'
+                                                  : 'Copied $safeOtpCode')
                                             : (isTaglish
-                                                ? 'Kopyahin OTP $safeOtpCode'
-                                                : 'Copy OTP $safeOtpCode'),
+                                                  ? 'Kopyahin OTP $safeOtpCode'
+                                                  : 'Copy OTP $safeOtpCode'),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: AppTypography.monoSmall.copyWith(

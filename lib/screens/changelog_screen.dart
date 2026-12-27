@@ -11,6 +11,7 @@ import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// Offline bilingual release history & Play Store update handoff screen,
 /// accessible from Settings → Changelog (or tapping the Guardia version row).
@@ -38,17 +39,16 @@ class ChangelogScreen extends StatelessWidget {
       const ClipboardData(text: AndroidBridge.playStoreWebUrl),
     );
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            _isTaglish
-                ? 'Hindi mabuksan ang Play Store. Nakopya ang link ng Guardia.'
-                : 'Could not open Play Store. Copied Guardia listing link.',
-          ),
+    showGuardiaSnackBar(
+      context,
+      SnackBar(
+        content: Text(
+          _isTaglish
+              ? 'Hindi mabuksan ang Play Store. Nakopya ang link ng Guardia.'
+              : 'Could not open Play Store. Copied Guardia listing link.',
         ),
-      );
+      ),
+    );
   }
 
   @override
@@ -217,9 +217,11 @@ class ChangelogScreen extends StatelessWidget {
                           bottom: 10,
                         ),
                       ),
-                      for (var i = 0;
-                          i < AppChangelog.releases.length;
-                          i++) ...[
+                      for (
+                        var i = 0;
+                        i < AppChangelog.releases.length;
+                        i++
+                      ) ...[
                         if (i > 0) const SizedBox(height: 14),
                         StaggeredBlurReveal(
                           index: i,
@@ -242,10 +244,7 @@ class ChangelogScreen extends StatelessWidget {
 }
 
 class _ReleaseCard extends StatelessWidget {
-  const _ReleaseCard({
-    required this.release,
-    required this.isTaglish,
-  });
+  const _ReleaseCard({required this.release, required this.isTaglish});
 
   final ChangelogRelease release;
   final bool isTaglish;
@@ -256,25 +255,25 @@ class _ReleaseCard extends StatelessWidget {
   ) {
     return switch (tag) {
       ChangelogTag.added => (
-          bg: palette.brandTint,
-          fg: palette.isDark ? palette.brandLight : palette.brandDark,
-          border: palette.brandBorder,
-        ),
+        bg: palette.brandTint,
+        fg: palette.isDark ? palette.brandLight : palette.brandDark,
+        border: palette.brandBorder,
+      ),
       ChangelogTag.security => (
-          bg: palette.riskHighTint,
-          fg: palette.riskHigh,
-          border: palette.riskHighBorder,
-        ),
+        bg: palette.riskHighTint,
+        fg: palette.riskHigh,
+        border: palette.riskHighBorder,
+      ),
       ChangelogTag.improved => (
-          bg: palette.surfaceMuted,
-          fg: palette.ink,
-          border: palette.lineStrong,
-        ),
+        bg: palette.surfaceMuted,
+        fg: palette.ink,
+        border: palette.lineStrong,
+      ),
       ChangelogTag.fixed => (
-          bg: palette.riskLowTint,
-          fg: palette.riskLow,
-          border: palette.riskLowBorder,
-        ),
+        bg: palette.riskLowTint,
+        fg: palette.riskLow,
+        border: palette.riskLowBorder,
+      ),
     };
   }
 
@@ -292,11 +291,14 @@ class _ReleaseCard extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                  color:
-                      release.isLatest ? palette.ctaFill : palette.surfaceMuted,
+                  color: release.isLatest
+                      ? palette.ctaFill
+                      : palette.surfaceMuted,
                   borderRadius: AppRadius.borderPill,
                 ),
                 child: Text(
@@ -309,8 +311,10 @@ class _ReleaseCard extends StatelessWidget {
               ),
               if (release.isLatest)
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: palette.brandTint,
                     borderRadius: AppRadius.borderPill,

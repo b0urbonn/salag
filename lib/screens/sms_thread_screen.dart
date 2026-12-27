@@ -12,6 +12,7 @@ import '../widgets/confirm_modal.dart';
 import '../widgets/pixel_icon.dart';
 import '../widgets/guardia_ui_kit.dart';
 import '../widgets/spring_button.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// Extracts a 4-to-8 digit OTP code ONLY from verified-clean (`RiskLevel.low`
 /// with zero red flags) incoming OTP messages. Returns `null` for any flagged
@@ -258,11 +259,7 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
     final built = <_ThreadEntry>[];
     for (final msg in messages) {
       final analysis = msg.isIncoming
-          ? widget.analyzer.analyze(
-              msg.body,
-              source: 'sms',
-              now: msg.timestamp,
-            )
+          ? widget.analyzer.analyze(msg.body, source: 'sms', now: msg.timestamp)
           : null;
       if (analysis != null) {
         if (analysis.riskLevel == RiskLevel.high) {
@@ -272,8 +269,9 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
           highest = RiskLevel.medium;
         }
       }
-      final safeOtp =
-          msg.isIncoming ? extractSafeOtpCode(msg.body, analysis) : null;
+      final safeOtp = msg.isIncoming
+          ? extractSafeOtpCode(msg.body, analysis)
+          : null;
       built.add(
         _ThreadEntry(
           message: msg,
@@ -409,19 +407,18 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
     final isTl = widget.settings.language == AppLanguage.taglish;
     final count = selected.length;
     _exitSelectionMode();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            count == 1
-                ? (isTl ? 'Nakopya ang mensahe.' : 'Copied to clipboard.')
-                : (isTl
+    showGuardiaSnackBar(
+      context,
+      SnackBar(
+        content: Text(
+          count == 1
+              ? (isTl ? 'Nakopya ang mensahe.' : 'Copied to clipboard.')
+              : (isTl
                     ? 'Nakopya ang $count mensahe.'
                     : 'Copied $count messages.'),
-          ),
         ),
-      );
+      ),
+    );
   }
 
   Future<void> _copyOtpCode(String messageId, String otpCode) async {
@@ -430,15 +427,14 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
     if (!mounted) return;
     setState(() => _copiedOtpMessageId = messageId);
     final isTl = widget.settings.language == AppLanguage.taglish;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            isTl ? 'Nakopya ang OTP: $otpCode' : 'Copied OTP: $otpCode',
-          ),
+    showGuardiaSnackBar(
+      context,
+      SnackBar(
+        content: Text(
+          isTl ? 'Nakopya ang OTP: $otpCode' : 'Copied OTP: $otpCode',
         ),
-      );
+      ),
+    );
   }
 
   Future<void> _sendReply() async {
@@ -495,8 +491,9 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
     } else {
       setState(() {
         _sending = false;
-        _entries =
-            _entries.where((e) => e.message.id != optimistic.id).toList();
+        _entries = _entries
+            .where((e) => e.message.id != optimistic.id)
+            .toList();
       });
       if (_replyController.text.isEmpty) {
         _replyController.text = text;
@@ -505,17 +502,16 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
         );
       }
       final isTl = widget.settings.language == AppLanguage.taglish;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              isTl
-                  ? 'Hindi naipadala ang SMS. I-check ang SMS permissions o signal.'
-                  : 'Could not send SMS. Make sure SMS permissions are granted.',
-            ),
+      showGuardiaSnackBar(
+        context,
+        SnackBar(
+          content: Text(
+            isTl
+                ? 'Hindi naipadala ang SMS. I-check ang SMS permissions o signal.'
+                : 'Could not send SMS. Make sure SMS permissions are granted.',
           ),
-        );
+        ),
+      );
     }
   }
 
@@ -543,17 +539,16 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
       widget.onThreadMutated?.call();
       Navigator.of(context).pop();
     } else {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              isTl
-                  ? 'Gawing Default SMS App muna ang Guardia para makabura.'
-                  : 'Set Guardia as Default SMS App to delete conversations.',
-            ),
+      showGuardiaSnackBar(
+        context,
+        SnackBar(
+          content: Text(
+            isTl
+                ? 'Gawing Default SMS App muna ang Guardia para makabura.'
+                : 'Set Guardia as Default SMS App to delete conversations.',
           ),
-        );
+        ),
+      );
     }
   }
 
@@ -593,25 +588,23 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
         _entries = _buildEntries(remaining, pendingIds: pendingIds);
       });
       widget.onThreadMutated?.call();
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(isTl ? 'Nabura ang mensahe.' : 'Message deleted.'),
-          ),
-        );
+      showGuardiaSnackBar(
+        context,
+        SnackBar(
+          content: Text(isTl ? 'Nabura ang mensahe.' : 'Message deleted.'),
+        ),
+      );
     } else {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              isTl
-                  ? 'Gawing Default SMS App muna ang Guardia para makabura.'
-                  : 'Set Guardia as Default SMS App to delete messages.',
-            ),
+      showGuardiaSnackBar(
+        context,
+        SnackBar(
+          content: Text(
+            isTl
+                ? 'Gawing Default SMS App muna ang Guardia para makabura.'
+                : 'Set Guardia as Default SMS App to delete messages.',
           ),
-        );
+        ),
+      );
     }
   }
 
@@ -631,11 +624,11 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
           : (isTl ? 'Burahin ang $count mensahe?' : 'Delete $count messages?'),
       message: count == 1
           ? (isTl
-              ? 'Tuluyang mabubura ang SMS na ito sa phone mo.'
-              : 'This SMS message will be permanently deleted from your device.')
+                ? 'Tuluyang mabubura ang SMS na ito sa phone mo.'
+                : 'This SMS message will be permanently deleted from your device.')
           : (isTl
-              ? 'Tuluyang mabubura ang $count napiling SMS sa phone mo.'
-              : '$count selected SMS messages will be permanently deleted from your device.'),
+                ? 'Tuluyang mabubura ang $count napiling SMS sa phone mo.'
+                : '$count selected SMS messages will be permanently deleted from your device.'),
       confirmLabel: count == 1
           ? (isTl ? 'Burahin' : 'Delete')
           : (isTl ? 'Burahin ($count)' : 'Delete ($count)'),
@@ -657,24 +650,24 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
       if (realIds.length == 1) {
         deletedOk = await widget.androidBridge.deleteSmsMessage(realIds.first);
       } else if (realIds.length > 1) {
-        final deletedCount =
-            await widget.androidBridge.deleteSmsMessages(realIds);
+        final deletedCount = await widget.androidBridge.deleteSmsMessages(
+          realIds,
+        );
         deletedOk = deletedCount > 0;
       }
 
       if (!mounted) return;
       if (!deletedOk) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                isTl
-                    ? 'Gawing Default SMS App muna ang Guardia para makabura.'
-                    : 'Set Guardia as Default SMS App to delete messages.',
-              ),
+        showGuardiaSnackBar(
+          context,
+          SnackBar(
+            content: Text(
+              isTl
+                  ? 'Gawing Default SMS App muna ang Guardia para makabura.'
+                  : 'Set Guardia as Default SMS App to delete messages.',
             ),
-          );
+          ),
+        );
         return;
       }
 
@@ -696,19 +689,18 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
       });
       widget.onThreadMutated?.call();
 
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              count == 1
-                  ? (isTl ? 'Nabura ang mensahe.' : 'Message deleted.')
-                  : (isTl
+      showGuardiaSnackBar(
+        context,
+        SnackBar(
+          content: Text(
+            count == 1
+                ? (isTl ? 'Nabura ang mensahe.' : 'Message deleted.')
+                : (isTl
                       ? 'Nabura ang $count mensahe.'
                       : 'Deleted $count messages.'),
-            ),
           ),
-        );
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _busyDeleting = false);
@@ -803,17 +795,17 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
       case _MessageAction.copy:
         await Clipboard.setData(ClipboardData(text: entry.message.body));
         if (!mounted) return;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                isTl ? 'Nakopya ang mensahe.' : 'Copied to clipboard.',
-              ),
+        showGuardiaSnackBar(
+          context,
+          SnackBar(
+            content: Text(
+              isTl ? 'Nakopya ang mensahe.' : 'Copied to clipboard.',
             ),
-          );
+          ),
+        );
       case _MessageAction.scan:
-        final analysis = entry.analysis ??
+        final analysis =
+            entry.analysis ??
             widget.analyzer.analyze(
               entry.message.body,
               source: 'sms',
@@ -841,8 +833,9 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
     final palette = context.palette;
     final isTl = widget.settings.language == AppLanguage.taglish;
     final hasFlagged = _highestRisk != RiskLevel.low;
-    final headerRiskPalette =
-        hasFlagged ? RiskPalette.of(_highestRisk, palette) : null;
+    final headerRiskPalette = hasFlagged
+        ? RiskPalette.of(_highestRisk, palette)
+        : null;
     final latestFlagged = hasFlagged ? _latestFlaggedEntry : null;
 
     return PopScope(
@@ -881,130 +874,125 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
                         child: CircularProgressIndicator(color: palette.brand),
                       )
                     : _entries.isEmpty
-                        ? Center(
-                            child: SingleChildScrollView(
-                              padding: const EdgeInsets.all(24),
-                              child: GuardiaEmptyState(
-                                iconName: 'message-square',
-                                tone: GuardiaTone.brand,
-                                title: isTl
-                                    ? 'Wala pang mensahe dito.'
-                                    : 'No messages yet.',
-                                description: isTl
-                                    ? 'Magpadala ng SMS sa ibaba para simulan ang usapan.'
-                                    : 'Send a text below to start this conversation.',
-                                compact: true,
-                              ),
-                            ),
-                          )
-                        : ListView.builder(
-                            controller: _scrollController,
-                            scrollCacheExtent:
-                                const ScrollCacheExtent.pixels(600),
-                            keyboardDismissBehavior:
-                                ScrollViewKeyboardDismissBehavior.onDrag,
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                            itemCount: _entries.length,
-                            itemBuilder: (context, index) {
-                              final entry = _entries[index];
-                              final prev =
-                                  index > 0 ? _entries[index - 1] : null;
-                              final showDateDivider = prev == null ||
-                                  !_isSameCalendarDay(
-                                    prev.message.timestamp,
-                                    entry.message.timestamp,
-                                  );
-                              final next = index + 1 < _entries.length
-                                  ? _entries[index + 1]
-                                  : null;
-                              final isGroupedWithNext = next != null &&
-                                  next.message.isIncoming ==
-                                      entry.message.isIncoming &&
-                                  _isSameCalendarDay(
-                                    entry.message.timestamp,
-                                    next.message.timestamp,
-                                  ) &&
-                                  next.message.timestamp
-                                          .difference(entry.message.timestamp)
-                                          .inMinutes
-                                          .abs() <=
-                                      2 &&
-                                  entry.safeOtpCode == null &&
-                                  (entry.analysis == null ||
-                                      entry.analysis!.riskLevel ==
-                                          RiskLevel.low);
-                              final isSelected =
-                                  _selectedIds.contains(entry.message.id);
+                    ? Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(24),
+                          child: GuardiaEmptyState(
+                            iconName: 'message-square',
+                            tone: GuardiaTone.brand,
+                            title: isTl
+                                ? 'Wala pang mensahe dito.'
+                                : 'No messages yet.',
+                            description: isTl
+                                ? 'Magpadala ng SMS sa ibaba para simulan ang usapan.'
+                                : 'Send a text below to start this conversation.',
+                            compact: true,
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        controller: _scrollController,
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                        itemCount: _entries.length,
+                        itemBuilder: (context, index) {
+                          final entry = _entries[index];
+                          final prev = index > 0 ? _entries[index - 1] : null;
+                          final showDateDivider =
+                              prev == null ||
+                              !_isSameCalendarDay(
+                                prev.message.timestamp,
+                                entry.message.timestamp,
+                              );
+                          final next = index + 1 < _entries.length
+                              ? _entries[index + 1]
+                              : null;
+                          final isGroupedWithNext =
+                              next != null &&
+                              next.message.isIncoming ==
+                                  entry.message.isIncoming &&
+                              _isSameCalendarDay(
+                                entry.message.timestamp,
+                                next.message.timestamp,
+                              ) &&
+                              next.message.timestamp
+                                      .difference(entry.message.timestamp)
+                                      .inMinutes
+                                      .abs() <=
+                                  2 &&
+                              entry.safeOtpCode == null &&
+                              (entry.analysis == null ||
+                                  entry.analysis!.riskLevel == RiskLevel.low);
+                          final isSelected = _selectedIds.contains(
+                            entry.message.id,
+                          );
 
-                              return Center(
-                                child: ConstrainedBox(
-                                  constraints:
-                                      const BoxConstraints(maxWidth: 640),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      if (showDateDivider)
-                                        _DateSectionPill(
-                                          label: _formatDateSection(
-                                            entry.message.timestamp,
-                                            isTaglish: isTl,
-                                          ),
-                                        ),
-                                      _SmsBubble(
-                                        entry: entry,
+                          return Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 640),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (showDateDivider)
+                                    _DateSectionPill(
+                                      label: _formatDateSection(
+                                        entry.message.timestamp,
                                         isTaglish: isTl,
-                                        hapticsEnabled:
-                                            widget.settings.hapticsEnabled,
-                                        selectionMode: _selectionMode,
-                                        selected: isSelected,
-                                        otpCopied: _copiedOtpMessageId ==
-                                            entry.message.id,
-                                        showMeta: !isGroupedWithNext ||
-                                            entry.isPending,
-                                        bottomSpacing:
-                                            isGroupedWithNext ? 4 : 10,
-                                        onTapInSelection: () =>
-                                            _toggleMessageSelection(
+                                      ),
+                                    ),
+                                  _SmsBubble(
+                                    entry: entry,
+                                    isTaglish: isTl,
+                                    hapticsEnabled:
+                                        widget.settings.hapticsEnabled,
+                                    selectionMode: _selectionMode,
+                                    selected: isSelected,
+                                    otpCopied:
+                                        _copiedOtpMessageId == entry.message.id,
+                                    showMeta:
+                                        !isGroupedWithNext || entry.isPending,
+                                    bottomSpacing: isGroupedWithNext ? 4 : 10,
+                                    onTapInSelection: () =>
+                                        _toggleMessageSelection(
                                           entry.message.id,
                                         ),
-                                        onCopyOtp: entry.safeOtpCode == null
-                                            ? null
-                                            : () => _copyOtpCode(
-                                                  entry.message.id,
-                                                  entry.safeOtpCode!,
-                                                ),
-                                        onInspect: (_selectionMode ||
-                                                entry.analysis == null)
-                                            ? null
-                                            : () => widget.onInspectAnalysis(
-                                                  entry.analysis!,
-                                                ),
-                                        onLongPress: () {
-                                          if (_selectionMode) {
-                                            _toggleMessageSelection(
-                                              entry.message.id,
-                                            );
-                                          } else {
-                                            _showMessageActions(entry);
-                                          }
-                                        },
-                                      ),
-                                    ],
+                                    onCopyOtp: entry.safeOtpCode == null
+                                        ? null
+                                        : () => _copyOtpCode(
+                                            entry.message.id,
+                                            entry.safeOtpCode!,
+                                          ),
+                                    onInspect:
+                                        (_selectionMode ||
+                                            entry.analysis == null)
+                                        ? null
+                                        : () => widget.onInspectAnalysis(
+                                            entry.analysis!,
+                                          ),
+                                    onLongPress: () {
+                                      if (_selectionMode) {
+                                        _toggleMessageSelection(
+                                          entry.message.id,
+                                        );
+                                      } else {
+                                        _showMessageActions(entry);
+                                      }
+                                    },
                                   ),
-                                ),
-                              );
-                            },
-                          ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
               ),
               if (_selectionMode)
                 _buildSelectionBottomBar(palette: palette, isTaglish: isTl)
               else ...[
                 if (hasFlagged && !_hasDraft && !_loading)
-                  _buildQuickSafeVerifyBar(
-                    palette: palette,
-                    isTaglish: isTl,
-                  ),
+                  _buildQuickSafeVerifyBar(palette: palette, isTaglish: isTl),
                 _buildComposer(palette: palette, isTaglish: isTl),
               ],
             ],
@@ -1042,11 +1030,7 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            PixelIcon(
-              'eye',
-              size: 12.5,
-              color: riskPalette.accent,
-            ),
+            PixelIcon('eye', size: 12.5, color: riskPalette.accent),
             const SizedBox(width: 4),
             Flexible(
               child: Text(
@@ -1065,9 +1049,7 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
     );
 
     final toggleButton = SpringButton(
-      onPressed: () => setState(
-        () => _advisoryExpanded = !_advisoryExpanded,
-      ),
+      onPressed: () => setState(() => _advisoryExpanded = !_advisoryExpanded),
       borderRadius: AppRadius.borderPill,
       haptic: haptics,
       semanticLabel: _advisoryExpanded
@@ -1075,11 +1057,7 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
           : (isTaglish ? 'Ipakita ang payo' : 'Show safety tips'),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: PixelIcon(
-          'info',
-          size: 15,
-          color: riskPalette.accent,
-        ),
+        child: PixelIcon('info', size: 15, color: riskPalette.accent),
       ),
     );
 
@@ -1123,11 +1101,11 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
                             child: Text(
                               isHigh
                                   ? (isTaglish
-                                      ? 'May senyales ng scam'
-                                      : 'High-risk scam signs')
+                                        ? 'May senyales ng scam'
+                                        : 'High-risk scam signs')
                                   : (isTaglish
-                                      ? 'May kahina-hinala'
-                                      : 'Caution advised'),
+                                        ? 'May kahina-hinala'
+                                        : 'Caution advised'),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: AppTypography.label.copyWith(
@@ -1157,11 +1135,11 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
                         child: Text(
                           isHigh
                               ? (isTaglish
-                                  ? 'May senyales ng scam sa usapang ito'
-                                  : 'High-risk scam signs in this thread')
+                                    ? 'May senyales ng scam sa usapang ito'
+                                    : 'High-risk scam signs in this thread')
                               : (isTaglish
-                                  ? 'May kahina-hinalang mensahe dito'
-                                  : 'Caution advised in this thread'),
+                                    ? 'May kahina-hinalang mensahe dito'
+                                    : 'Caution advised in this thread'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.label.copyWith(
@@ -1189,11 +1167,11 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
                     child: Text(
                       isHigh
                           ? (isTaglish
-                              ? 'Huwag mag-click ng link, huwag magbigay ng OTP, at huwag magpadala ng pera nang walang beripikasyon.'
-                              : 'Avoid clicking links, sharing OTP codes, or sending money without verifying via an official channel.')
+                                ? 'Huwag mag-click ng link, huwag magbigay ng OTP, at huwag magpadala ng pera nang walang beripikasyon.'
+                                : 'Avoid clicking links, sharing OTP codes, or sending money without verifying via an official channel.')
                           : (isTaglish
-                              ? 'I-verify muna sa opisyal na app o tawag bago sumagot.'
-                              : 'Double-check via the official app or a voice call before acting.'),
+                                ? 'I-verify muna sa opisyal na app o tawag bago sumagot.'
+                                : 'Double-check via the official app or a voice call before acting.'),
                       style: AppTypography.meta.copyWith(
                         fontSize: 12,
                         height: 1.35,
@@ -1292,11 +1270,13 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
     required bool isTaglish,
   }) {
     final count = _selectedIds.length;
-    final allSelected = _entries.isNotEmpty &&
+    final allSelected =
+        _entries.isNotEmpty &&
         _entries.every((e) => _selectedIds.contains(e.message.id));
     final haptics = widget.settings.hapticsEnabled;
-    final brandTextInk =
-        palette.isDark ? palette.brandLight : palette.brandDark;
+    final brandTextInk = palette.isDark
+        ? palette.brandLight
+        : palette.brandDark;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
@@ -1321,8 +1301,9 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
                     SpringButton(
                       onPressed: _exitSelectionMode,
                       borderRadius: AppRadius.borderPill,
-                      semanticLabel:
-                          isTaglish ? 'Isara ang pagpili' : 'Exit selection',
+                      semanticLabel: isTaglish
+                          ? 'Isara ang pagpili'
+                          : 'Exit selection',
                       haptic: haptics,
                       child: Container(
                         width: 38,
@@ -1344,8 +1325,8 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
                       child: Text(
                         count == 0
                             ? (isTaglish
-                                ? 'Pumili ng mensahe'
-                                : 'Select messages')
+                                  ? 'Pumili ng mensahe'
+                                  : 'Select messages')
                             : (isTaglish ? '$count napili' : '$count selected'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1453,17 +1434,15 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
                       PixelIcon(
                         'clipboard-copy',
                         size: 15,
-                        color: hasSelection
-                            ? palette.ink
-                            : palette.disabledInk,
+                        color: hasSelection ? palette.ink : palette.disabledInk,
                       ),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
                           hasSelection
                               ? (isTaglish
-                                  ? 'Kopyahin ($count)'
-                                  : 'Copy ($count)')
+                                    ? 'Kopyahin ($count)'
+                                    : 'Copy ($count)')
                               : (isTaglish ? 'Kopyahin' : 'Copy'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1519,8 +1498,8 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
                         child: Text(
                           hasSelection
                               ? (isTaglish
-                                  ? 'Burahin ($count)'
-                                  : 'Delete ($count)')
+                                    ? 'Burahin ($count)'
+                                    : 'Delete ($count)')
                               : (isTaglish ? 'Burahin' : 'Delete'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1676,9 +1655,7 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
                           style: AppTypography.meta.copyWith(
                             fontSize: 12,
                             color: palette.muted,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
@@ -1726,19 +1703,16 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
                     shape: BoxShape.circle,
                   ),
                   alignment: Alignment.center,
-                  child: PixelIcon(
-                    'phone-call',
-                    size: 16,
-                    color: palette.ink,
-                  ),
+                  child: PixelIcon('phone-call', size: 16, color: palette.ink),
                 ),
               ),
               const SizedBox(width: 6),
               SpringButton(
                 onPressed: _deleteConversation,
                 borderRadius: AppRadius.borderPill,
-                semanticLabel:
-                    isTaglish ? 'Burahin ang usapan' : 'Delete conversation',
+                semanticLabel: isTaglish
+                    ? 'Burahin ang usapan'
+                    : 'Delete conversation',
                 haptic: widget.settings.hapticsEnabled,
                 child: Container(
                   width: 36,
@@ -1748,11 +1722,7 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
                     shape: BoxShape.circle,
                   ),
                   alignment: Alignment.center,
-                  child: PixelIcon(
-                    'trash',
-                    size: 16,
-                    color: palette.muted,
-                  ),
+                  child: PixelIcon('trash', size: 16, color: palette.muted),
                 ),
               ),
             ],
@@ -1770,8 +1740,9 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
     final canSend = _hasDraft && !_sending;
     final showCounter = _replyLength > 100;
     final isMultipart = _replyLength > 160;
-    final sendIconColor =
-        (canSend || _sending) ? palette.onBrand : palette.disabledInk;
+    final sendIconColor = (canSend || _sending)
+        ? palette.onBrand
+        : palette.disabledInk;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 7),
@@ -1872,8 +1843,7 @@ class _SmsThreadScreenState extends State<SmsThreadScreen> {
                     onPressed: canSend ? _sendReply : null,
                     enabled: canSend,
                     borderRadius: AppRadius.borderPill,
-                    semanticLabel:
-                        isTaglish ? 'Ipadala ang SMS' : 'Send SMS',
+                    semanticLabel: isTaglish ? 'Ipadala ang SMS' : 'Send SMS',
                     haptic: widget.settings.hapticsEnabled,
                     child: AnimatedContainer(
                       duration: disableAnimations
@@ -2047,8 +2017,10 @@ class _ThreadAvatar extends StatelessWidget {
       (fill: Color(0xFF2A203A), ink: Color(0xFFCBB2F2)),
     ];
 
-    final hash = seed.codeUnits
-        .fold<int>(0, (acc, c) => (acc * 31 + c) & 0x7fffffff);
+    final hash = seed.codeUnits.fold<int>(
+      0,
+      (acc, c) => (acc * 31 + c) & 0x7fffffff,
+    );
     final list = palette.isDark ? darkTones : lightTones;
     return list[hash % list.length];
   }
@@ -2127,15 +2099,19 @@ class _SmsBubble extends StatelessWidget {
     final isIncoming = message.isIncoming;
     final flagged =
         isIncoming && analysis != null && analysis.riskLevel != RiskLevel.low;
-    final riskPalette =
-        flagged ? RiskPalette.of(analysis.riskLevel, palette) : null;
+    final riskPalette = flagged
+        ? RiskPalette.of(analysis.riskLevel, palette)
+        : null;
     final checkInk = palette.onBrand;
-    final brandTextInk =
-        palette.isDark ? palette.brandLight : palette.brandDark;
+    final brandTextInk = palette.isDark
+        ? palette.brandLight
+        : palette.brandDark;
 
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final maxBubbleWidth = (screenWidth * (selectionMode ? 0.72 : 0.82))
-        .clamp(160.0, 440.0);
+    final maxBubbleWidth = (screenWidth * (selectionMode ? 0.72 : 0.82)).clamp(
+      160.0,
+      440.0,
+    );
     final bubbleRadius = BorderRadius.only(
       topLeft: const Radius.circular(20),
       topRight: const Radius.circular(20),
@@ -2149,14 +2125,16 @@ class _SmsBubble extends StatelessWidget {
         ? timeText
         : '$timeText · ${entry.isPending ? (isTaglish ? 'Ipinapadala...' : 'Sending...') : 'SMS'}';
 
-    final topFlags =
-        flagged ? analysis.flags.take(2).toList(growable: false) : const [];
+    final topFlags = flagged
+        ? analysis.flags.take(2).toList(growable: false)
+        : const [];
 
     final bubbleBody = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxBubbleWidth),
       child: Column(
-        crossAxisAlignment:
-            isIncoming ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+        crossAxisAlignment: isIncoming
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.end,
         children: [
           if (!isIncoming)
             Container(
@@ -2267,11 +2245,11 @@ class _SmsBubble extends StatelessWidget {
                         child: Text(
                           otpCopied
                               ? (isTaglish
-                                  ? 'Nakopya ✓ · ${entry.safeOtpCode}'
-                                  : 'Copied ✓ · ${entry.safeOtpCode}')
+                                    ? 'Nakopya ✓ · ${entry.safeOtpCode}'
+                                    : 'Copied ✓ · ${entry.safeOtpCode}')
                               : (isTaglish
-                                  ? 'Kopyahin OTP · ${entry.safeOtpCode}'
-                                  : 'Copy OTP · ${entry.safeOtpCode}'),
+                                    ? 'Kopyahin OTP · ${entry.safeOtpCode}'
+                                    : 'Copy OTP · ${entry.safeOtpCode}'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.monoSmall.copyWith(
@@ -2357,8 +2335,8 @@ class _SmsBubble extends StatelessWidget {
                             PixelIcon(
                               riskPalette.iconName,
                               size: 12,
-                              color: riskPalette.accent.computeLuminance() >
-                                      0.30
+                              color:
+                                  riskPalette.accent.computeLuminance() > 0.30
                                   ? palette.canvas
                                   : Colors.white,
                             ),
@@ -2370,7 +2348,8 @@ class _SmsBubble extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTypography.monoSmall.copyWith(
                                   fontSize: 10.5,
-                                  color: riskPalette.accent.computeLuminance() >
+                                  color:
+                                      riskPalette.accent.computeLuminance() >
                                           0.30
                                       ? palette.canvas
                                       : Colors.white,

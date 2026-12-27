@@ -74,8 +74,8 @@ class _BubbleDisclosureDialog extends StatelessWidget {
             ? 'Maliit na Bubble · Draggable'
             : 'Small Bubble · Draggable',
         body: isTaglish
-            ? 'Isa lang na bilog na icon na puwede mong i-drag at i-snap sa gilid ng screen. I-tap ito para lumabas ang actions: Start/Stop detection, Scan check (mag-paste ng kahina-hinalang text para sa on-device scam check), Show alert result (kapag may na-detect), Open app, at Hide this button.'
-            : 'A single circular icon you can drag and snap to either screen edge. Tap it to reveal its actions: Start/Stop detection, Scan check (paste suspicious text for an on-device scam check), Show alert result (after a detection), Open app, and Hide this button.',
+            ? 'Isa lang na bilog na icon na puwede mong i-drag at i-snap sa gilid ng screen. I-tap ito para lumabas ang actions: Start/Stop detection, Scan check (mag-paste ng kahina-hinalang text para sa on-device scam check), Show alert result (kapag may na-detect), at Open app.'
+            : 'A single circular icon you can drag and snap to either screen edge. Tap it to reveal its actions: Start/Stop detection, Scan check (paste suspicious text for an on-device scam check), Show alert result (after a detection), and Open app.',
       ),
       (
         icon: 'eye',
@@ -90,8 +90,8 @@ class _BubbleDisclosureDialog extends StatelessWidget {
         icon: 'settings',
         heading: isTaglish ? 'Paano I-off' : 'How to Turn It Off',
         body: isTaglish
-            ? 'I-disable ito anumang oras sa Deepfake tab → Floating Bubble, sa Settings → Configure Protection → Floating Bubble (Deepfake), o i-tap ang "Stop" sa "Guardia Floating Bubble" notification. Gamitin ang "Hide this button" para pansamantalang itago, o i-revoke ang "Appear on top" permission sa Android Settings anumang oras.'
-            : 'Disable it anytime in Deepfake tab → Floating Bubble, Settings → Configure Protection → Floating Bubble (Deepfake), or tap "Stop" in the "Guardia Floating Bubble" notification. Use "Hide this button" to hide it temporarily, or revoke "Appear on top" in Android Settings anytime.',
+            ? 'I-off ito anumang oras sa Deepfake tab → Floating Bubble, sa Settings → Configure Protection → Floating Bubble (Deepfake), o i-tap ang "Stop" sa "Guardia Floating Bubble" notification. Pwede mo ring i-revoke ang "Appear on top" permission sa Android Settings anumang oras.'
+            : 'Turn it off anytime in Deepfake tab → Floating Bubble, Settings → Configure Protection → Floating Bubble (Deepfake), or tap "Stop" in the "Guardia Floating Bubble" notification. You can also revoke "Appear on top" in Android Settings anytime.',
       ),
     ];
 

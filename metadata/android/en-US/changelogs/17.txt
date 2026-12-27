@@ -1,5 +1,5 @@
 Guardia v1.5.0:
-- NEW Floating Deepfake & Quick-Scan Bubble (opt-in): start/stop Call Guard over calls with native screen consent, run offline pasted-text Scan check, or hide/stop anytime
+- NEW Floating Deepfake & Quick-Scan Bubble (opt-in): start/stop Call Guard over calls with native screen consent, run offline pasted-text Scan check, or stop anytime
 - IMPROVED Redesigned Deepfake Guard screen & viewfinder with sonar orb and Face Swap/AI Video/Latency metrics
 - IMPROVED Per-brain AI RAM controls (Load/Unload in RAM) & Configure Protection Settings sheet
 - FIXED Android 14-16 partial screen sharing, synced daily quota & overlay stability

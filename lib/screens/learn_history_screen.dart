@@ -15,6 +15,7 @@ import '../widgets/spring_button.dart';
 import '../widgets/staggered_blur_reveal.dart';
 import '../widgets/surface_card.dart';
 import 'scam_spotter_screen.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// Backwards-compatible alias in case external references import the old name.
 typedef LearnHistoryScreen = LearnScreen;
@@ -94,8 +95,7 @@ class _LearnScreenState extends State<LearnScreen> {
     if (widget.settings.hapticsEnabled) {
       HapticFeedback.selectionClick();
     }
-    final isTaglish =
-        AppStrings.of(widget.settings.language).isTaglish;
+    final isTaglish = AppStrings.of(widget.settings.language).isTaglish;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -106,9 +106,7 @@ class _LearnScreenState extends State<LearnScreen> {
         return Container(
           decoration: BoxDecoration(
             color: palette.surface,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(24),
-            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
           padding: EdgeInsets.only(
             bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
@@ -240,7 +238,8 @@ class _LearnScreenState extends State<LearnScreen> {
     );
   }
 
-  static GuardiaTone _guideTone(ScamGuideCard guide) => switch (guide.category) {
+  static GuardiaTone _guideTone(ScamGuideCard guide) =>
+      switch (guide.category) {
         ScamTopicCategory.callsAndDeepfakes => GuardiaTone.brand,
         ScamTopicCategory.paymentsAndApks => GuardiaTone.warning,
         ScamTopicCategory.textsAndLinks => GuardiaTone.danger,
@@ -249,17 +248,20 @@ class _LearnScreenState extends State<LearnScreen> {
 
   List<VerifiedInstitution> _filteredInstitutions() {
     final trimmed = _searchQuery.trim().toLowerCase();
-    return RescueAndTrainerData.verifiedDirectory.where((inst) {
-      final matchesCategory = _selectedDirectoryCategory == 'All' ||
-          inst.category == _selectedDirectoryCategory;
-      if (!matchesCategory) return false;
-      if (trimmed.isEmpty) return true;
-      return inst.name.toLowerCase().contains(trimmed) ||
-          inst.category.toLowerCase().contains(trimmed) ||
-          inst.officialDomain.toLowerCase().contains(trimmed) ||
-          inst.hotline.toLowerCase().contains(trimmed) ||
-          inst.commonFakeExample.toLowerCase().contains(trimmed);
-    }).toList(growable: false);
+    return RescueAndTrainerData.verifiedDirectory
+        .where((inst) {
+          final matchesCategory =
+              _selectedDirectoryCategory == 'All' ||
+              inst.category == _selectedDirectoryCategory;
+          if (!matchesCategory) return false;
+          if (trimmed.isEmpty) return true;
+          return inst.name.toLowerCase().contains(trimmed) ||
+              inst.category.toLowerCase().contains(trimmed) ||
+              inst.officialDomain.toLowerCase().contains(trimmed) ||
+              inst.hotline.toLowerCase().contains(trimmed) ||
+              inst.commonFakeExample.toLowerCase().contains(trimmed);
+        })
+        .toList(growable: false);
   }
 
   Future<void> _openSpotterTrainer() async {
@@ -283,9 +285,7 @@ class _LearnScreenState extends State<LearnScreen> {
     }
     await Clipboard.setData(ClipboardData(text: text));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(toastMessage)));
+    showGuardiaSnackBar(context, SnackBar(content: Text(toastMessage)));
   }
 
   Future<void> _dialNumber(
@@ -337,10 +337,10 @@ class _LearnScreenState extends State<LearnScreen> {
     final matchedDirectory = _filteredInstitutions();
     final visibleDirectory =
         isSearching || isCategoryFiltered || _showAllDirectory
-            ? matchedDirectory
-            : matchedDirectory.take(_collapsedDirectoryCount).toList(
-                growable: false,
-              );
+        ? matchedDirectory
+        : matchedDirectory
+              .take(_collapsedDirectoryCount)
+              .toList(growable: false);
     final totalDirectoryCount = RescueAndTrainerData.verifiedDirectory.length;
 
     final subtitle = isTaglish
@@ -461,20 +461,22 @@ class _LearnScreenState extends State<LearnScreen> {
                   clipBehavior: Clip.none,
                   child: Row(
                     children: [
-                      for (var i = 0;
-                          i < ScamTopicCategory.values.length;
-                          i++) ...[
+                      for (
+                        var i = 0;
+                        i < ScamTopicCategory.values.length;
+                        i++
+                      ) ...[
                         if (i > 0) const SizedBox(width: 8),
                         _LearnFilterPill(
-                          label: ScamTopicCategory.values[i]
-                              .label(isTaglish: isTaglish),
+                          label: ScamTopicCategory.values[i].label(
+                            isTaglish: isTaglish,
+                          ),
                           iconName: ScamTopicCategory.values[i].iconName,
                           selected:
                               _selectedTopic == ScamTopicCategory.values[i],
                           hapticsEnabled: haptics,
                           onTap: () => setState(
-                            () =>
-                                _selectedTopic = ScamTopicCategory.values[i],
+                            () => _selectedTopic = ScamTopicCategory.values[i],
                           ),
                         ),
                       ],
@@ -492,8 +494,9 @@ class _LearnScreenState extends State<LearnScreen> {
                       isTaglish: isTaglish,
                     ),
                     const SizedBox(height: 8),
-                    for (final guide in filteredGuides
-                        .where((g) => g.track == track)) ...[
+                    for (final guide in filteredGuides.where(
+                      (g) => g.track == track,
+                    )) ...[
                       _LessonCard(
                         guide: guide,
                         isTaglish: isTaglish,
@@ -527,11 +530,7 @@ class _LearnScreenState extends State<LearnScreen> {
                     children: [
                       for (var i = 0; i < goldenRules.length; i++) ...[
                         if (i > 0)
-                          Divider(
-                            height: 1,
-                            indent: 62,
-                            color: palette.line,
-                          ),
+                          Divider(height: 1, indent: 62, color: palette.line),
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
@@ -617,7 +616,8 @@ class _LearnScreenState extends State<LearnScreen> {
                           label: directoryCategories[i] == 'All' && isTaglish
                               ? 'Lahat'
                               : directoryCategories[i],
-                          selected: _selectedDirectoryCategory ==
+                          selected:
+                              _selectedDirectoryCategory ==
                               directoryCategories[i],
                           hapticsEnabled: haptics,
                           onTap: () => setState(
@@ -660,9 +660,11 @@ class _LearnScreenState extends State<LearnScreen> {
                           )
                         : Column(
                             children: [
-                              for (var i = 0;
-                                  i < visibleDirectory.length;
-                                  i++) ...[
+                              for (
+                                var i = 0;
+                                i < visibleDirectory.length;
+                                i++
+                              ) ...[
                                 if (i > 0)
                                   Divider(
                                     height: 1,
@@ -721,17 +723,18 @@ class _LearnScreenState extends State<LearnScreen> {
                                       horizontal: 16,
                                       vertical: 12,
                                     ),
-                                    color: palette.surfaceMuted
-                                        .withValues(alpha: 0.5),
+                                    color: palette.surfaceMuted.withValues(
+                                      alpha: 0.5,
+                                    ),
                                     alignment: Alignment.center,
                                     child: Text(
                                       _showAllDirectory
                                           ? (isTaglish
-                                              ? 'Bawasan ang listahan'
-                                              : 'Show top $_collapsedDirectoryCount')
+                                                ? 'Bawasan ang listahan'
+                                                : 'Show top $_collapsedDirectoryCount')
                                           : (isTaglish
-                                              ? 'Ipakita lahat ($totalDirectoryCount)'
-                                              : 'Show all $totalDirectoryCount'),
+                                                ? 'Ipakita lahat ($totalDirectoryCount)'
+                                                : 'Show all $totalDirectoryCount'),
                                       textAlign: TextAlign.center,
                                       style: AppTypography.label.copyWith(
                                         fontSize: 14,
@@ -764,15 +767,13 @@ class _LearnScreenState extends State<LearnScreen> {
                     borderRadius: AppRadius.borderLg,
                     child: Column(
                       children: [
-                        for (var i = 0;
-                            i < LearnContent.officialHotlines.length;
-                            i++) ...[
+                        for (
+                          var i = 0;
+                          i < LearnContent.officialHotlines.length;
+                          i++
+                        ) ...[
                           if (i > 0)
-                            Divider(
-                              height: 1,
-                              indent: 16,
-                              color: palette.line,
-                            ),
+                            Divider(height: 1, indent: 16, color: palette.line),
                           _HotlineListRow(
                             hotline: LearnContent.officialHotlines[i],
                             strings: strings,
@@ -815,15 +816,14 @@ class _LearnScreenState extends State<LearnScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness:
-            palette.isDark ? Brightness.light : Brightness.dark,
-        statusBarBrightness:
-            palette.isDark ? Brightness.dark : Brightness.light,
+        statusBarIconBrightness: palette.isDark
+            ? Brightness.light
+            : Brightness.dark,
+        statusBarBrightness: palette.isDark
+            ? Brightness.dark
+            : Brightness.light,
       ),
-      child: Scaffold(
-        backgroundColor: palette.canvas,
-        body: body,
-      ),
+      child: Scaffold(backgroundColor: palette.canvas, body: body),
     );
   }
 }
@@ -856,7 +856,7 @@ class _SpotterHeroCard extends StatelessWidget {
     final hasProgress = settings.quizTotalAnswered > 0;
     final accuracy = hasProgress
         ? ((settings.quizTotalCorrect / settings.quizTotalAnswered) * 100)
-            .round()
+              .round()
         : 0;
 
     final String subtitleLine;
@@ -921,9 +921,7 @@ class _SpotterHeroCard extends StatelessWidget {
           children: [
             const Positioned.fill(
               child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _HeroRadarArcsPainter(),
-                ),
+                child: CustomPaint(painter: _HeroRadarArcsPainter()),
               ),
             ),
             Padding(
@@ -1026,11 +1024,7 @@ class _QuickActionsBentoPair extends StatelessWidget {
         if (shouldStack) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              rescueCard,
-              const SizedBox(height: 10),
-              callCard,
-            ],
+            children: [rescueCard, const SizedBox(height: 10), callCard],
           );
         }
         return IntrinsicHeight(
@@ -1090,11 +1084,7 @@ class _QuickActionBentoCard extends StatelessWidget {
                   radius: 10,
                   tone: tone,
                 ),
-                PixelIcon(
-                  'chevron-right',
-                  size: 16,
-                  color: palette.muted,
-                ),
+                PixelIcon('chevron-right', size: 16, color: palette.muted),
               ],
             ),
             const SizedBox(height: 11),
@@ -1186,10 +1176,7 @@ class _LearnFilterPill extends StatelessWidget {
               ],
               Text(
                 label,
-                style: AppTypography.label.copyWith(
-                  fontSize: 13,
-                  color: fg,
-                ),
+                style: AppTypography.label.copyWith(fontSize: 13, color: fg),
               ),
             ],
           ),
@@ -1356,9 +1343,7 @@ class _GuideCalloutBox extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: AppTypography.eyebrow.copyWith(
-                    color: accentColor,
-                  ),
+                  style: AppTypography.eyebrow.copyWith(color: accentColor),
                 ),
               ),
             ],
@@ -1407,10 +1392,7 @@ class _GuideActionPill extends StatelessWidget {
         decoration: BoxDecoration(
           color: palette.surface,
           borderRadius: AppRadius.borderMd,
-          border: Border.all(
-            color: palette.brandBorder,
-            width: 0.9,
-          ),
+          border: Border.all(color: palette.brandBorder, width: 0.9),
           boxShadow: palette.cardShadows,
         ),
         child: Row(
@@ -1421,10 +1403,7 @@ class _GuideActionPill extends StatelessWidget {
             Flexible(
               child: Text(
                 label,
-                style: AppTypography.label.copyWith(
-                  fontSize: 13.5,
-                  color: fg,
-                ),
+                style: AppTypography.label.copyWith(fontSize: 13.5, color: fg),
               ),
             ),
             const SizedBox(width: 6),
@@ -1552,11 +1531,7 @@ class _VerifiedDirectoryRow extends StatelessWidget {
       child: stackActions
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                infoColumn,
-                const SizedBox(height: 10),
-                actionButtons,
-              ],
+              children: [infoColumn, const SizedBox(height: 10), actionButtons],
             )
           : Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1654,10 +1629,7 @@ class _HotlineListRow extends StatelessWidget {
       children: [
         Text(
           hotline.agency,
-          style: AppTypography.label.copyWith(
-            fontSize: 15,
-            color: palette.ink,
-          ),
+          style: AppTypography.label.copyWith(fontSize: 15, color: palette.ink),
         ),
         const SizedBox(height: 2),
         Text(
@@ -1708,11 +1680,7 @@ class _HotlineListRow extends StatelessWidget {
       child: stackActions
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                infoColumn,
-                const SizedBox(height: 10),
-                actionButtons,
-              ],
+              children: [infoColumn, const SizedBox(height: 10), actionButtons],
             )
           : Row(
               crossAxisAlignment: CrossAxisAlignment.center,

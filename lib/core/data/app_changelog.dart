@@ -5,9 +5,9 @@ import 'package:flutter/foundation.dart';
 class AppReleaseInfo {
   AppReleaseInfo._();
 
-  static const String appVersion = '1.5.0';
+  static const String appVersion = '1.5.1';
   static const String appVersionLabel = 'v$appVersion';
-  static const int buildNumber = 17;
+  static const int buildNumber = 18;
   static const String bundledRulesVersion = '2.1.0';
   static const String effectiveDateEn = 'December 2026';
   static const String effectiveDateTaglish = 'Disyembre 2026';
@@ -89,6 +89,54 @@ class AppChangelog {
 
   static const List<ChangelogRelease> releases = [
     ChangelogRelease(
+      version: 'v1.5.1',
+      dateEn: 'December 27, 2026',
+      dateTaglish: 'Disyembre 27, 2026',
+      headlineEn:
+          'Web Guard Bulk Blocking, Searchable Site Viewers & Terminal-Style Block Log',
+      headlineTaglish:
+          'Web Guard Bulk Blocking, May Search na Site Viewers at Terminal-Style na Block Log',
+      isLatest: true,
+      items: [
+        ChangelogItem(
+          tag: ChangelogTag.added,
+          titleEn: 'Block Whole Site Lists at Once',
+          titleTaglish: 'Mag-block ng Buong Listahan ng Sites nang Isang Bagsak',
+          detailEn:
+              'The Web Guard quick-add field now accepts pasted lists — one domain per line or comma/space separated. Every entry is normalized and de-duplicated automatically, already-blocked domains are skipped with a count, and matching Allowlist entries are removed so nothing conflicts.',
+          detailTaglish:
+              'Tumatanggap na ang Web Guard quick-add field ng mga naka-paste na listahan — isang domain kada linya o hiwalay sa comma/space. Awtomatikong na-no-normalize at na-de-duplicate ang bawat entry, nilalaktawan ang mga naka-block na nang dati kasama ang bilang, at tinatanggal ang tugmang Allowlist entries para walang salungatan.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.improved,
+          titleEn: 'Scrollable Blocked & Allowed Site Viewers',
+          titleTaglish: 'May Sariling Scroll at Search na Blocked at Allowed Site Viewers',
+          detailEn:
+              'Long custom lists no longer stretch the Blocked tab. Tapping the Blocked sites or Always Allowed card opens a dedicated full-height viewer with its own scrolling and live search, so hundreds of rules stay fast and easy to manage. Each blocked site still opens a details sheet with its coverage and a one-tap unblock.',
+          detailTaglish:
+              'Hindi na humahaba ang Blocked tab kahit libu-libong rules. Kapag pinindot ang Blocked sites o Always Allowed card, bubukas ang dedikadong fullscreen viewer na may sariling scroll at live search para mabilis mahanap ang rules. May detalye pa ring sheet ang bawat blocked site kasama ang saklaw at isang-tap na unblock.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.improved,
+          titleEn: 'Terminal-Style Block Log with Tap-for-Details',
+          titleTaglish: 'Terminal-Style na Block Log na may Tap-for-Details',
+          detailEn:
+              'The Web Guard log is now a compact monospace console — one line per blocked attempt with timestamp, severity-colored BLOCK tag, domain, reason and relative time. Tap any row for a centered details popup showing the exact time, reason, and vendor, plus quick Allow / Block-again actions. Allow now shows an Undo snackbar, and snackbar action labels are smaller and cleaner.',
+          detailTaglish:
+              'Ang Web Guard log ay naging compact na monospace console na — isang linya kada blocked attempt na may timestamp, severity-colored na BLOCK tag, domain, reason at relative time. Pindutin ang kahit anong row para sa centered details popup na may eksaktong oras, dahilan at vendor, kasama ang mabilisang Allow / I-block ulit. May Undo snackbar na ang Allow, at mas maliit na ang snackbar action labels.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.improved,
+          titleEn: 'Guardia Lifetime Now ₱249',
+          titleTaglish: 'Guardia Lifetime Ngayon ay ₱249 na',
+          detailEn:
+              'The Lifetime unlock is now priced at ₱249 — a one-time purchase that is yours forever — with a support-the-dev tagline on the paywall.',
+          detailTaglish:
+              'Ang Lifetime unlock ay nagiging ₱249 na — isang beses lang bayad, sa iyo na habambuhay — may tagline na nagpapakita ng suporta sa developer sa paywall.',
+        ),
+      ],
+    ),
+    ChangelogRelease(
       version: 'v1.5.0',
       dateEn: 'December 27, 2026',
       dateTaglish: 'Disyembre 27, 2026',
@@ -96,16 +144,16 @@ class AppChangelog {
           'Floating Deepfake & Quick-Scan Bubble, Redesigned Call Guard & Per-Brain AI RAM Controls',
       headlineTaglish:
           'Floating Deepfake at Quick-Scan Bubble, Bagong Call Guard UI at Per-Brain AI RAM Controls',
-      isLatest: true,
+      isLatest: false,
       items: [
         ChangelogItem(
           tag: ChangelogTag.added,
           titleEn: 'Floating Deepfake & Quick-Scan Bubble (Opt-In)',
           titleTaglish: 'Floating Deepfake at Quick-Scan Bubble (Opsyonal)',
           detailEn:
-              'Enable an optional draggable bubble over other apps (OFF by default, with prominent privacy disclosure) to start or stop Deepfake Call Guard without leaving your call, run a quick local "Scan check" on pasted texts, open recent alert results, or hide the bubble anytime from its menu or persistent notification. Reads zero content from other apps and still shows Android\'s native screen-capture consent prompt per session.',
+              'Enable an optional draggable bubble over other apps (OFF by default, with prominent privacy disclosure) to start or stop Deepfake Call Guard without leaving your call, watch a live scan percentage on the bubble itself, run a quick local "Scan check" on pasted texts, and open your latest alert result in one tap. Simple ON/OFF control with larger touch targets, high-contrast labels readable on any background, and a persistent notification Stop action. Reads zero content from other apps and still shows Android\'s native screen-capture consent prompt per session.',
           detailTaglish:
-              'I-enable ang opsyonal na draggable bubble sa ibabaw ng ibang apps (OFF by default, may malinaw na privacy disclosure) para mag-start o mag-stop ng Deepfake Call Guard nang hindi umaalis sa tawag, mag-quick "Scan check" ng nai-paste na text nang lokal, buksan ang alert result, o itago anumang oras mula sa menu o notification. Walang binabasa sa ibang apps at laging humihingi ng native Android screen-capture consent bawat session.',
+              'I-enable ang opsyonal na draggable bubble sa ibabaw ng ibang apps (OFF by default, may malinaw na privacy disclosure) para mag-start o mag-stop ng Deepfake Call Guard nang hindi umaalis sa tawag, makita ang live scan percentage mismo sa bubble, mag-quick "Scan check" ng nai-paste na text nang lokal, at buksan ang pinakabagong alert result sa isang tap. Payak na ON/OFF control na may mas malalaking touch targets, malinaw na label sa anumang background, at Stop action sa notification. Walang binabasa sa ibang apps at laging humihingi ng native Android screen-capture consent bawat session.',
         ),
         ChangelogItem(
           tag: ChangelogTag.improved,
@@ -133,6 +181,15 @@ class AppChangelog {
               'Grouped all protection toggles (Default SMS, Call Screening, Floating Bubble, Web Guard, Adware Cleaner, and AI Engine) into a live Configure Protection bottom sheet, refreshed the Guardia Lifetime card, and added a Get in touch shortcut.',
           detailTaglish:
               'Pinagsama-sama ang lahat ng protection toggles (Default SMS, Call Screening, Floating Bubble, Web Guard, Adware Cleaner, at AI Engine) sa isang live na Configure Protection sheet, pinaganda ang Guardia Lifetime card, at nagdagdag ng Get in touch shortcut.',
+        ),
+        ChangelogItem(
+          tag: ChangelogTag.improved,
+          titleEn: 'One Floating Control, Top-Anchored Notifications & Solid Call Guard Actions',
+          titleTaglish: 'Isang Floating Control, Top Notifications at Solid na Call Guard Buttons',
+          detailEn:
+              'Merged the old video-call floating pill into the single Floating Bubble (the pill HUD no longer appears while the bubble is on), moved every in-app snackbar to the top of the screen so messages are never hidden behind the bottom nav or bubble, and made the Call Guard Unlock / Scan a Screenshot actions solid, tappable buttons.',
+          detailTaglish:
+              'Pinag-isa ang lumang video-call floating pill sa iisang Floating Bubble (hindi na lumalabas ang pill HUD habang naka-on ang bubble), inilipat ang lahat ng in-app snackbar sa itaas ng screen para hindi matakpan ng bottom nav o bubble, at ginawa ang Call Guard Unlock / Scan a Screenshot na solid at madaling pindutin.',
         ),
         ChangelogItem(
           tag: ChangelogTag.fixed,

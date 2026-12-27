@@ -18,6 +18,7 @@ import '../widgets/segmented_risk_meter.dart';
 import '../widgets/spring_button.dart';
 import '../widgets/surface_card.dart';
 import 'pro_paywall_screen.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// Dedicated on-device Video Call Deepfake Guard screen.
 ///
@@ -106,8 +107,9 @@ class _CallGuardScreenState extends State<CallGuardScreen>
       vsync: this,
       duration: const Duration(milliseconds: 2800),
     );
-    _updateSubscription =
-        widget.androidBridge.callGuardEventStream.listen(_handleStreamUpdate);
+    _updateSubscription = widget.androidBridge.callGuardEventStream.listen(
+      _handleStreamUpdate,
+    );
     unawaited(_refreshStatus());
     if (widget.autoStartNonce != 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -132,12 +134,14 @@ class _CallGuardScreenState extends State<CallGuardScreen>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.androidBridge != widget.androidBridge) {
       unawaited(_updateSubscription?.cancel());
-      _updateSubscription =
-          widget.androidBridge.callGuardEventStream.listen(_handleStreamUpdate);
+      _updateSubscription = widget.androidBridge.callGuardEventStream.listen(
+        _handleStreamUpdate,
+      );
       _bubbleController.removeListener(_onBubbleChanged);
       _bubbleController.dispose();
-      _bubbleController =
-          DeepfakeBubbleController(bridge: widget.androidBridge);
+      _bubbleController = DeepfakeBubbleController(
+        bridge: widget.androidBridge,
+      );
       _bubbleController.addListener(_onBubbleChanged);
       unawaited(_bubbleController.refresh());
       unawaited(_refreshStatus());
@@ -236,21 +240,20 @@ class _CallGuardScreenState extends State<CallGuardScreen>
           await bubble.refresh();
           if (!mounted) return;
           if (!granted && !bubble.hasOverlayPermission) {
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                SnackBar(
-                  content: Text(
-                    isTl
-                        ? 'Kailangan ng "Appear on top" permission para gumana ang bubble.'
-                        : 'The "Appear on top" permission is required for the bubble.',
-                  ),
-                  action: SnackBarAction(
-                    label: isTl ? 'I-off' : 'Turn off',
-                    onPressed: () => unawaited(_bubbleController.disable()),
-                  ),
+            showGuardiaSnackBar(
+              context,
+              SnackBar(
+                content: Text(
+                  isTl
+                      ? 'Kailangan ng "Appear on top" permission para gumana ang bubble.'
+                      : 'The "Appear on top" permission is required for the bubble.',
                 ),
-              );
+                action: SnackBarAction(
+                  label: isTl ? 'I-off' : 'Turn off',
+                  onPressed: () => unawaited(_bubbleController.disable()),
+                ),
+              ),
+            );
             return;
           }
           final ok = await bubble.enable();
@@ -559,9 +562,7 @@ class _CallGuardScreenState extends State<CallGuardScreen>
   }
 
   void _showSnackBar(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showGuardiaSnackBar(context, SnackBar(content: Text(message)));
   }
 
   void _openEntryDetail(CallGuardHistoryEntry entry) {
@@ -598,8 +599,7 @@ class _CallGuardScreenState extends State<CallGuardScreen>
     final textScale = MediaQuery.textScalerOf(context).scale(16) / 16.0;
     final showTelemetry =
         _isRunning || (_isOneShotResult && _latestUpdate != null);
-    final recentScans =
-        widget.callGuardHistory.take(4).toList(growable: false);
+    final recentScans = widget.callGuardHistory.take(4).toList(growable: false);
     final visual = showTelemetry
         ? CallGuardVerdictMeta.resolve(
             verdict: _latestUpdate?.verdict ?? 'no_face',
@@ -608,8 +608,10 @@ class _CallGuardScreenState extends State<CallGuardScreen>
             isLiveRunning: _isRunning,
           )
         : null;
-    final int syntheticPercent =
-        (_latestUpdate?.syntheticPercent ?? 0).clamp(0, 100);
+    final int syntheticPercent = (_latestUpdate?.syntheticPercent ?? 0).clamp(
+      0,
+      100,
+    );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: palette.isDark
@@ -677,7 +679,6 @@ class _CallGuardScreenState extends State<CallGuardScreen>
                             // Floating Bubble Shortcut Control
                             _FloatingBubbleCard(
                               enabled: _bubbleController.enabled,
-                              hidden: _bubbleController.hidden,
                               hasOverlayPermission:
                                   _bubbleController.hasOverlayPermission,
                               busy: _bubbleController.busy || _togglingBubble,
@@ -873,12 +874,7 @@ class _TopBarIconButton extends StatelessWidget {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              PixelIcon(
-                iconName,
-                size: 17.5,
-                color: palette.ink,
-                flipX: flipX,
-              ),
+              PixelIcon(iconName, size: 17.5, color: palette.ink, flipX: flipX),
               if (showIndicatorDot)
                 Positioned(
                   right: -2,
@@ -889,10 +885,7 @@ class _TopBarIconButton extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: palette.riskLow,
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: palette.surface,
-                        width: 1.5,
-                      ),
+                      border: Border.all(color: palette.surface, width: 1.5),
                     ),
                   ),
                 ),
@@ -936,8 +929,8 @@ class _IdleSonarHeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final double orbDiameter =
-        (164.0 * textScale.clamp(1.0, 1.14)).roundToDouble();
+    final double orbDiameter = (164.0 * textScale.clamp(1.0, 1.14))
+        .roundToDouble();
 
     return SurfaceCard(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
@@ -1005,8 +998,9 @@ class _IdleSonarHeroCard extends StatelessWidget {
                 ),
                 _SonarOrbButton(
                   diameter: orbDiameter,
-                  label:
-                      isTaglish ? 'Simulan ang Call Guard' : 'Start Call Guard',
+                  label: isTaglish
+                      ? 'Simulan ang Call Guard'
+                      : 'Start Call Guard',
                   hintLabel: isTaglish ? 'I-tap para bantayan' : 'Tap to scan',
                   animation: orbAnimation,
                   animated: animated,
@@ -1073,9 +1067,8 @@ class _IdleSonarHeroCard extends StatelessWidget {
                 cap: ProEntitlement.deepfakeDailyCapFree,
                 isTaglish: isTaglish,
                 hapticsEnabled: hapticsEnabled,
-                onUnlock: () => unawaited(
-                  showProPaywall(context, isTaglish: isTaglish),
-                ),
+                onUnlock: () =>
+                    unawaited(showProPaywall(context, isTaglish: isTaglish)),
               );
             },
           ),
@@ -1184,8 +1177,9 @@ class _SonarOrbButton extends StatelessWidget {
                           height: 28,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.4,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(palette.ctaInk),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              palette.ctaInk,
+                            ),
                           ),
                         )
                       else
@@ -1240,10 +1234,7 @@ class _SonarOrbButton extends StatelessWidget {
 
 /// Subtle inset scanner rim + smooth rotating arc inside the detection orb.
 class _OrbScannerArcPainter extends CustomPainter {
-  const _OrbScannerArcPainter({
-    required this.inkColor,
-    required this.progress,
-  });
+  const _OrbScannerArcPainter({required this.inkColor, required this.progress});
 
   final Color inkColor;
   final double progress;
@@ -1285,8 +1276,7 @@ class _OrbScannerArcPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _OrbScannerArcPainter oldDelegate) {
-    return oldDelegate.progress != progress ||
-        oldDelegate.inkColor != inkColor;
+    return oldDelegate.progress != progress || oldDelegate.inkColor != inkColor;
   }
 }
 
@@ -1308,8 +1298,7 @@ class _SonarPulsePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final maxExpand =
-        math.min(size.width, size.height) / 2 - orbRadius - 4;
+    final maxExpand = math.min(size.width, size.height) / 2 - orbRadius - 4;
     final expand = maxExpand.clamp(18.0, 44.0);
 
     // Subtle steady resting ring just outside the orb
@@ -1317,9 +1306,7 @@ class _SonarPulsePainter extends CustomPainter {
       center,
       orbRadius + 7,
       Paint()
-        ..color = palette.brand.withValues(
-          alpha: palette.isDark ? 0.14 : 0.08,
-        )
+        ..color = palette.brand.withValues(alpha: palette.isDark ? 0.14 : 0.08)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0
         ..isAntiAlias = true,
@@ -1327,8 +1314,9 @@ class _SonarPulsePainter extends CustomPainter {
 
     // 2 staggered smooth expanding sonar rings
     for (var i = 0; i < 2; i++) {
-      final phase =
-          staticMode ? (0.30 + i * 0.40) : ((progress + i * 0.5) % 1.0);
+      final phase = staticMode
+          ? (0.30 + i * 0.40)
+          : ((progress + i * 0.5) % 1.0);
       final eased = Curves.easeOutCubic.transform(phase);
       final radius = orbRadius + 6 + (expand * eased);
       final baseAlpha = palette.isDark ? 0.28 : 0.22;
@@ -1380,11 +1368,11 @@ class _QuotaFooterStrip extends StatelessWidget {
     final accent = exhausted ? palette.riskHigh : palette.riskLow;
     final labelText = exhausted
         ? (isTaglish
-            ? 'Naubos na ang $cap libreng scan ngayon'
-            : '$cap of $cap free scans used today')
+              ? 'Naubos na ang $cap libreng scan ngayon'
+              : '$cap of $cap free scans used today')
         : (isTaglish
-            ? '$clamped / $cap libreng scan na lang ngayon'
-            : '$clamped / $cap free scans left today');
+              ? '$clamped / $cap libreng scan na lang ngayon'
+              : '$clamped / $cap free scans left today');
 
     final unlockChip = SpringButton(
       onPressed: onUnlock,
@@ -1463,9 +1451,7 @@ class _QuotaFooterStrip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.only(top: 12),
         decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: palette.line, width: 1),
-          ),
+          border: Border(top: BorderSide(color: palette.line, width: 1)),
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -1536,7 +1522,7 @@ class _ActiveScanCard extends StatelessWidget {
 
     final String statusText = isRunning
         ? '${isTaglish ? 'LIVE NA BANTAY' : 'LIVE GUARD'}'
-            '${framesCount > 0 ? ' · $framesCount ${framesCount == 1 ? 'FRAME' : 'FRAMES'}' : ''}'
+              '${framesCount > 0 ? ' · $framesCount ${framesCount == 1 ? 'FRAME' : 'FRAMES'}' : ''}'
         : (isTaglish ? 'SURI NG LARAWAN' : 'PHOTO SCAN');
 
     final previewPath = update?.previewImagePath?.trim();
@@ -1660,18 +1646,18 @@ class _ActiveScanCard extends StatelessWidget {
             imageWidth: update?.imageWidth ?? 0,
             imageHeight: update?.imageHeight ?? 0,
             regionLabel: update?.regionLabel ?? '',
-            captureScope: update?.captureScope ??
-                (isRunning ? '' : 'Photo / Screenshot'),
+            captureScope:
+                update?.captureScope ?? (isRunning ? '' : 'Photo / Screenshot'),
             previewImagePath: update?.previewImagePath,
             isLive: isRunning,
             isTaglish: isTaglish,
             maxHeight: 184,
             onImageTap: hasPreview
                 ? () => showCallGuardFullscreenImage(
-                      context: context,
-                      imagePath: previewPath,
-                      caption: '${visual.label} · $statusText',
-                    )
+                    context: context,
+                    imagePath: previewPath,
+                    caption: '${visual.label} · $statusText',
+                  )
                 : null,
           ),
           const SizedBox(height: 12),
@@ -1751,20 +1737,19 @@ class _ActiveScanCard extends StatelessWidget {
           BentoMetricStrip(
             tinted: true,
             radius: AppRadius.md,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 10,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             animateCountUp: false,
             items: [
               BentoMetricItem(
                 label: isTaglish ? 'Mukha AI' : 'Face Swap',
-                value: update != null ? '${update!.faceDeepfakePercent}%' : '--',
+                value: update != null
+                    ? '${update!.faceDeepfakePercent}%'
+                    : '--',
                 tone: (update?.faceDeepfakePercent ?? 0) >= 60
                     ? GuardiaTone.danger
                     : ((update?.faceDeepfakePercent ?? 0) >= 35
-                        ? GuardiaTone.warning
-                        : null),
+                          ? GuardiaTone.warning
+                          : null),
               ),
               BentoMetricItem(
                 label: 'AI Video',
@@ -1772,8 +1757,8 @@ class _ActiveScanCard extends StatelessWidget {
                 tone: (update?.aiVideoPercent ?? 0) >= 60
                     ? GuardiaTone.danger
                     : ((update?.aiVideoPercent ?? 0) >= 35
-                        ? GuardiaTone.warning
-                        : null),
+                          ? GuardiaTone.warning
+                          : null),
               ),
               BentoMetricItem(
                 label: isTaglish ? 'Bilis' : 'Latency',
@@ -1812,10 +1797,7 @@ class _ActiveScanCard extends StatelessWidget {
 }
 
 class _LiveStandbyMeter extends StatelessWidget {
-  const _LiveStandbyMeter({
-    required this.label,
-    required this.accent,
-  });
+  const _LiveStandbyMeter({required this.label, required this.accent});
 
   final String label;
   final Color accent;
@@ -1877,7 +1859,6 @@ class _LiveStandbyMeter extends StatelessWidget {
 class _FloatingBubbleCard extends StatelessWidget {
   const _FloatingBubbleCard({
     required this.enabled,
-    required this.hidden,
     required this.hasOverlayPermission,
     required this.busy,
     required this.isTaglish,
@@ -1887,7 +1868,6 @@ class _FloatingBubbleCard extends StatelessWidget {
   });
 
   final bool enabled;
-  final bool hidden;
   final bool hasOverlayPermission;
   final bool busy;
   final bool isTaglish;
@@ -1902,19 +1882,16 @@ class _FloatingBubbleCard extends StatelessWidget {
     final stackControls = textScale > 1.5;
 
     final bool needsPermission = enabled && !hasOverlayPermission;
-    final bool isActiveOverlay = enabled && hasOverlayPermission && !hidden;
+    final bool isActiveOverlay = enabled && hasOverlayPermission;
 
-    final infoLabel =
-        isTaglish ? 'Tungkol sa floating bubble' : 'About the floating bubble';
+    final infoLabel = isTaglish
+        ? 'Tungkol sa floating bubble'
+        : 'About the floating bubble';
     final String subtitle;
     if (needsPermission) {
       subtitle = isTaglish
           ? 'Kailangan ng overlay permission — i-tap para payagan'
           : 'Overlay permission required — tap to allow';
-    } else if (enabled && hidden) {
-      subtitle = isTaglish
-          ? 'Nakatago · I-tap ang notification para ipakita'
-          : 'Hidden · Tap notification to show';
     } else if (enabled) {
       subtitle = isTaglish
           ? 'Aktibo sa ibabaw ng ibang apps · I-tap ang bubble'
@@ -1954,11 +1931,7 @@ class _FloatingBubbleCard extends StatelessWidget {
               width: 30,
               height: 30,
               child: Center(
-                child: PixelIcon(
-                  'info',
-                  size: 15,
-                  color: palette.muted,
-                ),
+                child: PixelIcon('info', size: 15, color: palette.muted),
               ),
             ),
           ),
@@ -1999,10 +1972,7 @@ class _FloatingBubbleCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: switchWidget,
-                ),
+                Align(alignment: Alignment.centerLeft, child: switchWidget),
               ],
             )
           : Row(
@@ -2141,11 +2111,7 @@ class _RecentCallScansSection extends StatelessWidget {
                 children: [
                   for (var i = 0; i < entries.length; i++) ...[
                     if (i > 0)
-                      Divider(
-                        height: 1,
-                        indent: 74,
-                        color: palette.line,
-                      ),
+                      Divider(height: 1, indent: 74, color: palette.line),
                     _RecentCallScanRow(
                       entry: entries[i],
                       isTaglish: isTaglish,
@@ -2240,23 +2206,13 @@ class _RecentCallScanRow extends StatelessWidget {
                         color: palette.muted,
                       ),
                     ),
-                    if (stackBadge) ...[
-                      const SizedBox(height: 6),
-                      verdictPill,
-                    ],
+                    if (stackBadge) ...[const SizedBox(height: 6), verdictPill],
                   ],
                 ),
               ),
-              if (!stackBadge) ...[
-                const SizedBox(width: 8),
-                verdictPill,
-              ],
+              if (!stackBadge) ...[const SizedBox(width: 8), verdictPill],
               const SizedBox(width: 4),
-              PixelIcon(
-                'chevron-right',
-                size: 15,
-                color: palette.muted,
-              ),
+              PixelIcon('chevron-right', size: 15, color: palette.muted),
             ],
           ),
         ),
@@ -2334,10 +2290,11 @@ class _LiveCallerChallengeSection extends StatelessWidget {
 
     final checkedCount = checkedSteps.length;
     final allDone = checkedCount == steps.length;
-    final headerTitle = (isTaglish
-            ? 'Mabilis na Test sa Video Call'
-            : 'Quick Live Caller Tests')
-        .toUpperCase();
+    final headerTitle =
+        (isTaglish
+                ? 'Mabilis na Test sa Video Call'
+                : 'Quick Live Caller Tests')
+            .toUpperCase();
     final progressLabel = isTaglish
         ? '$checkedCount / ${steps.length} nasuri'
         : '$checkedCount / ${steps.length} checked';
@@ -2424,8 +2381,9 @@ class _LiveCallerChallengeSection extends StatelessWidget {
                               onPressed: onReset,
                               haptic: hapticsEnabled,
                               borderRadius: AppRadius.borderPill,
-                              semanticLabel:
-                                  isTaglish ? 'I-reset ang checklist' : 'Reset',
+                              semanticLabel: isTaglish
+                                  ? 'I-reset ang checklist'
+                                  : 'Reset',
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
@@ -2489,11 +2447,7 @@ class _LiveCallerChallengeSection extends StatelessWidget {
                 Divider(height: 1, color: palette.line),
                 for (var i = 0; i < steps.length; i++) ...[
                   if (i > 0)
-                    Divider(
-                      height: 1,
-                      indent: 62,
-                      color: palette.line,
-                    ),
+                    Divider(height: 1, indent: 62, color: palette.line),
                   _ChallengeStepRow(
                     step: steps[i],
                     checked: checkedSteps.contains(i),
@@ -2535,8 +2489,9 @@ class _ChallengeStepRow extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: AnimatedContainer(
-            duration:
-                disableAnimations ? Duration.zero : AppDurations.selection,
+            duration: disableAnimations
+                ? Duration.zero
+                : AppDurations.selection,
             curve: Curves.easeOutCubic,
             color: checked
                 ? palette.riskLowTint.withValues(
@@ -2596,11 +2551,7 @@ class _ChallengeStepRow extends StatelessWidget {
                     ),
                     alignment: Alignment.center,
                     child: checked
-                        ? PixelIcon(
-                            'check',
-                            size: 12,
-                            color: checkInk,
-                          )
+                        ? PixelIcon('check', size: 12, color: checkInk)
                         : null,
                   ),
                 ),

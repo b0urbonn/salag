@@ -56,19 +56,16 @@ class CallGuardStatus {
 class BubbleStatus {
   const BubbleStatus({
     this.enabled = false,
-    this.hidden = false,
     this.hasOverlayPermission = false,
   });
 
   final bool enabled;
-  final bool hidden;
   final bool hasOverlayPermission;
 
   factory BubbleStatus.fromMap(Map<Object?, Object?>? map) {
     if (map == null) return const BubbleStatus();
     return BubbleStatus(
       enabled: map['enabled'] == true,
-      hidden: map['hidden'] == true,
       hasOverlayPermission: map['hasOverlayPermission'] == true,
     );
   }
@@ -687,22 +684,6 @@ class AndroidBridge {
       final ok = await _methodChannel.invokeMethod<bool>(
         'setBubbleEnabled',
         <String, Object?>{'enabled': enabled},
-      );
-      return ok == true;
-    } on MissingPluginException {
-      return false;
-    } on PlatformException {
-      return false;
-    }
-  }
-
-  /// Hides or re-shows the bubble overlay while the feature stays enabled.
-  Future<bool> setBubbleHidden(bool hidden) async {
-    if (_disposed) return false;
-    try {
-      final ok = await _methodChannel.invokeMethod<bool>(
-        'setBubbleHidden',
-        <String, Object?>{'hidden': hidden},
       );
       return ok == true;
     } on MissingPluginException {

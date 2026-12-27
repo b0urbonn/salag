@@ -10,6 +10,7 @@ import 'pixel_icon.dart';
 import 'guardia_ui_kit.dart';
 import 'spring_button.dart';
 import 'surface_card.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// Domain dissection card that reveals who actually owns each link in a
 /// checked message vs. the official PH brand, with 1-tap safe defanged copying
@@ -58,17 +59,16 @@ class _LinkXrayCardState extends State<LinkXrayCard> {
     await Clipboard.setData(ClipboardData(text: report.defangedHost));
     if (!context.mounted) return;
     setState(() => _recentlyCopiedKey = report.defangedHost);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            isTaglish
-                ? 'Nakopya ang hindi naki-click na domain (${report.defangedHost})'
-                : 'Copied non-clickable domain (${report.defangedHost})',
-          ),
+    showGuardiaSnackBar(
+      context,
+      SnackBar(
+        content: Text(
+          isTaglish
+              ? 'Nakopya ang hindi naki-click na domain (${report.defangedHost})'
+              : 'Copied non-clickable domain (${report.defangedHost})',
         ),
-      );
+      ),
+    );
   }
 
   Future<void> _openVirusTotal(
@@ -79,23 +79,23 @@ class _LinkXrayCardState extends State<LinkXrayCard> {
     if (widget.settings.hapticsEnabled) {
       HapticFeedback.lightImpact();
     }
-    final opened =
-        await widget.androidBridge.openExternalUrl(report.virusTotalUrl);
+    final opened = await widget.androidBridge.openExternalUrl(
+      report.virusTotalUrl,
+    );
     if (!context.mounted) return;
     if (!opened) {
       await Clipboard.setData(ClipboardData(text: report.virusTotalUrl));
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              isTaglish
-                  ? 'Nakopya ang VirusTotal link — i-paste sa browser mo.'
-                  : 'Copied VirusTotal link — paste it in your browser.',
-            ),
+      showGuardiaSnackBar(
+        context,
+        SnackBar(
+          content: Text(
+            isTaglish
+                ? 'Nakopya ang VirusTotal link — i-paste sa browser mo.'
+                : 'Copied VirusTotal link — paste it in your browser.',
           ),
-        );
+        ),
+      );
     }
   }
 
@@ -154,11 +154,7 @@ class _LinkXrayCardState extends State<LinkXrayCard> {
             children: [
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: PixelIcon(
-                  'info',
-                  size: 13,
-                  color: palette.muted,
-                ),
+                child: PixelIcon('info', size: 13, color: palette.muted),
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -206,35 +202,41 @@ class _DissectedLinkSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
 
-    final bool isHighRisk = report.impersonatedBrand != null ||
+    final bool isHighRisk =
+        report.impersonatedBrand != null ||
         report.isIpAddress ||
         report.isSuspiciousTld;
 
-    final (Color accent, Color tint, Color border, String iconName) =
-        report.isOfficial
-            ? (
-                palette.riskLow,
-                palette.riskLowTint,
-                palette.riskLowBorder,
-                'shield-check',
-              )
-            : isHighRisk
-                ? (
-                    palette.riskHigh,
-                    palette.riskHighTint,
-                    palette.riskHighBorder,
-                    'shield-ban',
-                  )
-                : (
-                    palette.riskMedium,
-                    palette.riskMediumTint,
-                    palette.riskMediumBorder,
-                    'shield-alert',
-                  );
+    final (
+      Color accent,
+      Color tint,
+      Color border,
+      String iconName,
+    ) = report.isOfficial
+        ? (
+            palette.riskLow,
+            palette.riskLowTint,
+            palette.riskLowBorder,
+            'shield-check',
+          )
+        : isHighRisk
+        ? (
+            palette.riskHigh,
+            palette.riskHighTint,
+            palette.riskHighBorder,
+            'shield-ban',
+          )
+        : (
+            palette.riskMedium,
+            palette.riskMediumTint,
+            palette.riskMediumBorder,
+            'shield-alert',
+          );
 
     final verdictText = isTaglish ? report.verdictTaglish : report.verdictEn;
-    final explanationText =
-        isTaglish ? report.explanationTaglish : report.explanationEn;
+    final explanationText = isTaglish
+        ? report.explanationTaglish
+        : report.explanationEn;
 
     final rawOwner = report.isOfficial
         ? report.registrableDomain
@@ -245,8 +247,8 @@ class _DissectedLinkSection extends StatelessWidget {
     final hasSubdomain = rawSubdomain != null && rawSubdomain.isNotEmpty;
     final subdomainDisplay = hasSubdomain
         ? (report.isOfficial
-            ? rawSubdomain
-            : rawSubdomain.replaceAll('.', '[.]'))
+              ? rawSubdomain
+              : rawSubdomain.replaceAll('.', '[.]'))
         : null;
     final hasOfficialComparison =
         report.impersonatedBrand != null && report.officialDomain != null;
@@ -262,8 +264,10 @@ class _DissectedLinkSection extends StatelessWidget {
           children: [
             if (showHeaderBadge)
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5.5,
+                ),
                 decoration: BoxDecoration(
                   color: palette.tint,
                   borderRadius: AppRadius.borderPill,
@@ -300,8 +304,10 @@ class _DissectedLinkSection extends StatelessWidget {
                 ),
               ),
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 5.5,
+              ),
               decoration: BoxDecoration(
                 color: tint,
                 borderRadius: AppRadius.borderPill,
@@ -350,8 +356,10 @@ class _DissectedLinkSection extends StatelessWidget {
             children: [
               if (subdomainDisplay != null) ...[
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: palette.tint,
                     borderRadius: AppRadius.borderSm,
@@ -363,8 +371,8 @@ class _DissectedLinkSection extends StatelessWidget {
                         report.isOfficial
                             ? 'SUBDOMAIN'
                             : (isTaglish
-                                ? 'SUBDOMAIN (PANG-LITO)'
-                                : 'DECOY SUBDOMAIN'),
+                                  ? 'SUBDOMAIN (PANG-LITO)'
+                                  : 'DECOY SUBDOMAIN'),
                         style: AppTypography.eyebrow.copyWith(
                           fontSize: 10,
                           color: palette.muted,
@@ -386,8 +394,10 @@ class _DissectedLinkSection extends StatelessWidget {
 
               // Highlighted REAL DESTINATION block (defanged mono)
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 11,
+                ),
                 decoration: BoxDecoration(
                   color: tint,
                   borderRadius: AppRadius.borderSm,
@@ -474,8 +484,10 @@ class _DissectedLinkSection extends StatelessWidget {
                   ),
                 ),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: palette.riskLowTint,
                     borderRadius: AppRadius.borderSm,
@@ -555,15 +567,14 @@ class _DissectedLinkSection extends StatelessWidget {
               borderColor: copied
                   ? palette.brandBorder
                   : (palette.showDefaultCardBorder
-                      ? palette.lineStrong
-                      : palette.line),
+                        ? palette.lineStrong
+                        : palette.line),
               hapticsEnabled: hapticsEnabled,
               onTap: onCopySafe,
             ),
             _XrayActionPill(
               iconName: 'external-link',
-              label:
-                  isTaglish ? 'Suriin sa VirusTotal' : 'Check on VirusTotal',
+              label: isTaglish ? 'Suriin sa VirusTotal' : 'Check on VirusTotal',
               accent: palette.isDark ? palette.brandLight : palette.brandDark,
               backgroundColor: palette.brandTint,
               borderColor: palette.brandBorder,

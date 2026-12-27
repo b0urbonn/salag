@@ -23,6 +23,7 @@ import '../widgets/spring_button.dart';
 import '../widgets/surface_card.dart';
 import 'guardia_engine_screen.dart';
 import 'pro_paywall_screen.dart';
+import 'package:hinto_muna/widgets/guardia_snack.dart';
 
 /// Unified **Scam Check** screen combining instant offline Text & Link X-Ray
 /// scanning, Deepfake photo inspection, and Offline / On-Device / Cloud AI
@@ -106,8 +107,8 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
   ValueNotifier<({String? modelId, double fraction})>? _ownedDownloadState;
   ModelDownloadTask? _activeDownloadTask;
 
-  ValueListenable<({String? modelId, double fraction})> get _effectiveDownloadState =>
-      widget.downloadState ?? _ownedDownloadState!;
+  ValueListenable<({String? modelId, double fraction})>
+  get _effectiveDownloadState => widget.downloadState ?? _ownedDownloadState!;
 
   @override
   void initState() {
@@ -131,10 +132,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
     unawaited(_bootstrap());
   }
 
-  void _syncRamState({
-    String? activeId,
-    AiEngineMode? activeMode,
-  }) {
+  void _syncRamState({String? activeId, AiEngineMode? activeMode}) {
     _ramState.value = (
       loadedId: _loadedModelId,
       busy: _modelRamBusy,
@@ -260,8 +258,9 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
     await widget.store.deleteChatConversation(id);
     if (!mounted) return;
     setState(() {
-      _conversations =
-          _conversations.where((c) => c.id != id).toList(growable: false);
+      _conversations = _conversations
+          .where((c) => c.id != id)
+          .toList(growable: false);
       if (wasActive) {
         _activeConvId = _newConvId();
         _messages = const [];
@@ -369,9 +368,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       await _refreshModelRamState();
       if (mounted) {
         _showToast(
-          isTl
-              ? 'Hindi ma-load ang model: $e'
-              : 'Could not load model: $e',
+          isTl ? 'Hindi ma-load ang model: $e' : 'Could not load model: $e',
         );
       }
     } finally {
@@ -389,8 +386,9 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
   void didUpdateWidget(covariant GuardiaChatScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.downloadedModelsRevision != widget.downloadedModelsRevision) {
-      oldWidget.downloadedModelsRevision
-          ?.removeListener(_onDownloadedModelsRevision);
+      oldWidget.downloadedModelsRevision?.removeListener(
+        _onDownloadedModelsRevision,
+      );
       widget.downloadedModelsRevision?.addListener(_onDownloadedModelsRevision);
     }
     if (oldWidget.aiConfig != widget.aiConfig) {
@@ -440,8 +438,9 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
 
   @override
   void dispose() {
-    widget.downloadedModelsRevision
-        ?.removeListener(_onDownloadedModelsRevision);
+    widget.downloadedModelsRevision?.removeListener(
+      _onDownloadedModelsRevision,
+    );
     _activeDownloadTask?.cancel();
     unawaited(_chatEngine.stopActiveGeneration());
     _ownedDownloadState?.dispose();
@@ -494,18 +493,16 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       return;
     }
 
-    final nextModelId = modelId ??
+    final nextModelId =
+        modelId ??
         (_downloadedModelIds.contains(widget.aiConfig.activeModelId)
             ? widget.aiConfig.activeModelId
             : (_downloadedModelIds.isNotEmpty
-                ? _downloadedModelIds.first
-                : widget.aiConfig.activeModelId));
+                  ? _downloadedModelIds.first
+                  : widget.aiConfig.activeModelId));
 
     widget.onUpdateAiConfig(
-      widget.aiConfig.copyWith(
-        engineMode: mode,
-        activeModelId: nextModelId,
-      ),
+      widget.aiConfig.copyWith(engineMode: mode, activeModelId: nextModelId),
     );
 
     final label = switch (mode) {
@@ -670,8 +667,9 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
     if (analysis.flags.isNotEmpty) {
       buf.writeln('Red Flags:');
       for (final f in analysis.flags.take(5)) {
-        final label =
-            f.safeCardLabel.trim().isNotEmpty ? f.safeCardLabel.trim() : f.title;
+        final label = f.safeCardLabel.trim().isNotEmpty
+            ? f.safeCardLabel.trim()
+            : f.title;
         buf.writeln('- $label');
       }
     }
@@ -715,9 +713,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
           decoration: BoxDecoration(
             color: palette.surface,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(
-              top: BorderSide(color: palette.line, width: 1),
-            ),
+            border: Border(top: BorderSide(color: palette.line, width: 1)),
           ),
           padding: EdgeInsets.fromLTRB(
             20,
@@ -749,10 +745,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
                       decoration: BoxDecoration(
                         color: riskPalette.tint,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: riskPalette.border,
-                          width: 1,
-                        ),
+                        border: Border.all(color: riskPalette.border, width: 1),
                       ),
                       alignment: Alignment.center,
                       child: PixelIcon(
@@ -767,7 +760,9 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            isTl ? 'I-report ang Scam na Ito' : 'Report This Scam',
+                            isTl
+                                ? 'I-report ang Scam na Ito'
+                                : 'Report This Scam',
                             style: AppTypography.h2.copyWith(
                               fontSize: 18,
                               color: palette.ink,
@@ -806,9 +801,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
                   hapticsEnabled: haptics,
                   onTap: () {
                     Navigator.of(sheetContext).pop();
-                    unawaited(
-                      _dialOrCopy('1326', 'CICC Cybercrime Hotline'),
-                    );
+                    unawaited(_dialOrCopy('1326', 'CICC Cybercrime Hotline'));
                   },
                 ),
                 const SizedBox(height: 10),
@@ -889,8 +882,9 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       ),
       (
         key: 'Unsafe or harmful advice',
-        label:
-            isTl ? 'Delikado o nakakasamang payo' : 'Unsafe or harmful advice',
+        label: isTl
+            ? 'Delikado o nakakasamang payo'
+            : 'Unsafe or harmful advice',
       ),
       (
         key: 'Offensive or inappropriate content',
@@ -898,10 +892,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
             ? 'Hindi angkop na nilalaman'
             : 'Offensive or inappropriate content',
       ),
-      (
-        key: 'Other issue',
-        label: isTl ? 'Ibang isyu' : 'Other issue',
-      ),
+      (key: 'Other issue', label: isTl ? 'Ibang isyu' : 'Other issue'),
     ];
 
     String selectedKey = categories.first.key;
@@ -920,7 +911,11 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
               ),
               title: Row(
                 children: [
-                  PixelIcon('alert-triangle', size: 20, color: palette.riskHigh),
+                  PixelIcon(
+                    'alert-triangle',
+                    size: 20,
+                    color: palette.riskHigh,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -1079,8 +1074,8 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
 
     final engineTag =
         (msg.engineTag != null && msg.engineTag!.trim().isNotEmpty)
-            ? msg.engineTag!.trim()
-            : 'AI';
+        ? msg.engineTag!.trim()
+        : 'AI';
     final utcDate = DateTime.now().toUtc().toIso8601String().split('T').first;
     final redactedReport =
         'Guardia ${AppReleaseInfo.appVersionLabel} AI Flag Report (Redacted · Zero PII)\n'
@@ -1098,11 +1093,13 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       final mailtoUri = Uri(
         scheme: 'mailto',
         path: 'infotech.dale03@gmail.com',
-        query: 'subject=${Uri.encodeComponent('Guardia AI Feedback')}'
+        query:
+            'subject=${Uri.encodeComponent('Guardia AI Feedback')}'
             '&body=${Uri.encodeComponent(redactedReport)}',
       );
-      final opened =
-          await widget.androidBridge.openExternalUrl(mailtoUri.toString());
+      final opened = await widget.androidBridge.openExternalUrl(
+        mailtoUri.toString(),
+      );
       if (!mounted) return;
       if (opened) {
         _showToast(
@@ -1121,118 +1118,121 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       return;
     }
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 5),
-          content: Text(
-            isTl
-                ? 'Na-flag at itinago ang sagot sa device na ito.'
-                : 'Response flagged & hidden locally.',
-          ),
-          action: SnackBarAction(
-            label: isTl ? 'Kopyahin ang ulat' : 'Copy redacted report',
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: redactedReport));
-            },
-          ),
+    showGuardiaSnackBar(
+      context,
+      SnackBar(
+        duration: const Duration(seconds: 5),
+        content: Text(
+          isTl
+              ? 'Na-flag at itinago ang sagot sa device na ito.'
+              : 'Response flagged & hidden locally.',
         ),
-      );
+        action: SnackBarAction(
+          label: isTl ? 'Kopyahin ang ulat' : 'Copy redacted report',
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: redactedReport));
+          },
+        ),
+      ),
+    );
   }
 
   void _openEngineScreen({AiEngineMode? focusMode}) {
     if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
     Navigator.of(context)
         .push(
-      PageRouteBuilder<void>(
-        transitionDuration: AppDurations.pageTransition,
-        reverseTransitionDuration: const Duration(milliseconds: 220),
-        pageBuilder: (context, animation, secondaryAnimation) {
-          Widget buildScreen(GuardiaAiConfig liveConfig) {
-            return GuardiaEngineScreen(
-              settings: widget.settings,
-              config: liveConfig,
-              onUpdateConfig: widget.onUpdateAiConfig,
-              androidBridge: widget.androidBridge,
-              modelManager: _modelManager,
-              initialDownloadedModelIds: _downloadedModelIds,
-              initialDeviceInfo: _deviceInfo,
-              downloadState: _effectiveDownloadState,
-              initialFocusMode: focusMode,
-              onStartDownload: (spec) async {
-                if (widget.onStartDownload != null) {
-                  widget.onStartDownload!(spec);
-                } else {
-                  await _startBrainDownload(spec);
-                }
-              },
-              onCancelDownload: () {
-                if (widget.onCancelDownload != null) {
-                  widget.onCancelDownload!();
-                } else {
-                  _activeDownloadTask?.cancel();
-                  _ownedDownloadState?.value = (modelId: null, fraction: 0.0);
-                }
-              },
-              onDeleteModel: (spec) async {
-                if (widget.onDeleteModel != null) {
-                  await widget.onDeleteModel!(spec);
-                } else {
-                  final loadedPath =
-                      await widget.androidBridge.llmGetLoadedModelPath();
-                  final specPath = await _modelManager.getModelPath(spec);
-                  final isResident =
-                      loadedPath != null && loadedPath == specPath;
-                  if (liveConfig.activeModelId == spec.id || isResident) {
-                    await _chatEngine.unloadLocalModel();
-                  }
-                  await _modelManager.deleteModel(spec);
-                  if (liveConfig.activeModelId == spec.id &&
-                      liveConfig.engineMode == AiEngineMode.local) {
-                    widget.onUpdateAiConfig(
-                      liveConfig.copyWith(engineMode: AiEngineMode.offline),
-                    );
-                  }
-                }
-                await _refreshDownloadedModels();
-              },
-            );
-          }
+          PageRouteBuilder<void>(
+            transitionDuration: AppDurations.pageTransition,
+            reverseTransitionDuration: const Duration(milliseconds: 220),
+            pageBuilder: (context, animation, secondaryAnimation) {
+              Widget buildScreen(GuardiaAiConfig liveConfig) {
+                return GuardiaEngineScreen(
+                  settings: widget.settings,
+                  config: liveConfig,
+                  onUpdateConfig: widget.onUpdateAiConfig,
+                  androidBridge: widget.androidBridge,
+                  modelManager: _modelManager,
+                  initialDownloadedModelIds: _downloadedModelIds,
+                  initialDeviceInfo: _deviceInfo,
+                  downloadState: _effectiveDownloadState,
+                  initialFocusMode: focusMode,
+                  onStartDownload: (spec) async {
+                    if (widget.onStartDownload != null) {
+                      widget.onStartDownload!(spec);
+                    } else {
+                      await _startBrainDownload(spec);
+                    }
+                  },
+                  onCancelDownload: () {
+                    if (widget.onCancelDownload != null) {
+                      widget.onCancelDownload!();
+                    } else {
+                      _activeDownloadTask?.cancel();
+                      _ownedDownloadState?.value = (
+                        modelId: null,
+                        fraction: 0.0,
+                      );
+                    }
+                  },
+                  onDeleteModel: (spec) async {
+                    if (widget.onDeleteModel != null) {
+                      await widget.onDeleteModel!(spec);
+                    } else {
+                      final loadedPath = await widget.androidBridge
+                          .llmGetLoadedModelPath();
+                      final specPath = await _modelManager.getModelPath(spec);
+                      final isResident =
+                          loadedPath != null && loadedPath == specPath;
+                      if (liveConfig.activeModelId == spec.id || isResident) {
+                        await _chatEngine.unloadLocalModel();
+                      }
+                      await _modelManager.deleteModel(spec);
+                      if (liveConfig.activeModelId == spec.id &&
+                          liveConfig.engineMode == AiEngineMode.local) {
+                        widget.onUpdateAiConfig(
+                          liveConfig.copyWith(engineMode: AiEngineMode.offline),
+                        );
+                      }
+                    }
+                    await _refreshDownloadedModels();
+                  },
+                );
+              }
 
-          final listenable = widget.aiConfigListenable;
-          if (listenable != null) {
-            return ValueListenableBuilder<GuardiaAiConfig>(
-              valueListenable: listenable,
-              builder: (_, liveCfg, _) => buildScreen(liveCfg),
-            );
-          }
-          return buildScreen(widget.aiConfig);
-        },
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          if (MediaQuery.disableAnimationsOf(context)) return child;
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          );
-          return FadeTransition(
-            opacity: curved,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.03),
-                end: Offset.zero,
-              ).animate(curved),
-              child: child,
-            ),
-          );
-        },
-      ),
-    )
+              final listenable = widget.aiConfigListenable;
+              if (listenable != null) {
+                return ValueListenableBuilder<GuardiaAiConfig>(
+                  valueListenable: listenable,
+                  builder: (_, liveCfg, _) => buildScreen(liveCfg),
+                );
+              }
+              return buildScreen(widget.aiConfig);
+            },
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+                  if (MediaQuery.disableAnimationsOf(context)) return child;
+                  final curved = CurvedAnimation(
+                    parent: animation,
+                    curve: Curves.easeOutCubic,
+                  );
+                  return FadeTransition(
+                    opacity: curved,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.03),
+                        end: Offset.zero,
+                      ).animate(curved),
+                      child: child,
+                    ),
+                  );
+                },
+          ),
+        )
         .then((_) {
-      if (mounted) {
-        unawaited(_refreshDownloadedModels());
-      }
-    });
+          if (mounted) {
+            unawaited(_refreshDownloadedModels());
+          }
+        });
   }
 
   Future<void> _startBrainDownload(LocalLlmModelSpec spec) async {
@@ -1284,9 +1284,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
 
   void _showToast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showGuardiaSnackBar(context, SnackBar(content: Text(message)));
   }
 
   void _openImageViewer(String path) {
@@ -1340,9 +1338,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       drawer: Drawer(
         width: 322,
         backgroundColor: palette.surface,
-        child: SafeArea(
-          child: _buildChatDrawer(palette, isTl, haptics),
-        ),
+        child: SafeArea(child: _buildChatDrawer(palette, isTl, haptics)),
       ),
       onDrawerChanged: (open) {
         if (open) unawaited(_refreshModelRamState());
@@ -1365,91 +1361,102 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
                 children: [
                   IconButton(
                     tooltip: 'Menu',
-                    onPressed: () =>
-                        _scaffoldKey.currentState?.openDrawer(),
+                    onPressed: () => _scaffoldKey.currentState?.openDrawer(),
                     icon: PixelIcon('menu', size: 20, color: palette.ink),
-                    constraints:
-                        const BoxConstraints(minWidth: 40, minHeight: 40),
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
                   ),
                   const GuardiaBrandMark(),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Scam Check',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.title.copyWith(
-                          fontSize: 16.5,
-                          color: palette.ink,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Scam Check',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.title.copyWith(
+                            fontSize: 16.5,
+                            color: palette.ink,
+                          ),
                         ),
-                      ),
-                      Text(
-                        'AI · Link X-Ray · Rules v2.1',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTypography.meta.copyWith(
-                          fontSize: 11,
-                          color: palette.muted,
+                        Text(
+                          'AI · Link X-Ray · Rules v2.1',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.meta.copyWith(
+                            fontSize: 11,
+                            color: palette.muted,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                EngineSelectorPill(
-                  currentMode: widget.aiConfig.engineMode,
-                  activeModelId: widget.aiConfig.activeModelId,
-                  downloadedModelIds: _downloadedModelIds,
-                  isLoading: _isModelLoading,
-                  hasPendingImage: _pendingImagePath != null,
-                  isTaglish: isTl,
-                  hapticsEnabled: haptics,
-                  ramState: _ramState,
-                  onToggleModelRam: _toggleModelInRam,
-                  onSelect: _handleEngineSelection,
-                  onOpenBrainSettings: () =>
-                      _openEngineScreen(focusMode: AiEngineMode.local),
-                  onOpenEngineSettings: () => _openEngineScreen(),
-                ),
-                IconButton(
-                  tooltip: 'Guardia AI Engine',
-                  onPressed: () => _openEngineScreen(),
-                  icon: PixelIcon('sliders', size: 19, color: palette.ink),
-                  constraints: const BoxConstraints(minWidth: 38, minHeight: 40),
-                ),
-                if (_messages.isNotEmpty)
+                  const SizedBox(width: 4),
+                  EngineSelectorPill(
+                    currentMode: widget.aiConfig.engineMode,
+                    activeModelId: widget.aiConfig.activeModelId,
+                    downloadedModelIds: _downloadedModelIds,
+                    isLoading: _isModelLoading,
+                    hasPendingImage: _pendingImagePath != null,
+                    isTaglish: isTl,
+                    hapticsEnabled: haptics,
+                    ramState: _ramState,
+                    onToggleModelRam: _toggleModelInRam,
+                    onSelect: _handleEngineSelection,
+                    onOpenBrainSettings: () =>
+                        _openEngineScreen(focusMode: AiEngineMode.local),
+                    onOpenEngineSettings: () => _openEngineScreen(),
+                  ),
                   IconButton(
-                    tooltip: isTl ? 'Burahin ang chat' : 'Clear chat',
-                    onPressed: _confirmClearChat,
-                    icon: PixelIcon('trash', size: 18, color: palette.muted),
-                    constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
+                    tooltip: 'Guardia AI Engine',
+                    onPressed: () => _openEngineScreen(),
+                    icon: PixelIcon('sliders', size: 19, color: palette.ink),
+                    constraints: const BoxConstraints(
+                      minWidth: 38,
+                      minHeight: 40,
+                    ),
                   ),
-              ],
+                  if (_messages.isNotEmpty)
+                    IconButton(
+                      tooltip: isTl ? 'Burahin ang chat' : 'Clear chat',
+                      onPressed: _confirmClearChat,
+                      icon: PixelIcon('trash', size: 18, color: palette.muted),
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 40,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
 
-          // 2. Message Thread or Welcome Empty State
-          Expanded(
-            child: _messages.isEmpty && !_isGenerating
-                ? _buildWelcomeState(palette, isTl, haptics)
-                : ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                    itemCount: _messages.length + (_isGenerating ? 1 : 0),
-                    itemBuilder: (context, index) {
-                      if (index == _messages.length) {
-                        return _buildStreamingBubble(palette, isTl);
-                      }
-                      return _buildMessageBubble(_messages[index], palette, isTl);
-                    },
-                  ),
-          ),
+            // 2. Message Thread or Welcome Empty State
+            Expanded(
+              child: _messages.isEmpty && !_isGenerating
+                  ? _buildWelcomeState(palette, isTl, haptics)
+                  : ListView.builder(
+                      controller: _scrollController,
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                      itemCount: _messages.length + (_isGenerating ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index == _messages.length) {
+                          return _buildStreamingBubble(palette, isTl);
+                        }
+                        return _buildMessageBubble(
+                          _messages[index],
+                          palette,
+                          isTl,
+                        );
+                      },
+                    ),
+            ),
 
-          // 3. Composer Bar (Pending image preview + Attach + Paste + Input + Send/Stop)
-          _buildComposer(palette, isTl, haptics),
+            // 3. Composer Bar (Pending image preview + Attach + Paste + Input + Send/Stop)
+            _buildComposer(palette, isTl, haptics),
           ],
         ),
       ),
@@ -1461,11 +1468,11 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
   Widget _buildChatDrawer(AppPalette palette, bool isTl, bool haptics) {
     final totalBytes = _deviceInfo.totalMemoryBytes;
     final usedBytes = totalBytes > 0
-        ? (totalBytes - _deviceInfo.availableMemoryBytes)
-            .clamp(0, totalBytes)
+        ? (totalBytes - _deviceInfo.availableMemoryBytes).clamp(0, totalBytes)
         : 0;
-    final ramFraction =
-        totalBytes > 0 ? (usedBytes / totalBytes).clamp(0.0, 1.0) : 0.0;
+    final ramFraction = totalBytes > 0
+        ? (usedBytes / totalBytes).clamp(0.0, 1.0)
+        : 0.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1530,7 +1537,10 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
                   tooltip: isTl ? 'Burahin ang chat' : 'Clear chat',
                   onPressed: _confirmClearChat,
                   icon: PixelIcon('trash', size: 18, color: palette.muted),
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
+                  constraints: const BoxConstraints(
+                    minWidth: 36,
+                    minHeight: 40,
+                  ),
                 ),
             ],
           ),
@@ -1623,8 +1633,9 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
                         style: AppTypography.label.copyWith(
                           fontSize: 13,
                           color: palette.ink,
-                          fontWeight:
-                              isActive ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight: isActive
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                         ),
                       ),
                       subtitle: Text(
@@ -1695,8 +1706,18 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       return isTl ? 'Kahapon · $hh:$mm' : 'Yesterday · $hh:$mm';
     }
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return '${months[t.month - 1]} ${t.day} · $hh:$mm';
   }
@@ -1919,7 +1940,8 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
     final analysis = msg.analysis;
     final bool isFlaggedScam =
         analysis != null && analysis.riskLevel != RiskLevel.low;
-    final bool isGenerativeAi = msg.engineTag != null &&
+    final bool isGenerativeAi =
+        msg.engineTag != null &&
         (msg.engineTag!.startsWith('On-Device') ||
             msg.engineTag!.startsWith('Cloud'));
 
@@ -1946,9 +1968,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
             ),
             alignment: Alignment.center,
             child: PixelIcon(
-              analysis?.riskLevel == RiskLevel.high
-                  ? 'shield-alert'
-                  : 'cpu-ai',
+              analysis?.riskLevel == RiskLevel.high ? 'shield-alert' : 'cpu-ai',
               size: 16,
               color: analysis?.riskLevel == RiskLevel.high
                   ? palette.riskHigh
@@ -2085,9 +2105,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
                                     ClipboardData(text: msg.text),
                                   );
                                   _showToast(
-                                    isTl
-                                        ? 'Nakopya ang sagot'
-                                        : 'Reply copied',
+                                    isTl ? 'Nakopya ang sagot' : 'Reply copied',
                                   );
                                 },
                               ),
@@ -2131,11 +2149,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
               border: Border.all(color: palette.line, width: 0.75),
             ),
             alignment: Alignment.center,
-            child: PixelIcon(
-              'cpu-ai',
-              size: 16,
-              color: palette.ink,
-            ),
+            child: PixelIcon('cpu-ai', size: 16, color: palette.ink),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -2164,11 +2178,11 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
                           child: Text(
                             _isModelLoading
                                 ? (isTl
-                                    ? 'Nilo-load ang on-device brain...'
-                                    : 'Loading on-device brain...')
+                                      ? 'Nilo-load ang on-device brain...'
+                                      : 'Loading on-device brain...')
                                 : (isTl
-                                    ? 'Sinusuri ni Guardia...'
-                                    : 'Guardia is thinking...'),
+                                      ? 'Sinusuri ni Guardia...'
+                                      : 'Guardia is thinking...'),
                             style: AppTypography.meta.copyWith(
                               fontSize: 13.5,
                               color: palette.muted,
@@ -2192,9 +2206,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       decoration: BoxDecoration(
         color: palette.surface,
-        border: Border(
-          top: BorderSide(color: palette.line, width: 0.75),
-        ),
+        border: Border(top: BorderSide(color: palette.line, width: 0.75)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -2332,11 +2344,11 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
                     child: Text(
                       widget.aiConfig.engineMode == AiEngineMode.offline
                           ? (isTl
-                              ? 'Naka-Offline: Deepfake face scan. Lumipat sa Vision o Cloud para ipabasa ang screenshot.'
-                              : 'Offline: runs Deepfake face check. Switch to Higher (Vision) or Cloud to read screenshot text.')
+                                ? 'Naka-Offline: Deepfake face scan. Lumipat sa Vision o Cloud para ipabasa ang screenshot.'
+                                : 'Offline: runs Deepfake face check. Switch to Higher (Vision) or Cloud to read screenshot text.')
                           : (isTl
-                              ? 'Handa nang i-analyze ang larawan'
-                              : 'Image attached — ready to analyze'),
+                                ? 'Handa nang i-analyze ang larawan'
+                                : 'Image attached — ready to analyze'),
                       style: AppTypography.meta.copyWith(
                         fontSize: 12,
                         color: palette.muted,
@@ -2443,6 +2455,7 @@ class _GuardiaChatScreenState extends State<GuardiaChatScreen> {
       ),
     );
   }
+
   List<(String icon, String label, bool high)> _detectComposerSignals(
     String text, {
     required bool isTaglish,
@@ -2533,7 +2546,11 @@ class _EmbeddedVerdictChip extends StatelessWidget {
           ),
           child: Row(
             children: [
-              PixelIcon(riskPalette.iconName, size: 16, color: riskPalette.accent),
+              PixelIcon(
+                riskPalette.iconName,
+                size: 16,
+                color: riskPalette.accent,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -2705,11 +2722,7 @@ class _ReportSheetActionTile extends StatelessWidget {
 enum _MdBlockType { heading, bullet, numbered, paragraph, divider }
 
 class _MdBlock {
-  const _MdBlock({
-    required this.type,
-    required this.text,
-    this.marker,
-  });
+  const _MdBlock({required this.type, required this.text, this.marker});
 
   final _MdBlockType type;
   final String text;
@@ -2785,11 +2798,7 @@ class _FormattedAiReply extends StatelessWidget {
         final body = numMatch.group(2)!.trim();
         if (body.isNotEmpty) {
           blocks.add(
-            _MdBlock(
-              type: _MdBlockType.numbered,
-              marker: marker,
-              text: body,
-            ),
+            _MdBlock(type: _MdBlockType.numbered, marker: marker, text: body),
           );
         }
         continue;
@@ -2797,7 +2806,8 @@ class _FormattedAiReply extends StatelessWidget {
 
       final unwrapped = _stripOuterBold(trimmed);
       final lowerUnwrapped = unwrapped.toLowerCase();
-      final isColonHeading = unwrapped.endsWith(':') &&
+      final isColonHeading =
+          unwrapped.endsWith(':') &&
           unwrapped.length >= 3 &&
           unwrapped.length <= 76 &&
           !lowerUnwrapped.contains('http://') &&
@@ -2811,7 +2821,8 @@ class _FormattedAiReply extends StatelessWidget {
         }
       }
 
-      final isStandaloneBoldTitle = trimmed.startsWith('**') &&
+      final isStandaloneBoldTitle =
+          trimmed.startsWith('**') &&
           trimmed.endsWith('**') &&
           trimmed.length >= 6 &&
           trimmed.length <= 54 &&
@@ -2845,11 +2856,7 @@ class _FormattedAiReply extends StatelessWidget {
 
   static String _cleanHeadingText(String input) {
     var s = _stripOuterBold(input);
-    s = s
-        .replaceAll('**', '')
-        .replaceAll('__', '')
-        .replaceAll('`', '')
-        .trim();
+    s = s.replaceAll('**', '').replaceAll('__', '').replaceAll('`', '').trim();
     if (s.endsWith(':')) {
       s = s.substring(0, s.length - 1).trim();
     }
@@ -2857,10 +2864,7 @@ class _FormattedAiReply extends StatelessWidget {
   }
 
   static String _scrubStrayMarkdown(String input) {
-    return input
-        .replaceAll('**', '')
-        .replaceAll('__', '')
-        .replaceAll('`', '');
+    return input.replaceAll('**', '').replaceAll('__', '').replaceAll('`', '');
   }
 
   static List<InlineSpan> _parseInlineSpans(
@@ -2869,10 +2873,7 @@ class _FormattedAiReply extends StatelessWidget {
     required AppPalette palette,
     bool appendCursor = false,
   }) {
-    final sanitized = raw.replaceAllMapped(
-      _markdownLinkRe,
-      (m) => m.group(1)!,
-    );
+    final sanitized = raw.replaceAllMapped(_markdownLinkRe, (m) => m.group(1)!);
 
     final boldStyle = baseStyle.copyWith(
       fontWeight: FontWeight.w700,
@@ -2917,10 +2918,7 @@ class _FormattedAiReply extends StatelessWidget {
         );
       } else if (italicGroup != null) {
         spans.add(
-          TextSpan(
-            text: _scrubStrayMarkdown(italicGroup),
-            style: italicStyle,
-          ),
+          TextSpan(text: _scrubStrayMarkdown(italicGroup), style: italicStyle),
         );
       }
 

@@ -58,7 +58,7 @@ import java.lang.ref.WeakReference
  *   shows no ads, and reads no content from other apps.
  * - "Start detection" launches Android's per-session MediaProjection consent
  *   dialog — nothing is captured or uploaded from this overlay.
- * - OFF by default; state (enabled/hidden/position) persists in
+ * - OFF by default; state (enabled/position) persists in
  *   [PREFS_NAME] SharedPreferences.
  */
 class GuardiaBubbleService : Service() {
@@ -69,13 +69,10 @@ class GuardiaBubbleService : Service() {
         private const val NOTIFICATION_ID = 7410
         private const val PREFS_NAME = "guardia_bubble"
         const val KEY_ENABLED = "bubble_enabled"
-        const val KEY_HIDDEN = "bubble_hidden"
         private const val KEY_POS_X = "bubble_pos_x"
         private const val KEY_POS_Y = "bubble_pos_y"
 
-        const val ACTION_SET_HIDDEN = "ph.pixel6.hinto_muna.BUBBLE_SET_HIDDEN"
         const val ACTION_STOP = "ph.pixel6.hinto_muna.BUBBLE_STOP"
-        const val EXTRA_HIDDEN = "hidden"
 
         /** Intent extra MainActivity reads to route bubble actions into Flutter. */
         const val EXTRA_BUBBLE_ACTION = "guardia_bubble_action"
@@ -131,9 +128,6 @@ class GuardiaBubbleService : Service() {
 
         fun isEnabled(context: Context): Boolean =
             prefs(context).getBoolean(KEY_ENABLED, false)
-
-        fun isHidden(context: Context): Boolean =
-            prefs(context).getBoolean(KEY_HIDDEN, false)
 
         // ── Deepfake daily-quota mirror (Dart ProEntitlement owns the rules;
         //    these helpers read/write the SAME FlutterSharedPreferences keys
@@ -302,10 +296,8 @@ class GuardiaBubbleService : Service() {
             if (destroyed) return
             when (intent?.action) {
                 Intent.ACTION_USER_PRESENT -> {
-                    // Unlocking counts as a screen change: a user-hidden
-                    // bubble comes back automatically.
-                    prefs(this@GuardiaBubbleService)
-                        .edit().putBoolean(KEY_HIDDEN, false).apply()
+                    // Unlocking counts as a screen change: the bubble comes
+                    // back automatically after the screen was off.
                     if (isEnabled(this@GuardiaBubbleService) &&
                         !isKeyguardLocked()
                     ) {
@@ -317,7 +309,7 @@ class GuardiaBubbleService : Service() {
                 Intent.ACTION_CONFIGURATION_CHANGED -> {
                     // Rotation / fold / multi-window / resize: collapse any
                     // expanded overlay immediately and re-clamp only if the
-                    // bubble is currently visible (never un-hide a hidden bubble).
+                    // bubble is currently visible.
                     collapseToolbar(immediate = true)
                     if (bubbleView != null) {
                         mainHandler.post {
@@ -363,7 +355,7 @@ class GuardiaBubbleService : Service() {
             }
             if (!tryStartAsForeground()) return START_NOT_STICKY
             isServiceRunning = true
-            if (!isHidden(this) && !isKeyguardLocked()) {
+            if (!isKeyguardLocked()) {
                 showBubbleViews()
             }
             return START_NOT_STICKY
@@ -374,39 +366,12 @@ class GuardiaBubbleService : Service() {
                 shutdown()
                 return START_NOT_STICKY
             }
-            ACTION_SET_HIDDEN -> {
-                if (!isEnabled(this) || !Settings.canDrawOverlays(this)) {
-                    if (!Settings.canDrawOverlays(this)) {
-                        prefs(this).edit()
-                            .putBoolean(KEY_ENABLED, false)
-                            .putBoolean(KEY_HIDDEN, false)
-                            .apply()
-                    }
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
-                if (!isServiceRunning) {
-                    if (!tryStartAsForeground()) return START_NOT_STICKY
-                    isServiceRunning = true
-                }
-                val hidden = intent.getBooleanExtra(EXTRA_HIDDEN, false)
-                prefs(this).edit().putBoolean(KEY_HIDDEN, hidden).apply()
-                if (hidden) {
-                    collapseToolbar(immediate = true)
-                    hideBubbleViews()
-                } else if (!isKeyguardLocked()) {
-                    showBubbleViews()
-                }
-                updateNotification()
-                return START_NOT_STICKY
-            }
         }
 
         // Default start flow (started via startForegroundService).
         if (!isEnabled(this) || !Settings.canDrawOverlays(this)) {
             prefs(this).edit()
                 .putBoolean(KEY_ENABLED, false)
-                .putBoolean(KEY_HIDDEN, false)
                 .apply()
             if (!isServiceRunning) {
                 runCatching { startAsForeground() }
@@ -417,7 +382,7 @@ class GuardiaBubbleService : Service() {
 
         if (!tryStartAsForeground()) return START_NOT_STICKY
         isServiceRunning = true
-        if (!isHidden(this) && !isKeyguardLocked()) {
+        if (!isKeyguardLocked()) {
             showBubbleViews()
         }
         return START_NOT_STICKY
@@ -688,15 +653,15 @@ class GuardiaBubbleService : Service() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dpToPx(38f)
+                minimumHeight = dpToPx(50f)
                 isClickable = true
                 isFocusable = true
                 contentDescription = label
             }
             val badge = FrameLayout(this@GuardiaBubbleService).apply {
                 layoutParams = LinearLayout.LayoutParams(
-                    dpToPx(34f),
-                    dpToPx(34f),
+                    dpToPx(44f),
+                    dpToPx(44f),
                 )
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -706,32 +671,49 @@ class GuardiaBubbleService : Service() {
                 val icon = ImageView(this@GuardiaBubbleService).apply {
                     setImageResource(iconRes)
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                    val pad = dpToPx(8f)
+                    val pad = dpToPx(10f)
                     setPadding(pad, pad, pad, pad)
                 }
                 addView(icon)
             }
-            val labelView = TextView(this@GuardiaBubbleService).apply {
+            // Fixed-width slot keeps the icon badges aligned; the text itself
+            // sits on a small dark scrim so it stays readable over light apps.
+            val labelBox = FrameLayout(this@GuardiaBubbleService).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     dpToPx(112f),
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                 )
+            }
+            val labelView = TextView(this@GuardiaBubbleService).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    gravity = if (mirrorLeft) {
+                        Gravity.START or Gravity.CENTER_VERTICAL
+                    } else {
+                        Gravity.END or Gravity.CENTER_VERTICAL
+                    }
+                }
                 text = label
                 setTextColor(COLOR_TOOLBAR_TEXT)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-                // Legibility over any app background without a card.
-                setShadowLayer(3f, 0f, 1f, 0x99000000.toInt())
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dpToPx(7f).toFloat()
+                    setColor(0x8C000000.toInt())
+                }
+                setPadding(dpToPx(7f), dpToPx(2f), dpToPx(7f), dpToPx(2f))
             }
+            labelBox.addView(labelView)
             if (mirrorLeft) {
-                labelView.gravity = Gravity.START
-                labelView.setPadding(dpToPx(10f), 0, 0, 0)
+                labelBox.setPadding(dpToPx(10f), 0, 0, 0)
                 row.addView(badge)
-                row.addView(labelView)
+                row.addView(labelBox)
             } else {
-                labelView.gravity = Gravity.END
-                labelView.setPadding(0, 0, dpToPx(10f), 0)
-                row.addView(labelView)
+                labelBox.setPadding(0, 0, dpToPx(10f), 0)
+                row.addView(labelBox)
                 row.addView(badge)
             }
             row.setOnTouchListener { v, event ->
@@ -751,15 +733,6 @@ class GuardiaBubbleService : Service() {
             expandScanPopup()
         }
 
-        // Bottom-most item is the primary action (closest to the bubble).
-        menuItem(R.drawable.ic_bubble_eye, "Hide this button") {
-            collapseToolbar(immediate = true)
-            prefs(this@GuardiaBubbleService).edit()
-                .putBoolean(KEY_HIDDEN, true)
-                .apply()
-            hideBubbleViews()
-            updateNotification()
-        }
         menuItem(R.drawable.ic_bubble_apps, "Open app") {
             collapseToolbar()
             launchAppAction(ACTION_OPEN_APP)
@@ -1119,8 +1092,8 @@ class GuardiaBubbleService : Service() {
             gravity = Gravity.CENTER_HORIZONTAL
             val badge = FrameLayout(this@GuardiaBubbleService).apply {
                 layoutParams = LinearLayout.LayoutParams(
-                    dpToPx(38f),
-                    dpToPx(38f),
+                    dpToPx(48f),
+                    dpToPx(48f),
                 ).apply { topMargin = dpToPx(8f) }
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -1129,7 +1102,7 @@ class GuardiaBubbleService : Service() {
                 val icon = ImageView(this@GuardiaBubbleService).apply {
                     setImageResource(iconRes)
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                    val pad = dpToPx(9f)
+                    val pad = dpToPx(11f)
                     setPadding(pad, pad, pad, pad)
                 }
                 addView(icon)
@@ -1138,10 +1111,14 @@ class GuardiaBubbleService : Service() {
             addView(TextView(this@GuardiaBubbleService).apply {
                 text = label
                 setTextColor(COLOR_TOOLBAR_TEXT)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setPadding(0, dpToPx(3f), 0, 0)
-                setShadowLayer(3f, 0f, 1f, 0x99000000.toInt())
+                setPadding(dpToPx(6f), dpToPx(1f), dpToPx(6f), dpToPx(1f))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dpToPx(6f).toFloat()
+                    setColor(0x8C000000.toInt())
+                }
             })
         }
         item.setOnTouchListener { v, event ->
@@ -1733,7 +1710,6 @@ class GuardiaBubbleService : Service() {
             Log.w(TAG, "Unable to promote GuardiaBubbleService to foreground", e)
             prefs(this).edit()
                 .putBoolean(KEY_ENABLED, false)
-                .putBoolean(KEY_HIDDEN, false)
                 .apply()
             isServiceRunning = false
             stopSelf()
@@ -1778,17 +1754,6 @@ class GuardiaBubbleService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val hidden = isHidden(this)
-        val toggleIntent = Intent(this, GuardiaBubbleService::class.java)
-            .setAction(ACTION_SET_HIDDEN)
-            .putExtra(EXTRA_HIDDEN, !hidden)
-        val togglePendingIntent = PendingIntent.getService(
-            this,
-            1,
-            toggleIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
         val stopIntent = Intent(this, GuardiaBubbleService::class.java)
             .setAction(ACTION_STOP)
         val stopPendingIntent = PendingIntent.getService(
@@ -1802,11 +1767,7 @@ class GuardiaBubbleService : Service() {
             .setSmallIcon(R.drawable.ic_splash_mark)
             .setContentTitle("Guardia Floating Bubble")
             .setContentText(
-                if (hidden) {
-                    "Bubble hidden · Restore it here or in Settings"
-                } else {
-                    "Drag to move · Tap for quick actions · On-device only"
-                },
+                "Drag to move · Tap for quick actions · On-device only",
             )
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -1814,11 +1775,6 @@ class GuardiaBubbleService : Service() {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(openPendingIntent)
-            .addAction(
-                android.R.drawable.ic_menu_view,
-                if (hidden) "Show bubble" else "Hide bubble",
-                togglePendingIntent,
-            )
             .addAction(
                 android.R.drawable.ic_menu_close_clear_cancel,
                 "Stop",
@@ -1830,7 +1786,6 @@ class GuardiaBubbleService : Service() {
     private fun shutdown() {
         prefs(this).edit()
             .putBoolean(KEY_ENABLED, false)
-            .putBoolean(KEY_HIDDEN, false)
             .apply()
         removeBubbleViews()
         isServiceRunning = false

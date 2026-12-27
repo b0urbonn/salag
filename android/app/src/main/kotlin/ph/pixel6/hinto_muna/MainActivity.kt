@@ -230,8 +230,7 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         SmsReceiver.ensureNotificationChannels(this)
         // Resume the Floating Deepfake Bubble if the user left it enabled —
-        // the service is not sticky across process death/reboot. It also
-        // runs while "hidden" so the notification's Show action still works.
+        // the service is not sticky across process death/reboot.
         if (!GuardiaBubbleService.isServiceRunning &&
             GuardiaBubbleService.isEnabled(this) &&
             canDrawOverlays()
@@ -315,17 +314,12 @@ class MainActivity : FlutterActivity() {
                     "getBubbleStatus" -> result.success(
                         mapOf(
                             "enabled" to GuardiaBubbleService.isEnabled(this),
-                            "hidden" to GuardiaBubbleService.isHidden(this),
                             "hasOverlayPermission" to canDrawOverlays(),
                         )
                     )
                     "setBubbleEnabled" -> {
                         val enabled = call.argument<Boolean>("enabled") ?: false
                         result.success(handleSetBubbleEnabled(enabled))
-                    }
-                    "setBubbleHidden" -> {
-                        val hidden = call.argument<Boolean>("hidden") ?: false
-                        result.success(handleSetBubbleHidden(hidden))
                     }
                     "requestSmsPermissions" -> handleRequestSmsPermissions(result)
                     "requestDefaultSmsRole" -> handleRequestDefaultSmsRole(result)
@@ -816,7 +810,6 @@ class MainActivity : FlutterActivity() {
         if (!enabled) {
             prefs.edit()
                 .putBoolean(GuardiaBubbleService.KEY_ENABLED, false)
-                .putBoolean(GuardiaBubbleService.KEY_HIDDEN, false)
                 .apply()
             stopService(Intent(this, GuardiaBubbleService::class.java))
             return true
@@ -826,13 +819,11 @@ class MainActivity : FlutterActivity() {
             // so Settings can show the grant-required state.
             prefs.edit()
                 .putBoolean(GuardiaBubbleService.KEY_ENABLED, false)
-                .putBoolean(GuardiaBubbleService.KEY_HIDDEN, false)
                 .apply()
             return false
         }
         prefs.edit()
             .putBoolean(GuardiaBubbleService.KEY_ENABLED, true)
-            .putBoolean(GuardiaBubbleService.KEY_HIDDEN, false)
             .apply()
         try {
             ContextCompat.startForegroundService(
@@ -844,35 +835,8 @@ class MainActivity : FlutterActivity() {
             Log.w(TAG, "Could not start bubble service", e)
             prefs.edit()
                 .putBoolean(GuardiaBubbleService.KEY_ENABLED, false)
-                .putBoolean(GuardiaBubbleService.KEY_HIDDEN, false)
                 .apply()
             return false
-        }
-    }
-
-    private fun handleSetBubbleHidden(hidden: Boolean): Boolean {
-        GuardiaBubbleService.prefs(this).edit()
-            .putBoolean(GuardiaBubbleService.KEY_HIDDEN, hidden)
-            .apply()
-        return try {
-            if (GuardiaBubbleService.isServiceRunning) {
-                startService(
-                    Intent(this, GuardiaBubbleService::class.java)
-                        .setAction(GuardiaBubbleService.ACTION_SET_HIDDEN)
-                        .putExtra(GuardiaBubbleService.EXTRA_HIDDEN, hidden)
-                )
-            } else if (!hidden && GuardiaBubbleService.isEnabled(this) &&
-                canDrawOverlays()
-            ) {
-                ContextCompat.startForegroundService(
-                    this,
-                    Intent(this, GuardiaBubbleService::class.java),
-                )
-            }
-            true
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not update bubble hidden state", e)
-            false
         }
     }
 
