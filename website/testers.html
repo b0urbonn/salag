@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Closed Testing on Google Play (Philippines) — Guardia</title>
-  <meta name="description" content="Guardia (formerly Salag) v1.5.1 (Build 18) is live in closed testing on Google Play in the Philippines. MIT open source, offline-first scam &amp; adware shield with Floating Deepfake &amp; Quick-Scan Bubble, per-brain AI RAM controls, Rules v2.1.0, Web Guard DNS engine, Phone Adware Cleaner, Scam Check sidebar, natural conversational AI, Offline CallBlock v2, and optional Guardia Lifetime." />
+  <title>Closed Beta (Philippines) — Guardia</title>
+  <meta name="description" content="Join the Guardia v1.5.1 closed test on Google Play in the Philippines. Join the Google Group, opt in, and test for 14 days." />
   <meta name="theme-color" content="#F6F5F2" />
   <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
   <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
   <link rel="canonical" href="https://salag.vercel.app/testers" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://salag.vercel.app/testers" />
-  <meta property="og:title" content="Guardia v1.5.1 — Closed Testing on Google Play (Philippines)" />
-  <meta property="og:description" content="Join the Google Group and opt in to test Guardia (formerly Salag) v1.5.1 (Build 18) Play Edition on Google Play in the Philippines for 14 days." />
+  <meta property="og:title" content="Join the Guardia Closed Test (Philippines)" />
+  <meta property="og:description" content="Help test Guardia v1.5.1 on Google Play in the Philippines for 14 days before public release." />
   <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -25,18 +25,21 @@
 
   <header class="site-header">
     <div class="nav-shell">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.5</span></a>
+      <a class="brand-link" href="/">
+        <img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="30" height="30" />
+        <span>Guardia</span>
+        <span class="brand-ver">v1.5.1</span>
+      </a>
       <nav class="nav-links" aria-label="Primary navigation">
-        <a class="nav-link" href="/">Home</a>
-        <a class="nav-link" href="/testers" aria-current="page">Closed Beta</a>
-        <a class="nav-link" href="/changelog">Changelog</a>
+        <a class="nav-link" href="/#features">Features</a>
+        <a class="nav-link" href="/#download">Download</a>
         <a class="nav-link" href="/privacy">Privacy</a>
         <a class="nav-link" href="/support">Support</a>
       </nav>
       <div class="nav-actions">
-        <a class="btn btn-primary btn-sm nav-desktop-cta" href="https://groups.google.com/g/salag-testers" target="_blank" rel="noopener noreferrer">Join Closed Test</a>
+        <a class="btn btn-primary btn-sm nav-desktop-cta" href="https://groups.google.com/g/salag-testers" target="_blank" rel="noopener noreferrer">Join Group</a>
         <button type="button" id="mobile-menu-btn" class="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-drawer">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
         </button>
       </div>
     </div>
@@ -45,21 +48,24 @@
   <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
   <aside id="mobile-drawer" class="mobile-drawer" aria-label="Mobile menu" aria-hidden="true">
     <div class="drawer-header">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="28" height="28" /><span>Guardia</span></a>
+      <a class="brand-link" href="/">
+        <img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="28" height="28" />
+        <span>Guardia</span>
+      </a>
       <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="Close menu">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
       </button>
     </div>
     <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
-      <a href="/testers" aria-current="page">Join Closed Beta (PH)</a>
-      <a href="/changelog">Changelog (v1.5.1)</a>
-      <a href="/privacy">Privacy Policy</a>
-      <a href="/terms">Terms &amp; Conditions</a>
-      <a href="/support">Support &amp; Hotlines</a>
-      <a href="/accessibility">Accessibility</a>
+      <a href="/testers" aria-current="page">Closed Beta</a>
+      <a href="/changelog">Changelog</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+      <a href="/support">Support</a>
       <a href="/delete-data">Data Deletion</a>
-      <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">Source on GitHub &nearr;</a>
+      <a href="/accessibility">Accessibility</a>
+      <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">GitHub &nearr;</a>
     </nav>
     <div class="drawer-footer">Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">Raphael Dale Ogbac</a>.</div>
   </aside>
@@ -67,9 +73,9 @@
   <main id="main">
     <section class="doc-hero">
       <div class="container-narrow">
-        <span class="eyebrow">Closed Testing on Google Play &middot; Philippines</span>
-        <h1>Test Guardia v1.5.1 on Google Play.</h1>
-        <p class="lead"><strong>Guardia v1.5.1 (Build 18, formerly <em>Salag</em>)</strong> is an offline-first Android scam &amp; adware shield with the optional <strong>Floating Deepfake &amp; Quick-Scan Bubble</strong>, redesigned sonar-orb Deepfake viewfinder, per-brain On-Device AI RAM controls, streamlined <strong>Configure Protection</strong> settings, <strong>Rules v2.1.0</strong> Link X-Ray (24 weighted rules, 110 official PH domains, 75 brands), the <strong>4.4 &micro;s Web Guard DNS Engine</strong>, <strong>Scam Check sidebar</strong>, protected Default SMS inbox, offline CallBlock v2, and optional one-time <strong>Guardia Lifetime</strong> unlock.</p>
+        <span class="eyebrow">CLOSED BETA &middot; PHILIPPINES</span>
+        <h1>Join the Guardia Closed Test.</h1>
+        <p class="lead">Help test Guardia v1.5.1 on Google Play in the Philippines for 14 days before public release.</p>
       </div>
     </section>
 
@@ -77,60 +83,53 @@
       <div class="beta-notice beta-notice-live" role="status" style="margin:0;">
         <span class="beta-notice-dot" aria-hidden="true"></span>
         <div>
-          <strong>Both tester links are live (Philippines only &middot; Play Edition).</strong> Existing testers from Salag stay enrolled automatically under <span class="mono">ph.pixel6.hinto_muna</span>. If the opt-in link says &ldquo;app not available&rdquo;, join the Google Group first with the same Play Store Gmail, wait a few minutes, and retry.
+          <strong>Both links are live (Philippines only).</strong> Join the Google Group first with your Play Store Gmail, wait a few minutes, then opt in.
         </div>
       </div>
 
       <article class="doc-card">
-        <h2>How to Join</h2>
+        <h2>How to join</h2>
         <ol class="beta-steps" style="margin-top:14px;margin-bottom:20px;">
           <li class="beta-step">
             <span class="beta-step-num">1</span>
             <div>
-              <strong>Join the Google Group first</strong>
-              <p>Sign in with the Gmail account used in Google Play on your Android phone.</p>
+              <strong>Join Google Group</strong>
+              <p>Sign in with your Android phone&rsquo;s Play Store Gmail account.</p>
             </div>
           </li>
           <li class="beta-step">
             <span class="beta-step-num">2</span>
             <div>
-              <strong>Open opt-in link &amp; install Guardia</strong>
-              <p>Tap <em>Become a tester</em>, then install Guardia v1.5.1 (Build 18) from Google Play.</p>
+              <strong>Opt in &amp; install</strong>
+              <p>Tap <em>Become a tester</em> and install Guardia v1.5.1 from Google Play.</p>
             </div>
           </li>
           <li class="beta-step">
             <span class="beta-step-num">3</span>
             <div>
-              <strong>Try the v1.5.1 shields &amp; keep installed 14+ days</strong>
-              <p>Test the redesigned sonar-orb Deepfake Guard &amp; optional Floating Deepfake Bubble (live % badge + Paste-only offline Scan check), per-brain Load/Unload RAM controls in <em>Settings &rarr; Configure Protection &rarr; Guardia AI Engine</em>, Web Guard DNS + Live Self-Test, Phone Adware Cleaner, Scam Check &amp; natural AI chat, CallBlock v2, or optional Default SMS (switch back anytime) and open occasionally for at least 14 days.</p>
-            </div>
-          </li>
-          <li class="beta-step">
-            <span class="beta-step-num">4</span>
-            <div>
-              <strong>Send feedback or bugs</strong>
-              <p>Email <a href="mailto:infotech.dale03@gmail.com"><strong>infotech.dale03@gmail.com</strong></a> or file an issue on <a href="https://github.com/b0urbonn/salag/issues" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
+              <strong>Use for 14 days</strong>
+              <p>Keep installed and open occasionally. Send feedback via <a href="mailto:infotech.dale03@gmail.com">email</a> or <a href="https://github.com/b0urbonn/salag/issues" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
             </div>
           </li>
         </ol>
 
         <div class="beta-actions">
           <a class="btn btn-primary" href="https://groups.google.com/g/salag-testers" target="_blank" rel="noopener noreferrer">
-            Join the Closed Test
+            Join Google Group
             <span class="btn-arrow" aria-hidden="true">&rarr;</span>
           </a>
           <a class="btn btn-brand" href="https://play.google.com/apps/testing/ph.pixel6.hinto_muna" target="_blank" rel="noopener noreferrer">
-            Tester Opt-in
+            Play Store Opt-in
             <span class="btn-arrow" aria-hidden="true">&rarr;</span>
           </a>
         </div>
 
         <div class="doc-callout" style="margin-top:18px;">
-          <strong>Play Edition vs. Direct Edition APK:</strong> Google Play distributes the 100% Play-policy-compliant <strong>Play Edition</strong> (<span class="mono">--flavor play</span> — zero <span class="mono">QUERY_ALL_PACKAGES</span>, zero <span class="mono">REQUEST_DELETE_PACKAGES</span>, zero <span class="mono">READ_CALL_LOG</span>, zero general ad-network blocking). Looking for the optional 28,134-root balanced Ad + Tracker Blocker (<span class="mono">ads_full.txt</span>), zero-server HTTPS online filterlists, Unified Call History, and Deep Ghost/Blank-Icon Adware APK Scanner? Sideload the signed <strong>Direct Edition APK</strong> (<span class="mono">--flavor direct</span>) from <a href="https://github.com/b0urbonn/salag/releases" target="_blank" rel="noopener noreferrer"><strong>GitHub Releases</strong></a>.
+          <strong>Prefer Direct APK?</strong> Sideload the signed Direct Edition APK (with full ad blocking, online filterlists &amp; ghost-APK scanning) from <a href="https://github.com/b0urbonn/salag/releases" target="_blank" rel="noopener noreferrer"><strong>GitHub Releases</strong></a>.
         </div>
 
-        <p style="margin-top:18px;font-size:13.5px;color:var(--muted);">
-          Core shields 100% offline &middot; Rules v2.1.0 &middot; <a href="/privacy">Privacy Policy</a> &middot; <a href="/delete-data">Data Deletion</a>
+        <p style="margin-top:16px;font-size:13.5px;color:var(--muted);">
+          Existing Salag testers stay enrolled &middot; <a href="/privacy">Privacy Policy</a> &middot; <a href="/delete-data">Data Deletion</a>
         </p>
       </article>
     </section>
@@ -138,9 +137,18 @@
 
   <footer class="site-footer">
     <div class="container">
-      <div class="footer-bottom" style="border-top:0;padding-top:0;">
+      <nav class="footer-mini-nav" aria-label="Footer navigation">
+        <a href="/">Home</a>
+        <a href="/testers">Closed Beta</a>
+        <a href="/changelog">Changelog</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/support">Support</a>
+        <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <div class="footer-bottom">
         <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> &middot; <a href="mailto:infotech.dale03@gmail.com">infotech.dale03@gmail.com</a> &middot; <a href="https://www.facebook.com/deyllee" target="_blank" rel="noopener noreferrer">Facebook</a> &middot; MIT Open Source</span>
-        <span class="mono" style="font-size:12px;">Package: ph.pixel6.hinto_muna &middot; Zero Cookies</span>
+        <span class="mono" style="font-size:12px;">ph.pixel6.hinto_muna &middot; Zero Cookies</span>
       </div>
     </div>
   </footer>

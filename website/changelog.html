@@ -4,16 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Changelog — Guardia</title>
-  <meta name="description" content="Release notes for Guardia v1.5.1 (Build 18): Web Guard bulk paste blocking, searchable blocked &amp; allowed site viewers, terminal-style block log with tap-for-details, Allow Undo, and ₱249 Guardia Lifetime." />
+  <meta name="description" content="Release notes for Guardia v1.5.1 (Build 18) and earlier versions. Offline-first Android scam shield with zero ads or accounts." />
   <meta name="theme-color" content="#F6F5F2" />
   <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
   <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
+  <link rel="canonical" href="https://salag.vercel.app/changelog" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://salag.vercel.app/changelog" />
   <meta property="og:title" content="Changelog — Guardia" />
-  <meta property="og:description" content="Release notes for Guardia v1.5.1 (Build 18) and earlier releases." />
+  <meta property="og:description" content="Release notes for Guardia v1.5.1 (Build 18) and earlier versions." />
   <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
-  <link rel="canonical" href="https://salag.vercel.app/changelog" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -24,18 +25,21 @@
 
   <header class="site-header">
     <div class="nav-shell">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.5</span></a>
+      <a class="brand-link" href="/">
+        <img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="30" height="30" />
+        <span>Guardia</span>
+        <span class="brand-ver">v1.5.1</span>
+      </a>
       <nav class="nav-links" aria-label="Primary navigation">
-        <a class="nav-link" href="/">Home</a>
-        <a class="nav-link" href="/testers">Closed Beta</a>
-        <a class="nav-link" href="/changelog" aria-current="page">Changelog</a>
+        <a class="nav-link" href="/#features">Features</a>
+        <a class="nav-link" href="/#download">Download</a>
         <a class="nav-link" href="/privacy">Privacy</a>
         <a class="nav-link" href="/support">Support</a>
       </nav>
       <div class="nav-actions">
-        <a class="btn btn-primary btn-sm nav-desktop-cta" href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="btn btn-primary btn-sm nav-desktop-cta" href="/#download">Get Guardia</a>
         <button type="button" id="mobile-menu-btn" class="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-drawer">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
         </button>
       </div>
     </div>
@@ -44,21 +48,24 @@
   <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
   <aside id="mobile-drawer" class="mobile-drawer" aria-label="Mobile menu" aria-hidden="true">
     <div class="drawer-header">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="28" height="28" /><span>Guardia</span></a>
+      <a class="brand-link" href="/">
+        <img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="28" height="28" />
+        <span>Guardia</span>
+      </a>
       <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="Close menu">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
       </button>
     </div>
     <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
-      <a href="/testers">Join Closed Beta (PH)</a>
-      <a href="/changelog" aria-current="page">Changelog (v1.5.1)</a>
-      <a href="/privacy">Privacy Policy</a>
-      <a href="/terms">Terms &amp; Conditions</a>
-      <a href="/support">Support &amp; Hotlines</a>
-      <a href="/accessibility">Accessibility</a>
+      <a href="/testers">Closed Beta</a>
+      <a href="/changelog" aria-current="page">Changelog</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+      <a href="/support">Support</a>
       <a href="/delete-data">Data Deletion</a>
-      <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">Source on GitHub &nearr;</a>
+      <a href="/accessibility">Accessibility</a>
+      <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">GitHub &nearr;</a>
     </nav>
     <div class="drawer-footer">Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">Raphael Dale Ogbac</a>.</div>
   </aside>
@@ -66,156 +73,135 @@
   <main id="main">
     <section class="doc-hero">
       <div class="container-narrow">
-        <span class="eyebrow">Changelog</span>
-        <h1>What&rsquo;s new in Guardia.</h1>
-        <p class="lead">Every release keeps core protections 100% offline with zero accounts and zero ads. The same release notes are viewable inside the app under <strong>Settings &rarr; Changelog</strong>.</p>
+        <span class="eyebrow">CHANGELOG</span>
+        <h1>Release notes.</h1>
+        <p class="lead">Every version keeps core shields 100% offline with zero ads or accounts.</p>
       </div>
     </section>
 
     <section class="container-narrow doc-body">
       <article class="doc-card card-tint">
-        <h2>v1.5.1 <span class="mono" style="font-size:13px;">&middot; December 27, 2026 &middot; Latest &mdash; Guardia (Build 18)</span></h2>
-        <p><strong>Web Guard Bulk Blocking, Searchable Site Viewers, Terminal-Style Block Log &amp; ₱249 Guardia Lifetime</strong></p>
+        <h2>v1.5.1 <span class="accordion-meta">Dec 27, 2026 &middot; Build 18 &middot; Latest</span></h2>
         <ul>
-          <li><strong>New &mdash; Block Whole Site Lists at Once:</strong> The Web Guard quick-add field accepts pasted lists &mdash; one domain per line or comma/space separated. Entries are normalized and de-duplicated automatically, already-blocked domains are skipped with a count, and matching Allowlist entries are removed.</li>
-          <li><strong>Improved &mdash; Scrollable Blocked &amp; Allowed Site Viewers:</strong> Long custom lists no longer stretch the Blocked tab. Tapping the Blocked sites or Always Allowed card opens a dedicated full-height viewer with its own scrolling and live search; each blocked site still opens a details sheet with coverage and one-tap unblock.</li>
-          <li><strong>Improved &mdash; Terminal-Style Block Log:</strong> The Web Guard log is now a compact monospace console &mdash; one line per blocked attempt with timestamp, severity-colored BLOCK tag, domain, reason and relative time. Tap any row for a centered details popup (exact time, reason, vendor) with quick Allow / Block-again actions, and Allow now offers an Undo snackbar.</li>
-          <li><strong>Improved &mdash; Guardia Lifetime Now ₱249:</strong> The one-time Lifetime unlock is now priced at ₱249 with a support-the-dev tagline on the paywall.</li>
+          <li><strong>Bulk paste site blocking:</strong> Paste multi-line or comma-separated domain lists into Web Guard with auto-normalization, de-duplication, and allowlist cleanup.</li>
+          <li><strong>Searchable blocked &amp; allowed viewers:</strong> Dedicated scrollable site lists with live search and one-tap unblock details.</li>
+          <li><strong>Terminal-style block log with Undo:</strong> Compact monospace console with tap-for-details popups, vendor tags, Allow/Block actions, and an Undo snackbar.</li>
+          <li><strong>&#8369;249 Guardia Lifetime:</strong> One-time Lifetime unlock updated to &#8369;249 on Google Play.</li>
         </ul>
       </article>
 
-      <article class="doc-card">
-        <h2>v1.5.0 <span class="mono" style="font-size:13px;">&middot; December 27, 2026 &middot; Guardia (Build 17)</span></h2>
-        <p><strong>Floating Deepfake &amp; Quick-Scan Bubble, Redesigned Sonar-Orb Deepfake Viewfinder, Per-Brain On-Device AI RAM Controls, Streamlined Settings &amp; Android 14&ndash;16 Fixes</strong></p>
-        <ul>
-          <li><strong>New &mdash; Floating Deepfake &amp; Quick-Scan Bubble (<span class="mono">GuardiaBubbleService</span> + <span class="mono">GuardiaProjectionConsentActivity</span>):</strong> Optional draggable overlay (<strong>OFF by default</strong> behind a prominent in-app privacy disclosure) lets you start or stop live video-call deepfake detection with a live <span class="mono">%</span> badge right over Messenger, WhatsApp, Viber, or Zoom without leaving the call. Tap the bubble for <em>Start/Stop detection</em>, a Paste-only offline <em>Scan check</em> popup (never reads other apps&rsquo; content), <em>Show alert result</em>, or <em>Open app</em> &mdash; backed by a persistent notification with a <strong>Stop</strong> control.</li>
-          <li><strong>Improved &mdash; Redesigned Video Call Deepfake Guard UI &amp; Face Viewfinder:</strong> Unified single-tone theme canvas with an animated sonar-pulse Start orb, clean ambient portrait face framing, and non-truncating <em>Face Swap</em>, <em>AI Video</em>, and <em>Latency</em> metric readouts.</li>
-          <li><strong>Improved &mdash; Per-Brain On-Device AI RAM Controls:</strong> Manage downloaded <span class="mono">.litertlm</span> brains with a clear <strong>In RAM</strong> indicator, dedicated per-brain <strong>Load to RAM</strong> / <strong>Unload from RAM</strong> controls, and a swap confirmation modal when switching active models.</li>
-          <li><strong>Improved &mdash; Streamlined Settings:</strong> Consolidated protection toggles inside a <strong>Configure Protection</strong> bottom sheet (including <em>Floating Bubble (Deepfake)</em> and <em>Guardia AI Engine</em>), a refreshed <strong>Guardia Lifetime</strong> card, and a unified <strong>Get in touch</strong> sheet.</li>
-          <li><strong>Fixed &mdash; Android 14&ndash;16 MediaProjection, Quota Sync &amp; Overlay Hardening:</strong> Fixed Android 14&ndash;16 partial screen-sharing (<span class="mono">MediaProjection</span>) consent handling via <span class="mono">GuardiaProjectionConsentActivity</span>, fixed native&harr;app Deepfake daily quota synchronization, and hardened overlay focus/tapjacking protection plus clean-capture gating so Guardia&rsquo;s own floating UI never contaminates captured frames.</li>
-        </ul>
-      </article>
-
-      <article class="doc-card">
-        <h2>v1.4.1 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Guardia (Build 16)</span></h2>
-        <p><strong>Lifetime Entitlement Hardening: Google Play Re-Verification, Refund Revoke &amp; Purchase Watchdog</strong></p>
-        <ul>
-          <li><strong>Fixed &mdash; Lifetime Access Verified with Google Play:</strong> Guardia Lifetime is now re-checked against Google Play on every launch and on Restore purchase. If an order was refunded, charged back, or cancelled &mdash; or a different Play account is signed in &mdash; access is revoked automatically and can be restored on the correct account via Settings &rarr; Guardia Lifetime &rarr; Restore purchase. Offline or billing errors never revoke a legitimate purchase.</li>
-          <li><strong>Fixed &mdash; Paywall Stuck on Processing:</strong> If Google Play never returns a purchase result (for example a declined test card), the paywall now resets after 60 seconds with a clear error instead of spinning forever. A late genuine purchase still unlocks automatically.</li>
-        </ul>
-      </article>
-
-      <article class="doc-card">
-        <h2>v1.4.0 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Guardia (Build 15)</span></h2>
-        <p><strong>Guardia Lifetime One-Time Unlock &amp; Bug Fixes: On-Device AI Brains, Web Guard Filterlists, Deepfake Call Guard, Adware Cleaner, Scam Check Sidebar, SMS Alert Scoring &amp; Call History</strong></p>
-        <ul>
-          <li><strong>New &mdash; Guardia Lifetime (One-Time Purchase):</strong> A single unlock via Google Play Billing opens the premium toolkit &mdash; unlimited Deepfake Call Guard (10 free scans/day), On-Device AI brain downloads, Web Guard online filterlists (Direct edition), Phone Adware Cleaner, and extended scan history (1,000 scans &amp; 500 call records). Core scam protection stays free forever; Settings &rarr; Guardia Lifetime to unlock or restore purchases.</li>
-          <li><strong>New &mdash; Scam Check Sidebar:</strong> The chat header menu opens a clean sidebar with a live device-memory donut, New Chat, and up to 30 saved recent conversations (switch or delete); Load/Unload Model lives inside the engine dropdown for the On-Device engine.</li>
-          <li><strong>Fixed &mdash; Live SMS Alerts Score Parity &amp; Alert History:</strong> Live SMS warnings and the Inspect result screen now score messages with the same on-device scam analyzer, so the SnackBar score and verdict always match 1:1. Scam alerts are also saved to an on-device history (last 60, auto-deduplicated).</li>
-          <li><strong>Improved &mdash; Web Guard Online Filterlists (Direct Edition):</strong> The Direct APK unlocks zero-server online filterlists inside Web Guard &mdash; toggle, refresh, and add custom blocklist URLs (e.g. HaGeZi Multi LIGHT, AdGuard DNS Filter) alongside the built-in packs. Hidden on the Play edition.</li>
-          <li><strong>Fixed &mdash; AI Engine Stability:</strong> The on-device AI model loads once on your first message instead of reloading on every follow-up; deleting a downloaded model or clearing your Gemini API key asks for confirmation first; pressing Back keeps the AI warm.</li>
-          <li><strong>Fixed &mdash; Alerts Bell, Filters &amp; Mark All Read:</strong> The Home alerts bell shows an unread badge, opens the Alerts screen directly, and supports filtering plus Mark All Read (verified at 200% font scale).</li>
-          <li><strong>Fixed &mdash; Deepfake Guard &amp; History:</strong> Each live deepfake detection saves its own matched camera frame; tapping a saved scan shows the full screenshot with forensic overlays, and tapping the image opens a fullscreen pinch-zoom viewer; the floating pill shows one clean verdict.</li>
-          <li><strong>Fixed &mdash; Unified Call History &amp; CallBlock:</strong> Call history merges device incoming, outgoing, and missed calls with screened blocked calls (15-second deduplication). Direct edition adds an opt-in Show Full Call History card whose enable flow now completes reliably; the Play edition hides call-log features entirely.</li>
-        </ul>
-      </article>
-
-      <article class="doc-card">
-        <h2>v1.3.0 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Guardia (Build 13)</span></h2>
-        <p><strong>Dual-Flavor Play &amp; Direct APK Editions, Upgraded 4.4 &micro;s Web Guard DNS Engine, NEW Phone Adware &amp; Auto-Install Cleaner, and Natural Conversational AI</strong></p>
-        <ul>
-          <li><strong>Dual-Flavor Editions (<span class="mono">--flavor play</span> &amp; <span class="mono">--flavor direct</span>):</strong>
+      <div class="accordion-list">
+        <details class="accordion-item">
+          <summary>
+            <span>v1.5.0 &mdash; Floating Deepfake Bubble &amp; AI RAM Controls <span class="accordion-meta">Dec 27, 2026</span></span>
+          </summary>
+          <div class="accordion-body">
             <ul>
-              <li><strong>Play Edition (Google Play):</strong> 100% Google Play policy compliant — zero <span class="mono">QUERY_ALL_PACKAGES</span>, zero <span class="mono">REQUEST_DELETE_PACKAGES</span>, and zero general ad-network blocking — shipping the <strong>OEM Auto-Installer &amp; Bloatware DNS Shield (<span class="mono">141</span> roots)</strong>, <strong>Pop-Up Adware &amp; Malvertising Shield (<span class="mono">219</span> roots)</strong>, and Play-safe <span class="mono">&lt;queries&gt;&lt;package&gt;</span> Phone Adware Cleaner.</li>
-              <li><strong>Direct Edition APK (GitHub / Website):</strong> Adds the <strong>28,072-root balanced Website &amp; In-App Ad + Tracker Blocker</strong> (<span class="mono">ads_full.txt</span>, MIT StevenBlack/hosts + anudeepND/blacklist) plus the <strong>Deep Ghost/Blank-Icon Adware APK Scanner</strong> (<span class="mono">QUERY_ALL_PACKAGES</span> &amp; <span class="mono">REQUEST_DELETE_PACKAGES</span> strictly isolated to the Direct APK).</li>
+              <li><strong>Floating Deepfake Bubble:</strong> Optional draggable overlay (OFF by default) with live <span class="mono">%</span> badge, Paste-only offline Scan check, and persistent Stop notification.</li>
+              <li><strong>Sonar-orb Deepfake viewfinder:</strong> Redesigned portrait face framing with clean Face Swap, AI Video, and Latency readouts.</li>
+              <li><strong>Per-brain AI RAM controls:</strong> Dedicated Load/Unload RAM controls, In RAM badge, and swap confirmation for downloaded <span class="mono">.litertlm</span> brains.</li>
+              <li><strong>Streamlined Settings &amp; Android 14&ndash;16 fixes:</strong> Unified Configure Protection sheet, partial screen-share consent fix, and hardened overlay capture gating.</li>
             </ul>
-          </li>
-          <li><strong>Upgraded Web Guard DNS Engine (<span class="mono">10.111.222.2/32</span>, Zero Remote VPN Server):</strong>
-            <ul>
-              <li>Rebuilt matcher with <strong><span class="mono">O(labels)</span> suffix lookup (<span class="mono">4.4 &micro;s/query</span>)</strong> and <strong><span class="mono">0.0.0.0</span>/<span class="mono">::</span> 60-second fail-fast sinkhole</strong> responses so blocked hosts fail immediately without hanging apps.</li>
-              <li>Added <strong>OEM Auto-Installer &amp; Bloatware DNS Shield (<span class="mono">141</span> roots</strong>: Digital Turbine, AppCloud, Palm Store, Xiaomi MSA, HeyTap, Vivo) and <strong>Pop-Up Adware &amp; Malvertising Shield (<span class="mono">219</span> roots)</strong>.</li>
-              <li>Added <strong>Quick Pause (<span class="mono">5m</span> / <span class="mono">15m</span>)</strong>, a <strong>Live DNS &amp; Android Private DNS Bypass Self-Test</strong>, and <strong>vendor attribution tags + 1-tap Allow</strong> right inside the local Blocked Log.</li>
-            </ul>
-          </li>
-          <li><strong>NEW &mdash; Phone Adware &amp; Auto-Install Cleaner:</strong>
-            <ul>
-              <li><strong>OEM Auto-Installer Detector</strong> with 1-tap jump to Android App Info so you can disable or uninstall bloatware installers safely.</li>
-              <li><strong>3-Step Adware Audit:</strong> Guided checks for <span class="mono">Display over other apps</span>, <span class="mono">Install unknown apps</span>, and Browser Notification Spam.</li>
-              <li><strong>Brand-Tailored EN/Taglish Ad-Kill Playbooks:</strong> Step-by-step instructions tailored for <strong>Xiaomi/Redmi/POCO</strong>, <strong>Tecno/Infinix/itel</strong>, <strong>Samsung</strong>, <strong>Oppo/Realme</strong>, and <strong>Vivo</strong>.</li>
-              <li><strong>Direct APK Exclusive:</strong> Deep Ghost/Blank-Icon Adware APK Scanner that flags hidden launcherless/blank-icon adware packages and opens Android&rsquo;s system uninstall confirmation.</li>
-            </ul>
-          </li>
-          <li><strong>Upgraded Conversational AI (Offline, On-Device LiteRT-LM &amp; BYOK Cloud Gemini):</strong>
-            <ul>
-              <li>Natural human conversation powered by <strong>intent-aware turns</strong> (<span class="mono">smallTalk</span>, <span class="mono">followUp</span>, <span class="mono">scamScan</span>, <span class="mono">generalQuestion</span>) — eliminating rigid Verdict/Red Flags templates on follow-ups or simple &ldquo;thank you&rdquo; replies.</li>
-              <li>Automatic <strong>Taglish/English language mirroring</strong> across all three AI tiers.</li>
-              <li><strong>Live SSE streaming</strong> and fast <strong>Gemini 2.5</strong> responses when opting in to BYOK Cloud Gemini.</li>
-            </ul>
-          </li>
-          <li><strong>Rules v2.1.0 &amp; Core Shields Continuity:</strong> Continues shipping 24 weighted offline scam rules, 110 official PH domains, 75 brand entries, Protected Default SMS, Live Video Call Deepfake Guard, Offline CallBlock v2, 10 PH Emergency Rescue Kits, 20 Playbooks, and 34 Spotter drills.</li>
-        </ul>
-      </article>
+          </div>
+        </details>
 
-      <article class="doc-card">
-        <h2>v1.2.0 <span class="mono" style="font-size:13px;">&middot; December 26, 2026 &middot; Guardia (Build 12)</span></h2>
-        <p><strong>Guardia Carbon Minimal Rebrand, NEW Web Guard Local URL Blocker, Rules v2.1.0, 10 Rescue Kits, 20 Playbooks &amp; 34 Spotter Drills, Polished AI, and Offline CallBlock v2</strong></p>
-        <ul>
-          <li><strong>Rebrand &amp; 5-Tab Redesign:</strong> Salag is now <strong>Guardia</strong> with the Carbon Minimal Black &amp; White + Crimson Guard Dog identity, a cleaner 5-tab navigation shell (<span class="mono">Home</span>, <span class="mono">Scam Check</span>, <span class="mono">Deepfake</span>, <span class="mono">SMS</span>, <span class="mono">Calls</span>), and a direct <strong>Web Guard</strong> shortcut on the Home screen.</li>
-          <li><strong>NEW &mdash; Web Guard (On-Device Website &amp; URL Blocker):</strong> Local Android <span class="mono">VpnService</span> DNS-only sinkhole (<span class="mono">GuardiaWebGuardVpnService</span> routing ONLY DNS queries to <span class="mono">10.111.222.2/32</span>) directly from a Home Screen shortcut:
+        <details class="accordion-item">
+          <summary>
+            <span>v1.4.1 &mdash; Lifetime Re-Verification &amp; Watchdog <span class="accordion-meta">Dec 26, 2026</span></span>
+          </summary>
+          <div class="accordion-body">
             <ul>
-              <li>Block <strong>custom domains &amp; subdomains</strong> (<span class="mono">*.domain</span>) plus an <strong>Allowlist (Exceptions)</strong> for trusted sites.</li>
-              <li>Built-in 1-tap packs: <strong>Illegal Gambling &amp; Scatter Pack</strong>, <strong>Scam &amp; Burner DGA/TLD Domain Shield</strong> (all <strong>110 official PH domains</strong> always exempt), and <strong>Focus / Distraction Pack</strong> (Facebook, TikTok, Instagram, X/Twitter, Reddit, YouTube).</li>
-              <li>Optional <strong>30-second Anti-Impulse Focus Lock</strong> cooldown before turning off or unblocking, a local <strong>Blocked Log</strong> with 1-tap Clear, and an honest <strong>Chrome Secure DNS (DoH) Tip</strong>.</li>
-              <li><strong>Privacy-First Architecture:</strong> Zero remote VPN server, zero traffic logging, zero browsing data uploaded, zero <span class="mono">AccessibilityService</span>, prominent in-app privacy disclosure before first VPN start, and an ongoing foreground notification (<span class="mono">FOREGROUND_SERVICE_SPECIAL_USE</span>) with 1-tap Stop.</li>
+              <li><strong>Google Play re-verification:</strong> Re-checks Guardia Lifetime on launch and Restore purchase; revokes refunded or cancelled orders without affecting offline users.</li>
+              <li><strong>Paywall processing watchdog:</strong> Resets stalled billing flows after 60 seconds with a clear error while still unlocking late genuine purchases.</li>
             </ul>
-          </li>
-          <li><strong>Expanded Emergency Rescue Kit (4 &rarr; 10 PH Panic Scenarios):</strong> Now covers 10 real Philippine emergencies — Clicked Link, Shared OTP, Sent Money, Installed APK, <strong>Gave Remote Access (AnyDesk/TeamViewer/Screen-Share)</strong>, <strong>Shared Valid ID/Selfie/KYC</strong>, <strong>Facebook/Messenger Hacked</strong>, <strong>OLA Debt-Shaming / Sextortion</strong>, <strong>Received &ldquo;Wrong Send&rdquo; GCash/Bank Money (AFASA RA 12010)</strong>, and <strong>Crypto Wallet Drained / Seed Phrase Compromised</strong> — with quick-dial hotlines expanded to include <strong>NTC <span class="mono">1682</span></strong> and <strong>NBI Cybercrime</strong> alongside CICC <span class="mono">1326</span>, PNP-ACG, GCash <span class="mono">2882</span>, and Maya.</li>
-          <li><strong>Expanded Learn Hub &amp; Scam Spotter:</strong> Upgraded Learn Hub to <strong>20 PH Scam Playbooks</strong> (adding IMSI-Catcher Spoofed Threads, AnyDesk Bank Traps, Crypto Drainers, AI Deepfake Calls, FB Marketplace Fake Buyer/Rider, and Fake eTravel/DFA Portals — all with 1-tap sample scans), <strong>7 Golden Rules</strong>, and <strong>43 Verified Official PH Institutions</strong>. Upgraded Scam Spotter to <strong>34 realistic 2026 Real-vs-Scam drills</strong> with a <strong>Round Length Picker (<span class="mono">10 / 15 / All</span>)</strong> and <strong>Missed Questions Review</strong> on the results summary.</li>
-          <li><strong>Rules v2.1.0 Expansion:</strong> Upgraded offline scam heuristics to <strong>24 weighted rules</strong>, <strong>110 official allowlisted domains</strong>, and <strong>75 brand entries</strong> (adding Easytrip, Autosweep, MMDA, eTravel, DFA, PhilSys, PAGCOR + everyday safe allowlist), adding:
+          </div>
+        </details>
+
+        <details class="accordion-item">
+          <summary>
+            <span>v1.4.0 &mdash; Guardia Lifetime, Chat Sidebar &amp; Call History <span class="accordion-meta">Dec 26, 2026</span></span>
+          </summary>
+          <div class="accordion-body">
             <ul>
-              <li><strong>Illegal Online Gambling / Scatter / JILI / E-Sabong SMS Spam</strong> (<span class="mono">online_gambling_spam</span>, triggers immediately whenever paired with a link or gambling burner domain).</li>
-              <li><strong>Random / Gibberish Burner Domain Detection</strong> (<span class="mono">dga_gibberish_domain</span>, offline DGA heuristics catching <span class="mono">h92hk2hek.com</span>-style random alphanumeric hostnames on any TLD including <span class="mono">.com</span>/<span class="mono">.net</span> without false-flagging legit sites).</li>
-              <li><strong>Easytrip &amp; Autosweep RFID + Fake eTravel/DFA Smishing</strong>, <strong>Predatory OLA Cash-Loan Blasts &amp; Debt-Shaming Harassment</strong>, <strong>GCash/Bank &ldquo;Wrong Send&rdquo; Refund &amp; Money-Mule Recruitment Traps (AFASA RA 12010)</strong>, and <strong>Unverified Promo/Action Links</strong> + <strong>IMSI-catcher spoofed-thread warning guidance</strong>.</li>
+              <li><strong>Guardia Lifetime unlock:</strong> One-time Google Play purchase for unlimited Deepfake Guard, On-Device AI brains, Adware Cleaner, and extended history.</li>
+              <li><strong>Scam Check sidebar:</strong> Clean drawer with a live device-memory donut, New Chat, and up to 30 saved local conversations.</li>
+              <li><strong>Online DNS filterlists (Direct APK):</strong> Zero-server HTTPS blocklists (HaGeZi, AdGuard DNS, custom URLs) isolated to the Direct Edition.</li>
+              <li><strong>SMS parity &amp; stability fixes:</strong> Matching live SMS scores, alert history (last 60), single-load local AI, fullscreen Deepfake frame zoom, and Unified Call History (Direct APK).</li>
             </ul>
-          </li>
-          <li><strong>Unified Scam Check &amp; AI Chat Polish:</strong> Clean structured Markdown rendering (headings, bold emphasis, bullet lists, inline defanged domains — zero raw asterisks), context-smart <strong>Full Breakdown</strong> link to Link X-Ray/Warning Cards, 1-tap <strong>Report Scam</strong> sheet (CICC <span class="mono">1326</span>, NTC <span class="mono">1682</span>, copy redacted summary) on flagged scams, and Play-compliant in-app <strong>Flag AI</strong> feedback + email handoff on generative On-Device/Cloud AI replies.</li>
-          <li><strong>Guardia AI Engine (3-Tier Privacy):</strong> Optional user-initiated on-device <span class="mono">.litertlm</span> brains downloaded from Hugging Face (Qwen 2.5 1.5B, Gemma 3 1B, Gemma 4 E2B / E4B Vision) running on <span class="mono">litertlm-android:0.21.0</span> (<span class="mono">litert-ynnpack:2.5.0</span>, 16 KB ELF aligned) plus optional opt-in BYOK Cloud Gemini using your own API key and explicit consent toggle.</li>
-          <li><strong>Offline CallBlock v2 (<span class="mono">ROLE_CALL_SCREENING</span>):</strong> Screens incoming calls locally in &lt;1 ms with Blocklist, <strong>Prefix/Wildcard blocking</strong> (<span class="mono">0917555*</span>, <span class="mono">+855*</span>), Approved List (always overrides), 1-tap <strong>High-Risk Scam Country Codes</strong> Smart Block (<span class="mono">+855</span>, <span class="mono">+95</span>, <span class="mono">+856</span>, <span class="mono">+234</span>, <span class="mono">+881/+882</span>), smarter offline PH caller lookup (Globe/TM, Smart/TNT, Sun, DITO carriers, <span class="mono">02</span>/provincial landlines, verified PH hotlines &amp; scam country warnings), and 1-tap Clear Blocked Log — with <strong>zero <span class="mono">READ_CALL_LOG</span> permission</strong> and zero fake logs.</li>
-          <li><strong>Hardened Privacy &amp; Native Stack:</strong> Scoped <span class="mono">INTERNET</span> strictly to optional AI model downloads and opt-in BYOK Cloud Gemini; reinforced <span class="mono">android:allowBackup="false"</span> with <span class="mono">data_extraction_rules.xml</span> disabling both Google Drive cloud backup and Android 12+ device-to-device transfer; upgraded bundled ML Kit Face Detection to <span class="mono">16.1.7</span>.</li>
-        </ul>
-      </article>
+          </div>
+        </details>
 
-      <article class="doc-card">
-        <h2>v1.1.0 <span class="mono" style="font-size:13px;">&middot; December 24, 2026 &middot; Released as Salag</span></h2>
-        <p><strong>Bulk SMS Management, .apk Protection &amp; Speed Upgrades</strong></p>
-        <ul>
-          <li><strong>New:</strong> Messages multi-select, Select All, bulk Delete, and bulk Mark Read — in the inbox and inside chat threads.</li>
-          <li><strong>New:</strong> Safe 1-tap <em>Copy OTP</em> on verified-clean OTP texts (never shown on flagged or suspicious messages).</li>
-          <li><strong>Security:</strong> Offline detection of malicious <span class="mono">.apk</span> installer links and Accessibility sideloading traps (Rules v1.1.0), including live SMS alerts.</li>
-          <li><strong>New:</strong> Unified History multi-select &amp; bulk delete (including local face-scan previews), in-app Changelog, and a <em>Check for Updates</em> shortcut that opens Google Play.</li>
-          <li><strong>Improved:</strong> SMS and contact loading moved off the UI thread, cached scam analysis, and smoother History scrolling.</li>
-          <li><strong>Fixed:</strong> +63 / 09xx conversations now merge into one thread, Call Guard floating pill opens Deepfake Guard directly, GoTyme <span class="mono">#468888</span> dialing, Directory copy icons, and the 5 Golden Rules heading.</li>
-        </ul>
-      </article>
+        <details class="accordion-item">
+          <summary>
+            <span>v1.3.0 &mdash; Dual Editions, 4.4 &micro;s DNS &amp; Adware Cleaner <span class="accordion-meta">Dec 26, 2026</span></span>
+          </summary>
+          <div class="accordion-body">
+            <ul>
+              <li><strong>Dual-flavor builds:</strong> 100% policy-compliant Play Edition plus GitHub Direct APK with 28K-root ad blocking and Ghost/Blank-Icon APK scanning.</li>
+              <li><strong>4.4 &micro;s Web Guard DNS engine:</strong> Rebuilt <span class="mono">O(labels)</span> local DNS sinkhole with OEM Auto-Installer (141 roots), Pop-Up Adware (219 roots), Quick Pause, and Live Bypass Self-Test.</li>
+              <li><strong>Phone Adware Cleaner:</strong> OEM installer detector with 1-tap App Info jump, 3-step audit, and 5 brand-tailored EN/Taglish Ad-Kill playbooks.</li>
+              <li><strong>Natural conversational AI:</strong> Intent-aware turns, automatic Taglish/English mirroring, and live SSE streaming on opt-in BYOK Cloud Gemini 2.5.</li>
+            </ul>
+          </div>
+        </details>
 
-      <article class="doc-card">
-        <h2>v1.0.0 <span class="mono" style="font-size:13px;">&middot; December 23, 2026 &middot; Initial Release (as Salag)</span></h2>
-        <p><strong>Initial offline release</strong></p>
-        <ul>
-          <li>Offline Philippine scam text checker with Link X-Ray and zero-PII Warning Cards.</li>
-          <li>Optional Default SMS App inbox with live offline scam alerts.</li>
-          <li>On-device video call and photo deepfake guard with face-region markers.</li>
-          <li>Learn hub, Emergency Rescue Kit, Verified PH Directory, 4 themes, English/Taglish, and 200% font scaling.</li>
-        </ul>
-      </article>
+        <details class="accordion-item">
+          <summary>
+            <span>v1.2.0 &mdash; Guardia Rebrand, Web Guard &amp; Rules v2.1.0 <span class="accordion-meta">Dec 26, 2026</span></span>
+          </summary>
+          <div class="accordion-body">
+            <ul>
+              <li><strong>Guardia Carbon Minimal rebrand:</strong> Rebranded from Salag with a 5-tab shell (<span class="mono">Home</span>, <span class="mono">Scam Check</span>, <span class="mono">Deepfake</span>, <span class="mono">SMS</span>, <span class="mono">Calls</span>) and Home Web Guard shortcut.</li>
+              <li><strong>Web Guard local URL blocker:</strong> On-device <span class="mono">VpnService</span> DNS sinkhole with Gambling, Scam DGA, Focus packs, Allowlist, and 30s Focus Lock.</li>
+              <li><strong>Rules v2.1.0 &amp; offline hubs:</strong> 24 rules, 110 official PH domains, 75 brands (gambling/DGA/RFID/OLA/AFASA), 10 Rescue Kits, 20 Playbooks, and 34 Spotter drills.</li>
+              <li><strong>3-tier AI &amp; CallBlock v2:</strong> Optional local <span class="mono">.litertlm</span> brains, Flag AI / Report Scam controls, &lt;1 ms wildcard CallBlock, and disabled cloud/D2D backups.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="accordion-item">
+          <summary>
+            <span>v1.1.0 &mdash; Bulk SMS Actions &amp; APK Link Shield <span class="accordion-meta">Dec 24, 2026</span></span>
+          </summary>
+          <div class="accordion-body">
+            <ul>
+              <li><strong>Bulk SMS management:</strong> Multi-select, Select All, bulk Delete, and bulk Mark Read across inbox and chat threads.</li>
+              <li><strong>Safe OTP copy &amp; .apk shield:</strong> 1-tap <em>Copy OTP</em> on verified-clean texts only, plus offline detection of malicious <span class="mono">.apk</span> sideloading traps.</li>
+              <li><strong>Speed &amp; thread fixes:</strong> Off-thread SMS/contact loading, cached scam scoring, +63/09xx thread merging, and bulk History delete.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="accordion-item">
+          <summary>
+            <span>v1.0.0 &mdash; Initial Offline Release (Salag) <span class="accordion-meta">Dec 23, 2026</span></span>
+          </summary>
+          <div class="accordion-body">
+            <ul>
+              <li><strong>Offline PH scam checker:</strong> Local text &amp; link analyzer with Link X-Ray and zero-PII Warning Cards.</li>
+              <li><strong>Optional Default SMS &amp; Deepfake Guard:</strong> Protected SMS inbox with live alerts plus on-device video-call and photo deepfake scanning.</li>
+              <li><strong>Offline safety hub:</strong> Learn playbooks, Emergency Rescue Kit, Verified PH Directory, 4 themes, EN/Taglish, and 200% Big-Text scaling.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
     </section>
   </main>
 
   <footer class="site-footer">
     <div class="container">
-      <div class="footer-bottom" style="border-top:0;padding-top:0;">
+      <nav class="footer-mini-nav" aria-label="Footer navigation">
+        <a href="/">Home</a>
+        <a href="/testers">Closed Beta</a>
+        <a href="/changelog">Changelog</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/support">Support</a>
+        <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <div class="footer-bottom">
         <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> &middot; <a href="mailto:infotech.dale03@gmail.com">infotech.dale03@gmail.com</a> &middot; <a href="https://www.facebook.com/deyllee" target="_blank" rel="noopener noreferrer">Facebook</a> &middot; MIT Open Source</span>
-        <span class="mono" style="font-size:12px;">Package: ph.pixel6.hinto_muna &middot; Zero Cookies</span>
+        <span class="mono" style="font-size:12px;">ph.pixel6.hinto_muna &middot; Zero Cookies</span>
       </div>
     </div>
   </footer>

@@ -3,17 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Support &amp; PH Anti-Scam Hotlines — Guardia</title>
-  <meta name="description" content="Setup guides for Guardia v1.5.1 (Floating Deepfake Bubble, per-brain On-Device AI RAM controls, Guardia Lifetime one-time unlock, Scam Check sidebar, Web Guard DNS engine &amp; Live Self-Test, Phone Adware Cleaner, natural conversational AI, Rules v2.1.0, Play vs. Direct Editions, Default SMS, CallBlock v2), direct support, and official PH anti-scam hotlines (CICC 1326, NTC 1682)." />
+  <title>Support &amp; PH Hotlines — Guardia</title>
+  <meta name="description" content="Direct developer help, quick setup guides for Guardia v1.5.1, and official Philippine anti-scam emergency hotlines (CICC 1326, NTC 1682)." />
   <meta name="theme-color" content="#F6F5F2" />
   <link rel="icon" type="image/svg+xml" href="/assets/brand/guardia_squircle.svg" />
   <link rel="apple-touch-icon" href="/assets/brand/icon-512.png" />
+  <link rel="canonical" href="https://salag.vercel.app/support" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://salag.vercel.app/support" />
-  <meta property="og:title" content="Support &amp; PH Anti-Scam Hotlines — Guardia" />
-  <meta property="og:description" content="Setup guides for Guardia v1.5.1 (Build 18) on Android and official Philippine anti-scam emergency hotlines." />
+  <meta property="og:title" content="Support &amp; PH Hotlines — Guardia" />
+  <meta property="og:description" content="Direct developer help, quick setup guides, and official Philippine anti-scam hotlines." />
   <meta property="og:image" content="https://salag.vercel.app/assets/brand/og-guardia.jpg" />
-  <link rel="canonical" href="https://salag.vercel.app/support" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -24,18 +25,21 @@
 
   <header class="site-header">
     <div class="nav-shell">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="32" height="32" /><span>Guardia</span><span class="brand-ver">v1.5</span></a>
+      <a class="brand-link" href="/">
+        <img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="30" height="30" />
+        <span>Guardia</span>
+        <span class="brand-ver">v1.5.1</span>
+      </a>
       <nav class="nav-links" aria-label="Primary navigation">
-        <a class="nav-link" href="/">Home</a>
-        <a class="nav-link" href="/testers">Closed Beta</a>
-        <a class="nav-link" href="/changelog">Changelog</a>
+        <a class="nav-link" href="/#features">Features</a>
+        <a class="nav-link" href="/#download">Download</a>
         <a class="nav-link" href="/privacy">Privacy</a>
         <a class="nav-link" href="/support" aria-current="page">Support</a>
       </nav>
       <div class="nav-actions">
-        <a class="btn btn-primary btn-sm nav-desktop-cta" href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="btn btn-primary btn-sm nav-desktop-cta" href="/#download">Get Guardia</a>
         <button type="button" id="mobile-menu-btn" class="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-drawer">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
         </button>
       </div>
     </div>
@@ -44,21 +48,24 @@
   <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
   <aside id="mobile-drawer" class="mobile-drawer" aria-label="Mobile menu" aria-hidden="true">
     <div class="drawer-header">
-      <a class="brand-link" href="/"><img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="28" height="28" /><span>Guardia</span></a>
+      <a class="brand-link" href="/">
+        <img class="brand-mark" src="/assets/brand/guardia_squircle.svg" alt="Guardia icon" width="28" height="28" />
+        <span>Guardia</span>
+      </a>
       <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="Close menu">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
       </button>
     </div>
     <nav class="drawer-nav" aria-label="Mobile navigation">
       <a href="/">Home</a>
-      <a href="/testers">Join Closed Beta (PH)</a>
-      <a href="/changelog">Changelog (v1.5.1)</a>
-      <a href="/privacy">Privacy Policy</a>
-      <a href="/terms">Terms &amp; Conditions</a>
-      <a href="/support" aria-current="page">Support &amp; Hotlines</a>
-      <a href="/accessibility">Accessibility</a>
+      <a href="/testers">Closed Beta</a>
+      <a href="/changelog">Changelog</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+      <a href="/support" aria-current="page">Support</a>
       <a href="/delete-data">Data Deletion</a>
-      <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">Source on GitHub &nearr;</a>
+      <a href="/accessibility">Accessibility</a>
+      <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">GitHub &nearr;</a>
     </nav>
     <div class="drawer-footer">Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer">Raphael Dale Ogbac</a>.</div>
   </aside>
@@ -66,125 +73,124 @@
   <main id="main">
     <section class="doc-hero">
       <div class="container-narrow">
-        <span class="eyebrow">Support &amp; Help Center</span>
-        <h1>How can we help?</h1>
-        <p class="lead">Setup guides for Guardia v1.5.1 (Build 18, formerly Salag) across Play &amp; Direct APK editions, direct developer support, and official Philippine anti-scam emergency hotlines.</p>
+        <span class="eyebrow">SUPPORT</span>
+        <h1>Help &amp; PH Hotlines.</h1>
+        <p class="lead">Direct developer help, quick setup guides, and official Philippine anti-scam hotlines.</p>
       </div>
     </section>
 
     <section class="container-narrow doc-body">
       <article class="doc-card card-tint">
-        <h2>Contact Developer Support</h2>
-        <p>Spotted a new Philippine or global scam pattern, a false positive, or a bug? Reach out directly — no bots or ticket walls.</p>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;">
+        <h2>Contact Developer</h2>
+        <p>Spotted a new scam pattern, false positive, or bug? Reach out directly &mdash; no bots or ticket walls.</p>
+        <div class="beta-actions" style="margin-top:14px;">
           <a class="btn btn-primary btn-sm" href="mailto:infotech.dale03@gmail.com?subject=Guardia%20Support">Email infotech.dale03@gmail.com</a>
           <button type="button" class="btn btn-secondary btn-sm" data-copy="infotech.dale03@gmail.com">Copy Email</button>
-          <a class="btn btn-secondary btn-sm" href="https://github.com/b0urbonn/salag/issues" target="_blank" rel="noopener noreferrer">Open GitHub Issue</a>
+          <a class="btn btn-secondary btn-sm" href="https://github.com/b0urbonn/salag/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>
+          <a class="btn btn-secondary btn-sm" href="https://buymeacoffee.com/b0urbon" target="_blank" rel="noopener noreferrer">Buy me a coffee</a>
         </div>
       </article>
 
       <article class="doc-card">
-        <h2>Guardia Lifetime &amp; Optional Open-Source Support</h2>
-        <p>Guardia&rsquo;s core scam shields are free forever with zero ads and zero subscriptions. On Google Play, an optional one-time <strong>Guardia Lifetime</strong> unlock (<strong>&#8369;249</strong> PH / localized Google Play pricing via <strong>Settings &rarr; Guardia Lifetime</strong>) unlocks unlimited Deepfake Call Guard (10 free/day), On-Device AI brain downloads, Phone Adware Cleaner, and extended history (1,000 scans / 500 calls). Already bought Lifetime? Tap <strong>Restore purchase</strong> inside Settings &rarr; Guardia Lifetime anytime.</p>
-        <p>You can also separately tip ongoing open-source maintenance below (tips do not unlock Google Play in-app purchases):</p>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;">
-          <a class="btn btn-secondary btn-sm" href="https://buymeacoffee.com/b0urbon" target="_blank" rel="noopener noreferrer">☕ Buy me a coffee</a>
-        </div>
-      </article>
-
-      <article class="doc-card">
-        <h2>Guardia v1.5.1 Setup Guides</h2>
-
-        <h3>1. Scam Check, Link X-Ray &amp; Natural Conversational AI (Rules v2.1.0)</h3>
-        <ol>
-          <li>Open the <strong>Scam Check</strong> tab to paste or share any suspicious SMS, link, or screenshot for instant offline Rules v2.1.0 scoring (24 weighted rules, 110 official PH domains, 75 brands — including gambling/scatter spam, DGA gibberish burner domains like <span class="mono">h92hk2hek.com</span>, RFID/eTravel/OLA/wrong-send traps) rendered in clean structured Markdown.</li>
-          <li>Ask natural follow-up questions in English or Taglish — Guardia uses <strong>intent-aware turns</strong> (<span class="mono">smallTalk</span>, <span class="mono">followUp</span>, <span class="mono">scamScan</span>, <span class="mono">generalQuestion</span>) and automatic Taglish/English mirroring so follow-ups and &ldquo;thank you&rdquo; replies respond like a human without repeating rigid Verdict/Red Flags templates.</li>
-          <li>Tap <strong>Full Breakdown</strong> on any scan for Link X-Ray domain dissection and Zero-PII Warning Cards, or tap <strong>Report Scam</strong> on flagged scams for 1-tap CICC (<span class="mono">1326</span>), NTC (<span class="mono">1682</span>), or redacted-summary copy.</li>
-          <li>For deeper local conversational AI offline, open <strong>Settings &rarr; Configure Protection &rarr; Guardia AI Engine</strong> and download an optional <span class="mono">.litertlm</span> brain from Hugging Face (Qwen 2.5 1.5B, Gemma 3 1B, or Gemma 4 E2B / E4B Vision), then manage device memory with per-brain <strong>Load to RAM</strong> / <strong>Unload from RAM</strong> controls. Or opt in to <strong>BYOK Cloud Gemini</strong> with your own Gemini API key and explicit consent toggle for fast <strong>Gemini 2.5</strong> replies with <strong>live SSE streaming</strong>.</li>
-          <li>If a generative On-Device or Cloud AI reply ever looks inaccurate or unhelpful, tap the built-in <strong>Flag AI</strong> feedback &amp; email handoff control directly on that reply.</li>
-        </ol>
-
-        <h3 id="web-guard">2. Setting Up the Upgraded Web Guard DNS Engine</h3>
-        <ol>
-          <li>Tap the <strong>Web Guard</strong> shortcut right on Guardia&rsquo;s <strong>Home</strong> screen.</li>
-          <li>Review the prominent in-app privacy disclosure (explaining the local DNS-only <span class="mono">10.111.222.2/32</span> sinkhole with <span class="mono">O(labels)</span> <span class="mono">4.4 &micro;s/query</span> matching, <span class="mono">0.0.0.0</span>/<span class="mono">::</span> 60s fail-fast answers, <strong>zero remote VPN server</strong>, and zero browsing history uploaded), then approve Android&rsquo;s system VPN prompt.</li>
-          <li>Enable any combination of built-in shields — <strong>OEM Auto-Installer &amp; Bloatware Shield (<span class="mono">141</span> roots</strong>: Digital Turbine, AppCloud, Palm Store, Xiaomi MSA, HeyTap, Vivo), <strong>Pop-Up Adware &amp; Malvertising Shield (<span class="mono">219</span> roots)</strong>, <strong>Illegal Gambling &amp; Scatter Pack</strong>, <strong>Scam &amp; Burner DGA/TLD Shield</strong> (110 official PH domains always exempt), <strong>Focus Pack</strong>, custom domains (<span class="mono">*.domain</span>) — plus the optional <strong>28,134-root balanced Ad + Tracker Blocker</strong> (<span class="mono">ads_full.txt</span>) if you use the <strong>Direct Edition APK</strong> from GitHub.</li>
-          <li>Use <strong>Quick Pause (<span class="mono">5m</span> / <span class="mono">15m</span>)</strong> when you temporarily need an unfiltered network, paste whole domain lists into the quick-add field to block many sites at once (auto-normalized &amp; de-duplicated), browse large Blocked &amp; Always Allowed lists in the dedicated searchable viewers, tap any entry inside the terminal-style <strong>Blocked Log</strong> for full details (with vendor tags, Allow with Undo, or Block-again), or enable the optional <strong>30-second Anti-Impulse Focus Lock</strong>.</li>
-          <li>Run the built-in <strong>Live DNS &amp; Android Private DNS Bypass Self-Test</strong> right inside Web Guard to confirm DNS filtering is active and not being bypassed.</li>
-        </ol>
-        <div class="doc-callout">
-          <strong>FAQ &mdash; Why did a blocked website or adware domain still load? (Live Self-Test &amp; Secure DNS Tip):</strong><br/>
-          Run Web Guard&rsquo;s built-in <strong>Live DNS Self-Test</strong> first. If it warns of a bypass, two settings usually cause it: (1) Android&rsquo;s system <strong>Private DNS</strong> (set <em>Android Settings &rarr; Network &amp; internet &rarr; Private DNS</em> to <strong>Off</strong> or <strong>Automatic</strong>), and (2) Chrome&rsquo;s built-in DNS-over-HTTPS (open <em>Chrome &rarr; Settings &rarr; Privacy and security &rarr; Use secure DNS</em> and toggle it <strong>Off</strong>).
-        </div>
-
-        <h3 id="adware-cleaner">3. Using the NEW Phone Adware &amp; Auto-Install Cleaner</h3>
-        <ol>
-          <li>Open <strong>Phone Adware Cleaner</strong> directly from Guardia&rsquo;s <strong>Home</strong> screen.</li>
-          <li>Check the <strong>OEM Auto-Installer Detector</strong> to see known carrier/OEM silent installers (Digital Turbine, AppCloud, Palm Store, Xiaomi MSA, HeyTap, Vivo) and tap any entry to jump 1-tap to Android <strong>App Info</strong> to disable or uninstall it.</li>
-          <li>Walk through the <strong>3-Step Adware Audit</strong> to review <strong>Display over other apps</strong>, <strong>Install unknown apps</strong>, and <strong>Browser Notification Spam</strong> permissions.</li>
-          <li>Open your device&rsquo;s <strong>Brand-Tailored EN/Taglish Ad-Kill Playbook</strong> (Xiaomi/Redmi/POCO, Tecno/Infinix/itel, Samsung, Oppo/Realme, or Vivo) to turn off system recommendation ads cleanly.</li>
-          <li><strong>Direct Edition APK Bonus:</strong> Users on the GitHub Direct APK can also run the <strong>Deep Ghost/Blank-Icon Adware APK Scanner</strong> to detect hidden/blank-icon adware apps and invoke Android&rsquo;s system uninstall dialog. (Play Edition keeps this isolated out for 100% Google Play policy compliance.)</li>
-        </ol>
-
-        <h3>4. Using Guardia as your Default SMS App (Optional)</h3>
-        <ol>
-          <li>Open the <strong>SMS</strong> tab (or <strong>Settings &rarr; Configure Protection &rarr; Default SMS App</strong>).</li>
-          <li>Review the prominent privacy disclosure and tap <strong>Continue</strong>, then pick <strong>Guardia</strong> in Android&rsquo;s Default SMS dialog.</li>
-          <li>Use <strong>Select</strong> (or long-press a conversation) to bulk Mark Read or Delete, use 1-tap <em>Copy OTP</em> on verified-clean OTP texts, and watch for IMSI-catcher spoofed-thread warning guidance when a scam link appears inside a trusted sender thread.</li>
-          <li>Switch back to Google Messages or Samsung Messages anytime in Android Settings; Guardia immediately stops reading SMS when it is no longer the Default SMS App.</li>
-        </ol>
-
-        <h3>5. Running Live Video Call Deepfake Guard &amp; Floating Deepfake Bubble</h3>
-        <ol>
-          <li>Open the <strong>Deepfake</strong> tab to start a live session from the redesigned sonar-orb screen, or enable the optional <strong>Floating Deepfake Bubble</strong> (OFF by default) via <strong>Deepfake &rarr; Floating Bubble</strong> or <strong>Settings &rarr; Configure Protection &rarr; Floating Bubble (Deepfake)</strong> after reviewing the prominent privacy disclosure and allowing <em>Display over other apps</em>.</li>
-          <li>Over Messenger, WhatsApp, Viber, or Zoom, tap the draggable Floating Deepfake Bubble for quick controls: <strong>Start/Stop detection</strong> (which still opens Android&rsquo;s native per-session screen-capture consent dialog so you can choose <em>A single app</em> on Android 14&ndash;16 or <em>Entire screen</em>, then shows a live <span class="mono">%</span> badge), <strong>Scan check</strong> (a Paste-only offline scam scanner popup that never reads other apps&rsquo; content), <strong>Show alert result</strong>, or <strong>Open app</strong>.</li>
-          <li>Stop detection or dismiss the Floating Deepfake Bubble anytime from the bubble menu, the <strong>Deepfake</strong> tab, or the persistent notification&rsquo;s <strong>Stop</strong> control.</li>
-        </ol>
-
-        <h3>6. Setting Up Offline CallBlock v2 (<span class="mono">ROLE_CALL_SCREENING</span>)</h3>
-        <ol>
-          <li>Open the <strong>Calls</strong> tab and approve Android&rsquo;s <strong>Caller ID &amp; spam app</strong> role for Guardia.</li>
-          <li>Configure your local <strong>Blocklist</strong> (including <strong>Prefix/Wildcard rules</strong> like <span class="mono">0917555*</span> or <span class="mono">+855*</span>), <strong>Approved List</strong> (always overrides — recommended for family, doctors, and deliveries), and <strong>Smart Block</strong> toggles including the 1-tap <strong>High-Risk Scam Country Codes</strong> shield (<span class="mono">+855</span>, <span class="mono">+95</span>, <span class="mono">+856</span>, <span class="mono">+234</span>, <span class="mono">+881/+882</span>).</li>
-          <li>Use the offline <strong>PH Caller Lookup</strong> to identify Globe/TM, Smart/TNT, Sun, DITO mobile prefixes, <span class="mono">02</span>/provincial landlines, verified PH hotlines, and scam country warnings — and use 1-tap <strong>Clear Blocked Log</strong> anytime.</li>
-          <li>CallBlock v2 runs locally in &lt;1 ms with <strong>zero <span class="mono">READ_CALL_LOG</span> permission</strong> and can be disabled anytime in Android Default Apps.</li>
-        </ol>
-
-        <h3>7. Emergency Rescue (10 Scenarios), Learn Hub (20) &amp; Spotter (34)</h3>
-        <p>Open <strong>Emergency Rescue</strong> from Home for 10 step-by-step PH panic checklists (including AnyDesk remote access, leaked Valid ID/KYC, hacked Facebook/Messenger, OLA debt-shaming/sextortion, AFASA RA 12010 wrong-send traps, and compromised crypto wallets) with quick-dial PH hotlines. Visit <strong>Learn</strong> for 20 PH Scam Playbooks (each with 1-tap sample scans), 7 Golden Rules, 43 Verified Official PH Institutions, and 34 realistic 2026 Scam Spotter drills with a <span class="mono">10 / 15 / All</span> round picker and Missed Questions Review.</p>
-
-        <h3>8. Deleting Local Data, Web Guard Logs &amp; Downloaded AI Brains</h3>
-        <p>Clear scan history, Web Guard local Blocked Logs/custom domains, AI chats and screenshots, downloaded <span class="mono">.litertlm</span> models, saved API keys/HF tokens, or CallBlock lists directly inside Guardia. Read the full <a href="/delete-data">Data Deletion Guide</a>.</p>
-      </article>
-
-      <article class="doc-card">
-        <h2>Official Philippine Anti-Scam Hotlines</h2>
-        <p>Already clicked a suspicious link, shared an OTP, or sent money? Contact your bank or e-wallet first to freeze your account, then report the incident:</p>
+        <h2>Official PH Anti-Scam Hotlines</h2>
+        <p>Clicked a bad link, shared an OTP, or sent money? Freeze your bank or e-wallet first, then report:</p>
         <div class="hotline-grid">
           <div class="hotline-card">
-            <div class="hotline-org">CICC (Inter-Agency Response Center)</div>
-            <div class="hotline-num">1326</div>
-            <div class="hotline-desc">24/7 national cybercrime and scam reporting hotline (cicc.gov.ph).</div>
+            <div class="hotline-org">CICC</div>
+            <a class="hotline-num" href="tel:1326">1326</a>
+            <div class="hotline-desc">24/7 cybercrime &amp; scam reporting (cicc.gov.ph).</div>
           </div>
           <div class="hotline-card">
-            <div class="hotline-org">NTC (National Telecommunications Commission)</div>
-            <div class="hotline-num">1682</div>
-            <div class="hotline-desc">Official hotline for reporting spam texts, spoofed SMS blasts, and scam SIMs.</div>
+            <div class="hotline-org">NTC</div>
+            <a class="hotline-num" href="tel:1682">1682</a>
+            <div class="hotline-desc">Report spam texts, spoofed SMS &amp; scam SIMs.</div>
           </div>
           <div class="hotline-card">
-            <div class="hotline-org">PNP Anti-Cybercrime Group (ACG)</div>
-            <div class="hotline-num">(02) 8414-1560</div>
-            <div class="hotline-desc">Philippine National Police cybercrime complaints and assistance.</div>
+            <div class="hotline-org">PNP-ACG</div>
+            <a class="hotline-num" href="tel:+63284141560">(02) 8414-1560</a>
+            <div class="hotline-desc">Philippine National Police cybercrime assistance.</div>
           </div>
           <div class="hotline-card">
-            <div class="hotline-org">NBI Cybercrime Division</div>
-            <div class="hotline-num">(02) 8523-8231</div>
-            <div class="hotline-desc">National Bureau of Investigation cybercrime reporting desk.</div>
+            <div class="hotline-org">NBI Cybercrime</div>
+            <a class="hotline-num" href="tel:+63285238231">(02) 8523-8231</a>
+            <div class="hotline-desc">National Bureau of Investigation cybercrime desk.</div>
           </div>
           <div class="hotline-card">
-            <div class="hotline-org">GCash / Maya Support</div>
-            <div class="hotline-num">2882 (GCash) &middot; *788 (Maya)</div>
-            <div class="hotline-desc">Always verify inside the official GCash or Maya app Help Center.</div>
+            <div class="hotline-org">GCash &amp; Maya</div>
+            <div class="hotline-num"><a href="tel:2882" style="color:inherit;text-decoration:none;">2882</a> (GCash) &middot; <a href="tel:*788" style="color:inherit;text-decoration:none;">*788</a> (Maya)</div>
+            <div class="hotline-desc">Verify inside the official app Help Center.</div>
           </div>
+        </div>
+      </article>
+
+      <article class="doc-card">
+        <h2>Quick Setup Guides</h2>
+        <div class="accordion-list" style="margin-top:14px;">
+          <details class="accordion-item">
+            <summary>Scam Check &amp; Optional AI</summary>
+            <div class="accordion-body">
+              <ul>
+                <li>Paste or share any SMS, link, or screenshot in <strong>Scam Check</strong> for instant offline Rules v2.1.0 scoring and Link X-Ray.</li>
+                <li>Tap <strong>Report Scam</strong> on flagged messages for 1-tap CICC (<span class="mono">1326</span>), NTC (<span class="mono">1682</span>), or redacted-summary copy.</li>
+                <li>For local AI chat, open <strong>Settings &rarr; Configure Protection &rarr; Guardia AI Engine</strong> to download a <span class="mono">.litertlm</span> brain (with per-brain Load/Unload RAM controls) or opt in to BYOK Cloud Gemini.</li>
+                <li>Tap <strong>Flag AI</strong> on any generative reply to report inaccurate output.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="accordion-item" id="web-guard">
+            <summary>Web Guard DNS &amp; Bypass Fix</summary>
+            <div class="accordion-body">
+              <ul>
+                <li>Open <strong>Web Guard</strong> from Home, review the privacy notice (local DNS-only <span class="mono">10.111.222.2/32</span>, zero remote VPN server), and approve Android&rsquo;s VPN prompt.</li>
+                <li>Toggle OEM Auto-Installer, Pop-Up Adware, Gambling, or Scam packs, paste domain lists to bulk-block, or use <strong>Quick Pause (5m/15m)</strong>.</li>
+                <li><strong>Site still loads?</strong> Run Web Guard&rsquo;s <strong>Live DNS Self-Test</strong>, then set Android <em>Settings &rarr; Network &amp; internet &rarr; Private DNS</em> to <strong>Off</strong> or <strong>Automatic</strong>, and turn off <em>Chrome &rarr; Privacy and security &rarr; Use secure DNS</em>.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="accordion-item" id="adware-cleaner">
+            <summary>Phone Adware Cleaner</summary>
+            <div class="accordion-body">
+              <ul>
+                <li>Open <strong>Phone Adware Cleaner</strong> from Home to spot silent OEM auto-installers and jump 1-tap to Android <strong>App Info</strong> to disable them.</li>
+                <li>Run the <strong>3-Step Audit</strong> (Display over other apps, Install unknown apps, Browser notification spam) and follow your brand&rsquo;s EN/Taglish Ad-Kill playbook.</li>
+                <li><strong>Direct APK</strong> adds the Ghost/Blank-Icon Adware APK Scanner.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="accordion-item">
+            <summary>Default SMS &amp; Offline CallBlock</summary>
+            <div class="accordion-body">
+              <ul>
+                <li><strong>Default SMS (optional):</strong> Open the <strong>SMS</strong> tab for live offline scam alerts, safe 1-tap <em>Copy OTP</em>, and bulk delete. Switch back to Google or Samsung Messages anytime.</li>
+                <li><strong>Offline CallBlock v2:</strong> Open <strong>Calls</strong> and set Guardia as your <em>Caller ID &amp; spam app</em> for &lt;1 ms screening with prefix wildcards (<span class="mono">0917555*</span>), Approved List overrides, and Scam Country Codes &mdash; with zero <span class="mono">READ_CALL_LOG</span> access.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="accordion-item">
+            <summary>Deepfake Guard &amp; Floating Bubble</summary>
+            <div class="accordion-body">
+              <ul>
+                <li>Open the <strong>Deepfake</strong> tab for live on-device face scanning, or turn on the optional <strong>Floating Bubble</strong> (OFF by default) under <strong>Settings &rarr; Configure Protection</strong>.</li>
+                <li>Tap the bubble over Messenger, WhatsApp, Viber, or Zoom to start/stop detection (live <span class="mono">%</span> badge) or run a Paste-only offline <strong>Scan check</strong>.</li>
+                <li>Never records audio or video. Stop anytime from the bubble, Deepfake tab, or persistent notification.</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="accordion-item">
+            <summary>Guardia Lifetime (&#8369;249) &amp; Data Deletion</summary>
+            <div class="accordion-body">
+              <ul>
+                <li>Core scam shields stay free forever with zero ads or subscriptions. Optional one-time <strong>Guardia Lifetime (&#8369;249)</strong> on Google Play unlocks unlimited Deepfake Guard, On-Device AI brains, Adware Cleaner, and extended history.</li>
+                <li>Already bought Lifetime? Tap <strong>Restore purchase</strong> in <strong>Settings &rarr; Guardia Lifetime</strong> anytime. (Buy Me a Coffee tips support open-source work and do not unlock Play IAP.)</li>
+                <li>Clear scan history, Web Guard logs, AI chats, or downloaded models inside the app &mdash; see the <a href="/delete-data">Data Deletion Guide</a>.</li>
+              </ul>
+            </div>
+          </details>
         </div>
       </article>
     </section>
@@ -192,9 +198,18 @@
 
   <footer class="site-footer">
     <div class="container">
-      <div class="footer-bottom" style="border-top:0;padding-top:0;">
-        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> &middot; <a href="mailto:infotech.dale03@gmail.com">infotech.dale03@gmail.com</a> &middot; <a href="https://www.facebook.com/deyllee" target="_blank" rel="noopener noreferrer">Facebook</a> &middot; <a href="https://buymeacoffee.com/b0urbon" target="_blank" rel="noopener noreferrer">☕ Buy me a coffee</a> &middot; MIT Open Source</span>
-        <span class="mono" style="font-size:12px;">Package: ph.pixel6.hinto_muna &middot; Zero Cookies</span>
+      <nav class="footer-mini-nav" aria-label="Footer navigation">
+        <a href="/">Home</a>
+        <a href="/testers">Closed Beta</a>
+        <a href="/changelog">Changelog</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/support">Support</a>
+        <a href="https://github.com/b0urbonn/salag" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <div class="footer-bottom">
+        <span>Created by <a href="https://b0urbonn.github.io" target="_blank" rel="noopener noreferrer"><strong>Raphael Dale Ogbac</strong></a> &middot; <a href="mailto:infotech.dale03@gmail.com">infotech.dale03@gmail.com</a> &middot; <a href="https://www.facebook.com/deyllee" target="_blank" rel="noopener noreferrer">Facebook</a> &middot; MIT Open Source</span>
+        <span class="mono" style="font-size:12px;">ph.pixel6.hinto_muna &middot; Zero Cookies</span>
       </div>
     </div>
   </footer>
